@@ -125,4 +125,4 @@ For local OAuth testing, use a tunnel (cloudflared, ngrok) so Whoop can redirect
 Built by **workblock100** — I build custom MCP servers, Python automations, web scrapers, and AI chatbots. Fixed-price from $85, working sample before you pay.
 - **Upwork:** https://www.upwork.com/freelancers/~01818ac5bd67ef7935
 
-**🛒 Ready-made products:** [MCP Server Starter Kit](https://workblocker.gumroad.com/l/qoqdkt) · [AI Lead-Gen Pack](https://workblocker.gumroad.com/l/lokury) · [AI Content & Social Pack](https://workblocker.gumroad.com/l/jfago)
+**🛒 Ready-made products:** [MCP Server Starter Kit](https://workblocker.gumroad.com/l/qoqdkt) · [MCP Pro Pack](https://workblocker.gumroad.com/l/zteud) · [all 6 →](https://workblocker.gumroad.com)
