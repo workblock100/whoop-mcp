@@ -53,6 +53,8 @@ Prefer pipx? `pipx install git+https://github.com/workblock100/whoop-mcp`, then 
 
 Client guides: step-by-step setup for Codex, Claude Code, Claude Desktop, Cursor, VS Code and claude.ai is in [docs/clients/](docs/clients/). VS Code uses a different format from the snippets below.
 
+One-click options: a [Claude Desktop extension](docs/clients/claude-desktop.md#one-click-install) and install links for [Cursor](docs/clients/cursor.md#one-click-install) and [VS Code](docs/clients/vscode.md#one-click-install).
+
 **Codex CLI**
 
 ```bash
