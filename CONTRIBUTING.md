@@ -2,6 +2,8 @@
 
 Thanks for helping. Bug reports, fixes and new read-only tools are all welcome.
 
+Everyone taking part is expected to follow the [code of conduct](CODE_OF_CONDUCT.md).
+
 ## Before you open an issue
 
 - Run `whoop-mcp doctor` and include its output (it prints no secrets).
