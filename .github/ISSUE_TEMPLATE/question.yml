@@ -1,0 +1,71 @@
+name: Setup question
+description: Stuck installing, signing in or connecting a client? Ask here.
+labels: [question]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please check the README's Quickstart and Troubleshooting sections first.
+
+        **Don't paste secrets or health data.** Leave out OAuth tokens, your Client Secret,
+        connector URLs (the hosted-mode URL is a password), and real WHOOP records. Use made-up
+        numbers if an example helps. `whoop-mcp doctor` prints no secrets, so its output is safe
+        to share.
+  - type: dropdown
+    id: client
+    attributes:
+      label: MCP client
+      options:
+        - Codex CLI
+        - Claude Desktop
+        - Claude Code
+        - claude.ai web or mobile (hosted mode)
+        - Cursor
+        - Other (say which below)
+    validations:
+      required: true
+  - type: input
+    id: client_version
+    attributes:
+      label: Client version, if you know it
+      placeholder: e.g. 0.x
+  - type: input
+    id: os
+    attributes:
+      label: OS and Python version
+      placeholder: e.g. macOS 15, Python 3.12
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How did you install whoop-mcp?
+      options:
+        - uvx
+        - pipx
+        - pip in a virtual environment
+        - Docker or Fly.io (hosted mode)
+        - From a git clone
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: What are you trying to do, and what have you tried?
+      description: The commands you ran and what happened. Remove any tokens or URLs first.
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `whoop-mcp doctor`
+      description: Run it in a terminal and paste the result. It doesn't print secrets.
+      render: text
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Before you submit
+      options:
+        - label: I removed tokens, client secrets, connector URLs and real health data from this issue.
+          required: true

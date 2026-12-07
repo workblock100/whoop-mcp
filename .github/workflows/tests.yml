@@ -35,6 +35,9 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install build
       - run: python -m build
+      - run: python -m pip install twine
+      - name: Check the package metadata and README render on PyPI
+        run: twine check --strict dist/*
       - name: Install the wheel and run the CLI
         run: |
           python -m pip install dist/*.whl
