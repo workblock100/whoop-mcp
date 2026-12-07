@@ -60,11 +60,13 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7
-      - name: Install mcp-publisher
-        run: |
-          curl -L "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_$(uname -s | tr '[:upper:]' '[:lower:]')_$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/').tar.gz" | tar xz mcp-publisher
-      - run: ./mcp-publisher login github-oidc
+      - uses: ./.github/actions/setup-mcp-publisher
+      # Registry tokens last 5 minutes, so log in again before every attempt instead of once
+      # before a loop that can run longer than that.
       - name: Publish to the MCP Registry (retries while PyPI catches up)
         run: |
-          for i in 1 2 3 4 5; do ./mcp-publisher publish && exit 0; sleep 60; done
+          for i in 1 2 3 4 5; do
+            if ./mcp-publisher login github-oidc && ./mcp-publisher publish; then exit 0; fi
+            if [ "$i" -lt 5 ]; then sleep 60; fi
+          done
           exit 1
