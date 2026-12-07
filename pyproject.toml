@@ -1,0 +1,48 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "mcp-whoop"
+version = "0.2.0"
+description = "Read-only MCP server for your WHOOP data: recovery, sleep, HRV, strain and workouts in Codex, Claude, Cursor and other MCP clients."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+authors = [{ name = "workblock100" }]
+keywords = ["mcp", "model-context-protocol", "whoop", "health", "hrv", "sleep", "codex", "claude"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Medical Science Apps.",
+]
+dependencies = [
+    "mcp>=1.30,<2",
+    "httpx>=0.27.1,<1",
+    "starlette>=0.37",
+    "uvicorn[standard]>=0.31.1",
+    "python-dotenv>=1.0",
+    "python-multipart>=0.0.26",
+]
+
+[project.urls]
+Homepage = "https://github.com/workblock100/whoop-mcp"
+Issues = "https://github.com/workblock100/whoop-mcp/issues"
+Changelog = "https://github.com/workblock100/whoop-mcp/blob/main/CHANGELOG.md"
+
+[project.scripts]
+whoop-mcp = "whoop_mcp.cli:main"
+mcp-whoop = "whoop_mcp.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["whoop_mcp"]
+
+[tool.hatch.build.targets.sdist]
+include = ["whoop_mcp", "tests", "README.md", "LICENSE", "CHANGELOG.md", "SECURITY.md"]

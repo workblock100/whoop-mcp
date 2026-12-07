@@ -1,148 +1,166 @@
 # WHOOP MCP
 
-A self-hosted, read-only [Model Context Protocol](https://modelcontextprotocol.io/) server for your personal WHOOP data. It connects one WHOOP account to Claude or another Streamable HTTP MCP client. Ask about sleep, recovery, HRV, workout strain, and physiological cycles using data from the [WHOOP v2 API](https://developer.whoop.com/api/).
+[![Tests](https://github.com/workblock100/whoop-mcp/actions/workflows/tests.yml/badge.svg)](https://github.com/workblock100/whoop-mcp/actions/workflows/tests.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
 
-Each deployment uses your own WHOOP developer app and keeps OAuth tokens on the server. MCP tool results are sent to your connected client.
+A read-only [Model Context Protocol](https://modelcontextprotocol.io/) server for your own WHOOP data. Ask Codex, Claude, Cursor or any MCP client about your recovery, HRV, sleep, strain and workouts, using the official [WHOOP v2 API](https://developer.whoop.com/api/).
 
-## Try it without a WHOOP account
+- **Runs on your machine.** No server to rent, no tunnel. One sign-in, then your MCP client starts it as needed.
+- **Read-only.** It requests read scopes only and has no tool that changes anything.
+- **Stores no health data.** It keeps your OAuth tokens on disk and nothing else. No telemetry, no third-party calls besides WHOOP.
+- **Trends in one call.** `get_trends` pages through up to 90 days and returns averages, ranges and which way each metric is moving.
 
-Run the smoke tests on Python 3.12. They use synthetic data, exercise the MCP endpoint, and avoid external API calls.
+<!-- mcp-name: io.github.workblock100/whoop-mcp -->
+
+## What you can ask
+
+- "How has my HRV moved over the last 30 days, and is my resting heart rate trending down?"
+- "Compare my sleep on nights after a high-strain day with the rest of the month."
+- "How many green, yellow and red recovery days did I have in November?"
+- "What did today look like so far: strain, recovery, last night's sleep?"
+
+## Quickstart (about 5 minutes)
+
+You need Python 3.11+ and [uv](https://docs.astral.sh/uv/) (or pipx).
+
+### 1. Create your WHOOP developer app
+
+Each user brings their own app, so no WHOOP credentials ever live in this repo.
+
+1. Sign in at <https://developer.whoop.com> and create an app.
+2. Add the redirect URL `http://localhost:8765/callback`.
+3. Tick the read scopes: profile, body measurement, cycles, recovery, sleep, workout.
+4. Keep the Client ID and Client Secret handy.
+
+New apps start in WHOOP's Sandbox tier, which allows up to 10 members. A personal app only ever has one: you.
+
+### 2. Connect your account (one time)
 
 ```bash
-git clone https://github.com/workblock100/whoop-mcp.git
-cd whoop-mcp
-python3.12 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-python -m unittest discover -s tests -v
+uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp auth
 ```
 
-The mocked recovery query returns a synthetic record such as `{"cycle_id": 123, "score": {"recovery_score": 81, "hrv_rmssd_milli": 52}}`.
+Paste the Client ID and Secret when asked. Your browser opens WHOOP's consent page, and once you approve, the tokens are saved to your config folder, readable only by you (`~/.config/whoop-mcp` on macOS and Linux, `%APPDATA%\whoop-mcp` on Windows).
+
+Prefer pipx? `pipx install git+https://github.com/workblock100/whoop-mcp`, then run `whoop-mcp auth`.
+
+### 3. Add it to your MCP client
+
+**Codex CLI**
+
+```bash
+codex mcp add whoop -- uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp
+```
+
+or in `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.whoop]
+command = "uvx"
+args = ["--from", "git+https://github.com/workblock100/whoop-mcp", "whoop-mcp"]
+```
+
+**Claude Code**
+
+```bash
+claude mcp add whoop -- uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp
+```
+
+**Claude Desktop** (`claude_desktop_config.json`) and **Cursor** (`~/.cursor/mcp.json`)
+
+```json
+{
+  "mcpServers": {
+    "whoop": {
+      "command": "uvx",
+      "args": ["--from", "git+https://github.com/workblock100/whoop-mcp", "whoop-mcp"]
+    }
+  }
+}
+```
+
+`whoop-mcp config` prints all of these. `whoop-mcp doctor` checks that everything is connected.
 
 ## Tools
 
 | Tool | What it returns |
 |---|---|
-| `get_profile` | name, email, user id |
-| `get_body_measurements` | height, weight, max HR |
-| `get_today` | today's cycle (strain so far) + latest recovery + last sleep |
-| `get_recent_recovery(days, limit)` | recovery score, HRV, RHR, SpO2, skin temp |
-| `get_recent_sleep(days, limit)` | stages, performance %, efficiency, respiratory rate |
-| `get_recent_workouts(days, limit)` | sport, strain, HR, distance, zones |
-| `get_recent_cycles(days, limit)` | physiological cycles with strain |
-| `get_recovery_for_cycle(cycle_id)` | recovery for one cycle |
-| `get_workout(workout_id)`, `get_sleep(sleep_id)`, `get_cycle(cycle_id)` | single record by id |
+| `get_today` | Today's cycle (strain so far), latest recovery, last sleep |
+| `get_trends(days)` | Averages, min/max and direction for recovery, HRV, resting HR, sleep, strain and workouts over up to 90 days |
+| `get_recent_recovery(days, limit, next_token)` | Recovery score, HRV, resting HR, SpO2, skin temp |
+| `get_recent_sleep(days, limit, next_token)` | Sleep stages, performance, efficiency, consistency, respiratory rate |
+| `get_recent_workouts(days, limit, next_token)` | Sport, strain, heart rate, distance, HR zones |
+| `get_recent_cycles(days, limit, next_token)` | Physiological cycles with strain |
+| `get_recovery_for_cycle(cycle_id)` | Recovery for one cycle |
+| `get_workout`, `get_sleep`, `get_cycle` | One record by id |
+| `get_profile`, `get_body_measurements` | Name and email; height, weight, max HR |
 
-## How auth works
+List tools return one page of up to 25 records plus a `next_token` for the next page. Every tool is marked read-only for clients that show tool annotations.
 
-Two layers:
+## Privacy and security
 
-1. **WHOOP ↔ server** uses OAuth 2.0. The instance owner opens `/auth`, enters the configured `MCP_SECRET`, and signs in to WHOOP. The server stores the refresh token and persists its replacements across restarts.
-2. **MCP client ↔ server** uses a private URL containing `MCP_SECRET`. Treat the entire URL as a password. Anyone holding it can retrieve the linked account's data.
+- **Where your data goes:** WHOOP's API, to this process on your machine, to the MCP client you connected. Your client's own data policy then applies, so check its settings, for example whether chats can be used for model training.
+- **What is stored:** your WHOOP OAuth tokens and, if you let `auth` save them, your app's Client ID and Secret. Both are written with owner-only permissions. No health data is cached or written to disk.
+- **Scopes:** read-only scopes plus `offline` (needed to refresh tokens). There are no write tools.
+- **Remove everything:** `whoop-mcp logout --all`, then revoke the app's access in WHOOP if you like.
+- **Not medical advice.** This tool returns your data. It does not diagnose or advise.
 
-## Setup
+See [SECURITY.md](SECURITY.md) to report a vulnerability.
 
-### 1. Register a Whoop developer app
+## Hosted mode (claude.ai web and mobile)
 
-1. Go to <https://developer.whoop.com> → create an app
-2. Save **Client ID** and **Client Secret**
-3. Use your planned HTTPS URL followed by `/auth/callback` as the redirect URL. You can update it in the developer dashboard if the hostname changes.
+claude.ai's web and mobile apps can't launch local programs, so they need an HTTPS server. Hosted mode runs one server for one WHOOP account behind a secret URL.
 
-### 2. Pick a deploy target
+1. Create a WHOOP app as above, with redirect URL `https://YOUR-HOST/auth/callback`.
+2. Deploy with Docker anywhere, or Fly.io (`fly.toml` included; check [Fly.io pricing](https://fly.io/pricing/) first):
 
-This example uses Fly.io and a persistent volume. Check [Fly.io pricing](https://fly.io/pricing/) before provisioning.
+   ```bash
+   fly launch --no-deploy --copy-config --name whoop-mcp-yourname
+   fly volumes create whoop_data --size 1 --region iad
+   MCP_SECRET=$(python3 -c "import secrets; print(secrets.token_urlsafe(32))")
+   fly secrets set WHOOP_CLIENT_ID=... WHOOP_CLIENT_SECRET=... \
+     MCP_SECRET="$MCP_SECRET" PUBLIC_URL=https://whoop-mcp-yourname.fly.dev
+   fly deploy --ha=false
+   ```
 
-```bash
-brew install flyctl
-fly auth login
-cd whoop-mcp
-```
+3. Open `https://YOUR-HOST/auth`, enter your `MCP_SECRET`, and approve WHOOP.
+4. In Claude: Settings, Connectors, **Add custom connector**, and paste `https://YOUR-HOST/<MCP_SECRET>/mcp`.
 
-Edit `fly.toml` → change `app = "whoop-mcp-yourname"` to something unique.
+Treat that full URL as a password: anyone holding it can read the linked account's data. Keep it out of logs, screenshots and issues, and rotate `MCP_SECRET` if it leaks. For testing hosted mode from a laptop, `start.sh` runs it behind a cloudflared tunnel.
 
-```bash
-fly launch --no-deploy --copy-config --name whoop-mcp-yourname
-fly volumes create whoop_data --size 1 --region iad
-```
+## Commands
 
-### 3. Generate your MCP secret + set fly secrets
-
-```bash
-MCP_SECRET=$(python3 -c "import secrets; print(secrets.token_urlsafe(32))")
-fly secrets set \
-  WHOOP_CLIENT_ID=YOUR_CLIENT_ID \
-  WHOOP_CLIENT_SECRET=YOUR_CLIENT_SECRET \
-  MCP_SECRET="$MCP_SECRET" \
-  PUBLIC_URL=https://whoop-mcp-yourname.fly.dev
-```
-
-### 4. Deploy
-
-```bash
-fly deploy --ha=false
-```
-
-Once deployed, your URL is `https://whoop-mcp-yourname.fly.dev`.
-
-### 5. Set the redirect URL in Whoop developer portal
-
-Back at <https://developer.whoop.com>, set the **Redirect URL** for your app to:
-
-```
-https://whoop-mcp-yourname.fly.dev/auth/callback
-```
-
-### 6. Authorize Whoop (do this on your phone if you want)
-
-Open `https://whoop-mcp-yourname.fly.dev/auth` in your browser. Enter your `MCP_SECRET`, choose **Connect WHOOP**, and approve access in WHOOP.
-
-### 7. Add as a Claude custom connector
-
-In Claude (web or mobile): Settings → Connectors → **Add custom connector**. Paste:
-
-```
-https://whoop-mcp-yourname.fly.dev/<MCP_SECRET>/mcp
-```
-
-Replace `<MCP_SECRET>` with the value you generated.
-
-Try *“Summarize my recovery and resting heart rate over the last week”* or *“Show my sleep stages for the last three nights.”*
-
-## Local dev
-
-```bash
-cp .env.example .env
-# fill in WHOOP_CLIENT_ID, WHOOP_CLIENT_SECRET, MCP_SECRET, PUBLIC_URL
-python server.py
-```
-
-For local OAuth testing, use a tunnel (cloudflared, ngrok) so Whoop can redirect back to you, and set `PUBLIC_URL` and the Whoop redirect URL to the tunnel URL.
+| Command | Does |
+|---|---|
+| `whoop-mcp` | Runs the MCP server over stdio (what your client launches) |
+| `whoop-mcp auth` | One-time WHOOP sign-in. `--reset` asks for new app credentials |
+| `whoop-mcp doctor` | Checks credentials, tokens and one live API call |
+| `whoop-mcp config` | Prints setup snippets for Codex, Claude and Cursor |
+| `whoop-mcp logout` | Deletes tokens. `--all` also deletes saved credentials |
+| `whoop-mcp hosted` | Runs hosted mode from environment variables |
 
 ## Troubleshooting
 
-- **WHOOP authorization fails** — verify that the WHOOP redirect URL is exactly `PUBLIC_URL + /auth/callback`. Restart the flow at `/auth` if it expires.
-- **Tools fail with "No refresh token"** — visit `/auth` once to complete the OAuth flow.
-- **Tools fail with `Refresh failed: 400`** — the rotated refresh token in `tokens.json` got stale (e.g., volume not mounted, or you re-deployed without persistence). Visit `/auth` again to re-authorize.
-- **fly.io app sleeps** — it auto-stops to save resources. First request after sleep takes a few seconds to wake.
+- **"No refresh token"**: run `whoop-mcp auth` once.
+- **WHOOP says the redirect URL is invalid**: it must match exactly, including the port: `http://localhost:8765/callback`. Use `--redirect-uri` or `WHOOP_REDIRECT_URI` if you registered a different one.
+- **"Refresh failed: 400"**: the stored refresh token went stale. Run `whoop-mcp auth` again.
+- **Port 8765 is busy**: register another localhost port in your WHOOP app and pass it with `--redirect-uri`.
 
-## Security notes
+## Development
 
-- Use HTTPS and keep the full connector URL out of shared logs, screenshots, and issue reports. Rotate `MCP_SECRET` and update your client if the URL was exposed. Rotate it when upgrading an installation that ran an earlier revision.
-- `tokens.json` holds live WHOOP credentials. Keep it on a private persistent volume and out of source control.
-- Run one server process and one WHOOP account per deployment. The in-progress OAuth state and the MCP session live in the server process.
+```bash
+git clone https://github.com/workblock100/whoop-mcp.git
+cd whoop-mcp
+python3.12 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+python -m unittest discover -s tests -v
+```
 
-## Contributing
+The tests use synthetic data and a mocked WHOOP API, including a full stdio launch, so you don't need a WHOOP account to contribute. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Open an [issue](https://github.com/workblock100/whoop-mcp/issues) with your MCP client, Python version, and expected behavior. Omit connector URLs, OAuth credentials, and personal records. For pull requests, run the smoke tests above and use mocked WHOOP data.
+## License and trademarks
 
-## License
+[MIT](LICENSE). This is an independent project, not affiliated with or endorsed by WHOOP, Inc. WHOOP is a trademark of WHOOP, Inc. Your use of the WHOOP API through your own developer app is subject to WHOOP's API terms.
 
-[MIT](LICENSE). WHOOP is a third-party service and your use of its API is subject to WHOOP's terms.
-
----
-
-## 💼 Hire the author
-Built by **workblock100** — I build custom MCP servers, Python automations, web scrapers, and AI chatbots. Fixed-price from $85, working sample before you pay.
-- **Upwork:** https://www.upwork.com/freelancers/~01818ac5bd67ef7935
-
-**🛒 Ready-made products:** [MCP Server Starter Kit](https://workblocker.gumroad.com/l/qoqdkt) · [MCP Pro Pack](https://workblocker.gumroad.com/l/zteud) · [all 6 →](https://workblocker.gumroad.com)
+Maintained by [@workblock100](https://github.com/workblock100).

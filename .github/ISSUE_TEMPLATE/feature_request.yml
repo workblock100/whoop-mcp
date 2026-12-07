@@ -1,0 +1,15 @@
+name: Feature request
+description: Suggest a new read-only tool or an improvement
+labels: [enhancement]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: What question do you want to ask your AI about your WHOOP data?
+      description: Concrete questions help decide what a tool should return.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Anything else?

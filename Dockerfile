@@ -14,8 +14,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY requirements.txt .
 RUN pip install -r requirements.txt
 
-COPY whoop_client.py server.py ./
+COPY whoop_mcp ./whoop_mcp
+COPY server.py ./
 
+# Runs as root so a Fly.io volume mounted at /data stays writable.
 RUN mkdir -p /data
 
 EXPOSE 8080

@@ -1,0 +1,70 @@
+import io
+import os
+import stat
+import tempfile
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+from unittest.mock import patch
+
+from whoop_mcp import cli, config
+
+
+class ConfigTests(unittest.TestCase):
+    def setUp(self):
+        self.home = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ, {"WHOOP_MCP_HOME": self.home}, clear=False))
+        for key in ("WHOOP_CLIENT_ID", "WHOOP_CLIENT_SECRET", "TOKEN_STORE_PATH"):
+            self.enterContext(patch.dict(os.environ, {key: ""}))
+            os.environ.pop(key)
+
+    def test_paths_follow_home_override(self):
+        self.assertEqual(config.token_path(), Path(self.home) / "tokens.json")
+        self.assertEqual(config.credentials_path(), Path(self.home) / "credentials.json")
+
+    def test_saved_credentials_are_private_and_load_back(self):
+        self.assertIsNone(config.load_credentials())
+        path = config.save_credentials("id-1", "secret-1")
+        self.assertEqual(config.load_credentials(), ("id-1", "secret-1"))
+        if os.name == "posix":
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+
+    def test_environment_wins_over_saved_file(self):
+        config.save_credentials("file-id", "file-secret")
+        with patch.dict(os.environ, {"WHOOP_CLIENT_ID": "env-id", "WHOOP_CLIENT_SECRET": "env-secret"}):
+            self.assertEqual(config.load_credentials(), ("env-id", "env-secret"))
+
+    def test_logout_removes_tokens_then_credentials(self):
+        config.write_private_json(config.token_path(), {"refresh_token": "x"})
+        config.save_credentials("a", "b")
+        with redirect_stderr(io.StringIO()):
+            cli.main(["logout"])
+        self.assertFalse(config.token_path().exists())
+        self.assertTrue(config.credentials_path().exists())
+        with redirect_stderr(io.StringIO()):
+            cli.main(["logout", "--all"])
+        self.assertFalse(config.credentials_path().exists())
+
+    def test_doctor_reports_missing_setup_without_network(self):
+        err = io.StringIO()
+        with redirect_stderr(err):
+            self.assertEqual(cli.main(["doctor"]), 1)
+        self.assertIn("missing", err.getvalue())
+
+    def test_config_prints_client_snippets(self):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(cli.main(["config"]), 0)
+        text = out.getvalue()
+        for needle in ("codex mcp add whoop", "[mcp_servers.whoop]", "claude mcp add whoop", "mcpServers"):
+            self.assertIn(needle, text)
+
+    def test_version(self):
+        out = io.StringIO()
+        with redirect_stdout(out), self.assertRaises(SystemExit):
+            cli.main(["--version"])
+        self.assertIn("whoop-mcp", out.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()
