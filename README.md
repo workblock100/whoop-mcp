@@ -19,6 +19,8 @@ A read-only [Model Context Protocol](https://modelcontextprotocol.io/) server fo
 - "Compare my sleep on nights after a high-strain day with the rest of the month."
 - "How many green, yellow and red recovery days did I have in November?"
 - "What did today look like so far: strain, recovery, last night's sleep?"
+- "On nights after my hardest days, do I sleep less and wake up with lower recovery and HRV?"
+- "Give me a week-by-week table of my recovery, sleep and strain for the last two months."
 
 ## Quickstart (about 5 minutes)
 
@@ -88,6 +90,8 @@ claude mcp add whoop -- uvx --from git+https://github.com/workblock100/whoop-mcp
 |---|---|
 | `get_today` | Today's cycle (strain so far), latest recovery, last sleep |
 | `get_trends(days)` | Averages, min/max and direction for recovery, HRV, resting HR, sleep, strain and workouts over up to 90 days |
+| `get_weekly_summary(weeks)` | One row per ISO week (Monday start, UTC), oldest first: average recovery, HRV, resting HR, hours asleep, sleep performance, average and total day strain, workout count, for up to 26 weeks |
+| `get_strain_vs_next_night(days)` | Next-night sleep and next-morning recovery and HRV after your high-strain days (top third) compared with your other days, over up to 90 days. A correlation, not a cause |
 | `get_recent_recovery(days, limit, next_token)` | Recovery score, HRV, resting HR, SpO2, skin temp |
 | `get_recent_sleep(days, limit, next_token)` | Sleep stages, performance, efficiency, consistency, respiratory rate |
 | `get_recent_workouts(days, limit, next_token)` | Sport, strain, heart rate, distance, HR zones |
