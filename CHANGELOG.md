@@ -5,14 +5,6 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
-### Added
-- `get_strain_vs_next_night` tool: pairs each day's strain with the following night's sleep and
-  the next morning's recovery and HRV, then compares high-strain days (top third) with the rest.
-  Returns a message instead of numbers when either group has fewer than 4 days.
-- `get_weekly_summary` tool: one row per ISO week (Monday start, UTC) with average recovery, HRV,
-  resting heart rate, hours asleep, sleep performance, average and total day strain, and workout
-  count, for up to 26 weeks.
-
 ## [0.2.0] - 2026-12-07
 
 ### Added
@@ -21,12 +13,22 @@ All notable changes to this project are listed here. The format follows
 - `whoop-mcp auth`: one-time WHOOP sign-in through a short-lived localhost listener.
 - `whoop-mcp doctor`, `config`, `logout` and `hosted` commands.
 - `get_trends` tool: averages, ranges and direction of change over up to 90 days.
+- `get_strain_vs_next_night` tool: pairs each day's strain with the following night's sleep and
+  the next morning's recovery and HRV, then compares high-strain days (top third) with the rest.
+  Returns a message instead of numbers when either group has fewer than 4 days.
+- `get_weekly_summary` tool: one row per ISO week (Monday start, UTC) with average recovery, HRV,
+  resting heart rate, hours asleep, sleep performance, average and total day strain, and workout
+  count, for up to 26 weeks.
 - `next_token` paging on every list tool.
 - Read-only annotations on every tool.
 - Installable package (`pyproject.toml`) with `whoop-mcp` and `mcp-whoop` commands.
 - Tests for local sign-in, config, CLI, paging, trends and a full stdio launch. CI on Python 3.11 to
   3.13, plus package, Docker and `pip-audit` jobs, and Dependabot.
-- SECURITY.md, CONTRIBUTING.md, AGENTS.md, issue and pull request templates.
+- SECURITY.md, CONTRIBUTING.md, AGENTS.md, CODE_OF_CONDUCT.md, issue and pull request templates,
+  including a setup-question form.
+- Setup guides for Codex, Claude Code, Claude Desktop, Cursor, VS Code and claude.ai in
+  `docs/clients/`, and a list of example questions.
+- `twine check --strict` on every build, so the PyPI page renders.
 
 ### Changed
 - Code moved into the `whoop_mcp` package. `server.py` and `whoop_client.py` remain as entry points
