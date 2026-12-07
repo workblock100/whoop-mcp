@@ -31,7 +31,7 @@ jobs:
           grep -q "^version = \"$TAG\"" pyproject.toml
           python -c "import json,sys; d=json.load(open('server.json')); sys.exit(0 if d['version']==d['packages'][0]['version']=='$TAG' else 1)"
       - run: python -m build
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: dist
           path: dist/
