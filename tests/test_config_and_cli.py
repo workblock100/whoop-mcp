@@ -34,6 +34,17 @@ class ConfigTests(unittest.TestCase):
         with patch.dict(os.environ, {"WHOOP_CLIENT_ID": "env-id", "WHOOP_CLIENT_SECRET": "env-secret"}):
             self.assertEqual(config.load_credentials(), ("env-id", "env-secret"))
 
+    def test_unfilled_placeholders_fall_back_to_saved_file(self):
+        config.save_credentials("file-id", "file-secret")
+        unfilled = {
+            "WHOOP_CLIENT_ID": "${user_config.whoop_client_id}",
+            "WHOOP_CLIENT_SECRET": "${user_config.whoop_client_secret}",
+        }
+        with patch.dict(os.environ, unfilled):
+            self.assertEqual(config.load_credentials(), ("file-id", "file-secret"))
+        with patch.dict(os.environ, {"WHOOP_CLIENT_ID": "", "WHOOP_CLIENT_SECRET": " "}):
+            self.assertEqual(config.load_credentials(), ("file-id", "file-secret"))
+
     def test_logout_removes_tokens_then_credentials(self):
         config.write_private_json(config.token_path(), {"refresh_token": "x"})
         config.save_credentials("a", "b")

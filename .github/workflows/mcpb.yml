@@ -1,0 +1,68 @@
+name: Claude Desktop extension
+
+# Packs manifest.json and the source into a .mcpb with the official MCPB CLI
+# (https://github.com/modelcontextprotocol/mcpb), then starts the packed bundle with uv the
+# way Claude Desktop does and lists its tools. Every run keeps the .mcpb as a workflow
+# artifact for testing. Only a version tag such as v0.2.0 attaches it to that tag's GitHub
+# Release; pull requests and pushes to main publish nothing.
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  MCPB_CLI: "@anthropic-ai/mcpb@2.1.2"
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install uv and the MCP client used by the check
+        run: python -m pip install uv -r requirements.txt
+      - name: Check a version tag matches manifest.json
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          VERSION=$(python -c "import json; print(json.load(open('manifest.json'))['version'])")
+          test "${GITHUB_REF_NAME#v}" = "$VERSION"
+      - name: Validate manifest.json with the MCPB CLI
+        run: npx --yes "$MCPB_CLI" validate manifest.json
+      - name: Pack the bundle
+        run: |
+          VERSION=$(python -c "import json; print(json.load(open('manifest.json'))['version'])")
+          echo "BUNDLE=whoop-mcp-$VERSION.mcpb" >> "$GITHUB_ENV"
+          npx --yes "$MCPB_CLI" pack . "whoop-mcp-$VERSION.mcpb"
+      - name: Check the bundle's files, then start it with uv and list its tools
+        run: python .github/scripts/check_mcpb.py "$BUNDLE"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mcpb
+          path: ${{ env.BUNDLE }}
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: bundle
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: mcpb
+      - name: Attach the bundle to the tag's GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes
+          gh release upload "$GITHUB_REF_NAME" whoop-mcp-*.mcpb --clobber

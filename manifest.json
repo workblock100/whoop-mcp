@@ -1,0 +1,137 @@
+{
+  "manifest_version": "0.4",
+  "name": "whoop-mcp",
+  "display_name": "WHOOP (unofficial)",
+  "version": "0.2.0",
+  "description": "Read-only access to your own WHOOP recovery, HRV, sleep, strain and workouts, with 90-day trends.",
+  "long_description": "Ask Claude about your own WHOOP recovery, HRV, sleep, strain and workouts, including trends over up to 90 days. Every tool is read-only.\n\n**Set up once before you install**\n\n1. Install [uv](https://docs.astral.sh/uv/). Claude Desktop starts this extension with `uv`, which installs Python and the dependencies on first start, so the first start can take a minute.\n2. Create your own WHOOP developer app at https://developer.whoop.com with the redirect URL `http://localhost:8765/callback` and the read scopes: profile, body measurement, cycles, recovery, sleep, workout.\n3. Sign in to WHOOP once, in a terminal: `uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp auth`. It saves your app's Client ID and Secret and your WHOOP tokens to a private config folder, and this extension reads them from there.\n\nThe extension cannot do the WHOOP sign-in itself. If a tool says WHOOP is not connected, run step 3 and try again.\n\nThe Client ID and Client Secret settings are optional once you have run step 3, because it saves them.\n\nYour data goes from WHOOP's API to this process on your computer, then to Claude. No health data is written to disk. This is an independent project, not affiliated with or endorsed by WHOOP, Inc.",
+  "author": {
+    "name": "workblock100",
+    "url": "https://github.com/workblock100"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/workblock100/whoop-mcp"
+  },
+  "homepage": "https://github.com/workblock100/whoop-mcp",
+  "documentation": "https://github.com/workblock100/whoop-mcp/blob/main/docs/clients/claude-desktop.md",
+  "support": "https://github.com/workblock100/whoop-mcp/issues",
+  "icon": "icon.png",
+  "server": {
+    "type": "uv",
+    "entry_point": "mcpb/server.py",
+    "mcp_config": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "${__dirname}",
+        "mcpb/server.py"
+      ],
+      "env": {
+        "WHOOP_CLIENT_ID": "${user_config.whoop_client_id}",
+        "WHOOP_CLIENT_SECRET": "${user_config.whoop_client_secret}"
+      }
+    }
+  },
+  "tools": [
+    {
+      "name": "get_today",
+      "description": "Snapshot of today: current cycle (strain so far), latest recovery, last sleep."
+    },
+    {
+      "name": "get_trends",
+      "description": "Summarize the last N days: averages, ranges and direction of change."
+    },
+    {
+      "name": "get_weekly_summary",
+      "description": "Week-by-week summary: one row per ISO week (Monday start, UTC), oldest first."
+    },
+    {
+      "name": "get_strain_vs_next_night",
+      "description": "Does a hard day change the following night and next morning?"
+    },
+    {
+      "name": "get_recent_recovery",
+      "description": "Get recovery records from the last N days, newest first."
+    },
+    {
+      "name": "get_recent_sleep",
+      "description": "Get sleep activities (nights and naps) from the last N days, newest first."
+    },
+    {
+      "name": "get_recent_workouts",
+      "description": "Get workouts from the last N days, newest first."
+    },
+    {
+      "name": "get_recent_cycles",
+      "description": "Get physiological cycles (WHOOP's ~24h day) from the last N days, newest first."
+    },
+    {
+      "name": "get_recovery_for_cycle",
+      "description": "Get the recovery record tied to a specific cycle id."
+    },
+    {
+      "name": "get_workout",
+      "description": "Get full detail for a single workout by id (UUID)."
+    },
+    {
+      "name": "get_sleep",
+      "description": "Get full detail for a single sleep activity by id (UUID)."
+    },
+    {
+      "name": "get_cycle",
+      "description": "Get full detail for a single cycle by id."
+    },
+    {
+      "name": "get_profile",
+      "description": "Get the authenticated user's basic WHOOP profile (name, email, user id)."
+    },
+    {
+      "name": "get_body_measurements",
+      "description": "Get the user's body measurements: height (m), weight (kg), max heart rate."
+    }
+  ],
+  "tools_generated": false,
+  "user_config": {
+    "whoop_client_id": {
+      "type": "string",
+      "title": "WHOOP Client ID",
+      "description": "Client ID of your own WHOOP developer app. Optional if you ran `whoop-mcp auth`, which saves it.",
+      "required": false,
+      "default": ""
+    },
+    "whoop_client_secret": {
+      "type": "string",
+      "title": "WHOOP Client Secret",
+      "description": "Client Secret of your own WHOOP developer app. Optional if you ran `whoop-mcp auth`, which saves it.",
+      "required": false,
+      "sensitive": true,
+      "default": ""
+    }
+  },
+  "keywords": [
+    "whoop",
+    "health",
+    "hrv",
+    "sleep",
+    "recovery",
+    "strain",
+    "fitness",
+    "wearable"
+  ],
+  "license": "MIT",
+  "privacy_policies": [
+    "https://www.whoop.com/privacy/full-privacy-policy/"
+  ],
+  "compatibility": {
+    "platforms": [
+      "darwin",
+      "win32",
+      "linux"
+    ],
+    "runtimes": {
+      "python": ">=3.11"
+    }
+  }
+}
