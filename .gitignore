@@ -5,3 +5,8 @@ __pycache__/
 .venv/
 venv/
 .DS_Store
+credentials.json
+dist/
+build/
+*.egg-info/
+.pytest_cache/
