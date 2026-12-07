@@ -51,6 +51,11 @@ jobs:
           name: dist
           path: dist/
       - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          # If PyPI succeeded but a later job failed, re-running the whole workflow for the same
+          # tag must not stop here on "File already exists". The build job has already checked
+          # that every version equals the tag, so a skipped file is this release's own file.
+          skip-existing: true
 
   mcp-registry:
     needs: pypi
