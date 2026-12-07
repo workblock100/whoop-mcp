@@ -124,7 +124,7 @@ def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
 
         Covers recovery score, HRV, resting heart rate, green/yellow/red recovery days,
         hours asleep, sleep performance, efficiency, consistency, respiratory rate,
-        day strain, and workout count and strain by sport. Pages through the whole
+        day strain, workout strain, and workout count by sport. Pages through the whole
         window, so it answers "how has my sleep been this month?" in one call.
 
         Args:
