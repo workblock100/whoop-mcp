@@ -25,15 +25,16 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install -r requirements.txt build
       - run: python -m unittest discover -s tests -v
-      - name: Check the tag matches the package and registry versions
-        run: |
-          TAG="${GITHUB_REF_NAME#v}"
-          grep -q "^version = \"$TAG\"" pyproject.toml
-          python -c "import json,sys; d=json.load(open('server.json')); sys.exit(0 if d['version']==d['packages'][0]['version']=='$TAG' else 1)"
       - run: python -m build
       - run: python -m pip install twine
       - name: Check the package metadata and README render on PyPI
         run: twine check --strict dist/*
+      - name: Check the tag, every version and the registry's mcp-name line agree
+        run: python .github/scripts/check_release_metadata.py --tag "$GITHUB_REF_NAME" --dist dist
+      # A PyPI upload can't be undone, so check server.json with the registry before it.
+      - uses: ./.github/actions/setup-mcp-publisher
+      - name: Validate server.json with the MCP Registry (no login, publishes nothing)
+        run: ./mcp-publisher validate
       - uses: actions/upload-artifact@v7
         with:
           name: dist
