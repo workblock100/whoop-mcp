@@ -1,20 +1,22 @@
 """The MCP tools. Shared by local (stdio) mode and hosted (HTTP) mode."""
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
 from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
 from .client import WhoopAuthError, WhoopClient
-from .summary import build_trends
+from .summary import build_strain_vs_next_night, build_trends, build_weekly_summary, week_starts
 
 INSTRUCTIONS = (
     "Read-only WHOOP biometric data: recovery, sleep, workouts, strain, HRV. "
     "All times are UTC. List tools return one page of up to 25 records plus a next_token; "
     "pass next_token back to get older records. For questions about patterns over weeks, "
-    "prefer get_trends, which pages through the window and returns averages and direction."
+    "prefer get_trends, which pages through the window and returns averages and direction. "
+    "Use get_weekly_summary for a week-by-week table, and get_strain_vs_next_night to see "
+    "how sleep and recovery after high-strain days compare with other days."
 )
 
 READ_ONLY = ToolAnnotations(readOnlyHint=True, openWorldHint=True)
@@ -122,7 +124,7 @@ def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
 
         Covers recovery score, HRV, resting heart rate, green/yellow/red recovery days,
         hours asleep, sleep performance, efficiency, consistency, respiratory rate,
-        day strain, and workout count and strain by sport. Pages through the whole
+        day strain, workout strain, and workout count by sport. Pages through the whole
         window, so it answers "how has my sleep been this month?" in one call.
 
         Args:
@@ -137,6 +139,58 @@ def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
             sleep=await whoop.collect(SLEEP, start, end, cap),
             cycles=await whoop.collect(CYCLE, start, end, cap),
             workouts=await whoop.collect(WORKOUT, start, end, cap),
+        )
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_strain_vs_next_night(days: int = 60) -> dict[str, Any]:
+        """Does a hard day change the following night and next morning?
+
+        Pairs each scored day's strain with the main sleep that followed it (naps left
+        out) and the next morning's recovery, then compares high-strain days with the
+        rest: day count, average strain, next-night hours asleep and sleep performance,
+        and next-morning recovery score and HRV, plus the difference between the groups.
+
+        High strain means the top third of paired days by day strain. With fewer than 6
+        paired days it means a day strain of 14 or more. Each group needs at least 4
+        paired days, or the result is a message instead of numbers. This is a
+        correlation over the user's own data, not a cause, and not medical advice.
+
+        Args:
+            days: How many days back, 1 to 90. Default 60.
+        """
+        days = max(1, min(days, 90))
+        start, end = window(days)
+        cap = days * 3 + 10
+        return build_strain_vs_next_night(
+            days,
+            cycles=await whoop.collect(CYCLE, start, end, cap),
+            sleep=await whoop.collect(SLEEP, start, end, cap),
+            recovery=await whoop.collect(RECOVERY, start, end, cap),
+        )
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_weekly_summary(weeks: int = 8) -> dict[str, Any]:
+        """Week-by-week summary: one row per ISO week (Monday start, UTC), oldest first.
+
+        Each row has the week's start date, how many days had data, average recovery
+        score, HRV, resting heart rate, hours asleep and sleep performance, average and
+        total day strain, and workout count. The newest row is the current week so far.
+
+        Args:
+            weeks: How many weeks, including the current one, 1 to 26. Default 8.
+        """
+        weeks = max(1, min(weeks, 26))
+        now = datetime.now(timezone.utc)
+        mondays = week_starts(weeks, now.date())
+        first = datetime.combine(mondays[0], time.min, tzinfo=timezone.utc)
+        start, end = _iso(first), _iso(now)
+        cap = ((now - first).days + 1) * 3 + 10
+        return build_weekly_summary(
+            recovery=await whoop.collect(RECOVERY, start, end, cap),
+            sleep=await whoop.collect(SLEEP, start, end, cap),
+            cycles=await whoop.collect(CYCLE, start, end, cap),
+            workouts=await whoop.collect(WORKOUT, start, end, cap),
+            starts=mondays,
         )
 
     @mcp.tool(annotations=READ_ONLY)

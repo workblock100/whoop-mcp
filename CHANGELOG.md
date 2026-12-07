@@ -5,6 +5,14 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- `get_strain_vs_next_night` tool: pairs each day's strain with the following night's sleep and
+  the next morning's recovery and HRV, then compares high-strain days (top third) with the rest.
+  Returns a message instead of numbers when either group has fewer than 4 days.
+- `get_weekly_summary` tool: one row per ISO week (Monday start, UTC) with average recovery, HRV,
+  resting heart rate, hours asleep, sleep performance, average and total day strain, and workout
+  count, for up to 26 weeks.
+
 ## [0.2.0] - 2026-12-07
 
 ### Added
