@@ -1,0 +1,53 @@
+# Claude Desktop
+
+Claude Desktop starts the local MCP servers listed in `claude_desktop_config.json`.
+
+## Before you start
+
+Do steps 1 and 2 of the [Quickstart](../../README.md#quickstart-about-5-minutes): create your WHOOP developer app and run `whoop-mcp auth` once.
+
+## 1. Open the config file
+
+Open Claude Desktop's Settings from the Claude menu in your system menu bar (not the settings inside the chat window). Go to **Developer** and click **Edit Config**. This creates the file if it does not exist yet.
+
+If your version shows a different layout, open the file directly:
+
+- macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`
+- Windows: `%APPDATA%\Claude\claude_desktop_config.json`
+
+## 2. Add the server
+
+If the file is empty, paste this. If it already has an `mcpServers` object, add only the `whoop` entry inside it.
+
+```json
+{
+  "mcpServers": {
+    "whoop": {
+      "command": "uvx",
+      "args": ["--from", "git+https://github.com/workblock100/whoop-mcp", "whoop-mcp"]
+    }
+  }
+}
+```
+
+## 3. Restart
+
+Quit Claude Desktop completely, then open it again. Closing the window is not enough.
+
+## Check it
+
+Click the "Add files, connectors, and more" button at the bottom left of the message box. Hover over **Connectors**, click **Manage connectors**, and look for `whoop` and its tools.
+
+## If it does not show up
+
+- Check that the file is valid JSON. A missing comma or brace is the usual cause.
+- Read the logs. On macOS they are in `~/Library/Logs/Claude`. `mcp.log` covers connections, and `mcp-server-whoop.log` holds this server's own output. On Windows, the MCP docs list `%APPDATA%\Claude\logs` and Anthropic's help center lists `%LOCALAPPDATA%\Claude\logs`, so check both.
+- If a log says `uvx` was not found, replace `"uvx"` with its full path. Find it with `which uvx` (macOS) or `where uvx` (Windows).
+- Run this in a terminal to check credentials and tokens:
+
+  ```bash
+  uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp doctor
+  ```
+
+Source: https://modelcontextprotocol.io/docs/develop/connect-local-servers (checked Dec 2026)
+Source: https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop (checked Dec 2026)

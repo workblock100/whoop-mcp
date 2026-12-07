@@ -20,6 +20,8 @@ A read-only [Model Context Protocol](https://modelcontextprotocol.io/) server fo
 - "How many green, yellow and red recovery days did I have in November?"
 - "What did today look like so far: strain, recovery, last night's sleep?"
 
+More [example questions](docs/example-questions.md), grouped by theme, with the tool that answers each.
+
 ## Quickstart (about 5 minutes)
 
 You need Python 3.11+ and [uv](https://docs.astral.sh/uv/) (or pipx).
@@ -46,6 +48,8 @@ Paste the Client ID and Secret when asked. Your browser opens WHOOP's consent pa
 Prefer pipx? `pipx install git+https://github.com/workblock100/whoop-mcp`, then run `whoop-mcp auth`.
 
 ### 3. Add it to your MCP client
+
+Client guides: step-by-step setup for Codex, Claude Code, Claude Desktop, Cursor, VS Code and claude.ai is in [docs/clients/](docs/clients/). VS Code uses a different format from the snippets below.
 
 **Codex CLI**
 
