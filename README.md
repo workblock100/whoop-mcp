@@ -17,7 +17,7 @@ A read-only [Model Context Protocol](https://modelcontextprotocol.io/) server fo
 
 - "How has my HRV moved over the last 30 days, and is my resting heart rate trending down?"
 - "Compare my sleep on nights after a high-strain day with the rest of the month."
-- "How many green, yellow and red recovery days did I have in November?"
+- "How many green, yellow and red recovery days did I have in the last 30 days?"
 - "What did today look like so far: strain, recovery, last night's sleep?"
 
 More [example questions](docs/example-questions.md), grouped by theme, with the tool that answers each.
@@ -43,7 +43,7 @@ New apps start in WHOOP's Sandbox tier, which allows up to 10 members. A persona
 uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp auth
 ```
 
-Paste the Client ID and Secret when asked. Your browser opens WHOOP's consent page, and once you approve, the tokens are saved to your config folder, readable only by you (`~/.config/whoop-mcp` on macOS and Linux, `%APPDATA%\whoop-mcp` on Windows).
+Paste the Client ID and Secret when asked. Your browser opens WHOOP's consent page, and once you approve, the tokens are saved to your config folder (`~/.config/whoop-mcp` on macOS and Linux, readable only by you; `%APPDATA%\whoop-mcp` on Windows, inside your user profile).
 
 Prefer pipx? `pipx install git+https://github.com/workblock100/whoop-mcp`, then run `whoop-mcp auth`.
 
@@ -105,7 +105,7 @@ List tools return one page of up to 25 records plus a `next_token` for the next 
 ## Privacy and security
 
 - **Where your data goes:** WHOOP's API, to this process on your machine, to the MCP client you connected. Your client's own data policy then applies, so check its settings, for example whether chats can be used for model training.
-- **What is stored:** your WHOOP OAuth tokens and, if you let `auth` save them, your app's Client ID and Secret. Both are written with owner-only permissions. No health data is cached or written to disk.
+- **What is stored:** your WHOOP OAuth tokens and, if you let `auth` save them, your app's Client ID and Secret. Both are written with owner-only permissions on macOS and Linux. On Windows they sit in your user profile folder with that folder's normal permissions. No health data is cached or written to disk.
 - **Scopes:** read-only scopes plus `offline` (needed to refresh tokens). There are no write tools.
 - **Remove everything:** `whoop-mcp logout --all`, then revoke the app's access in WHOOP if you like.
 - **Not medical advice.** This tool returns your data. It does not diagnose or advise.
@@ -129,7 +129,7 @@ claude.ai's web and mobile apps can't launch local programs, so they need an HTT
    ```
 
 3. Open `https://YOUR-HOST/auth`, enter your `MCP_SECRET`, and approve WHOOP.
-4. In Claude: Settings, Connectors, **Add custom connector**, and paste `https://YOUR-HOST/<MCP_SECRET>/mcp`.
+4. In claude.ai: Customize, Connectors, **Add**, **Add custom connector**, and paste `https://YOUR-HOST/<MCP_SECRET>/mcp`. The server must be reachable over HTTPS on port 443. See [docs/clients/claude-ai.md](docs/clients/claude-ai.md).
 
 Treat that full URL as a password: anyone holding it can read the linked account's data. Keep it out of logs, screenshots and issues, and rotate `MCP_SECRET` if it leaks. For testing hosted mode from a laptop, `start.sh` runs it behind a cloudflared tunnel.
 

@@ -19,7 +19,7 @@ The latest release and `main` receive security fixes.
 - **Read-only.** The server requests WHOOP read scopes plus `offline` and exposes no write tools.
 - **No data at rest.** WHOOP records are fetched per request and returned to the MCP client. Only OAuth
   tokens (and, in local mode, the user's own app credentials) are written to disk, atomically and with
-  owner-only permissions.
+  owner-only permissions on macOS and Linux. On Windows they rely on the user profile folder's permissions.
 - **No credentials in the repo.** Every user registers their own WHOOP developer app. CI scans the
   pinned dependencies with `pip-audit` on every push and weekly.
 - **Local mode** listens only on `127.0.0.1` during the one-time sign-in, checks the OAuth `state`
