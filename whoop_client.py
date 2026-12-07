@@ -8,10 +8,11 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
+import tempfile
 import time
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlencode
 
 import httpx
 
@@ -52,13 +53,16 @@ class TokenStore:
 
     def _save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self._cache, indent=2))
-        tmp.replace(self.path)
+        file = tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=self.path.parent, delete=False
+        )
+        tmp = Path(file.name)
         try:
-            os.chmod(self.path, 0o600)
-        except OSError:
-            pass
+            with file:
+                json.dump(self._cache, file, indent=2)
+            tmp.replace(self.path)
+        finally:
+            tmp.unlink(missing_ok=True)
 
     async def get(self) -> dict[str, Any]:
         async with self._lock:
@@ -94,10 +98,6 @@ class WhoopClient:
     async def aclose(self) -> None:
         await self._http.aclose()
 
-    async def has_auth(self) -> bool:
-        tokens = await self.store.get()
-        return bool(tokens.get("refresh_token") or self.bootstrap_refresh_token)
-
     async def exchange_code(self, code: str, redirect_uri: str) -> dict[str, Any]:
         """Exchange an authorization code for tokens (initial OAuth completion)."""
         resp = await self._http.post(
@@ -125,10 +125,6 @@ class WhoopClient:
             expires_at=expires_at,
             scope=data.get("scope", ""),
         )
-
-    async def _current_refresh_token(self) -> str | None:
-        tokens = await self.store.get()
-        return tokens.get("refresh_token") or self.bootstrap_refresh_token
 
     async def _refresh(self) -> str:
         """Use the stored refresh token to get a new access token. Returns new access_token."""
@@ -200,12 +196,11 @@ class WhoopClient:
         raise WhoopAuthError(f"Whoop API failed twice on {path}")
 
     def authorize_url(self, redirect_uri: str, state: str, scopes: list[str] | None = None) -> str:
-        scope_param = "%20".join(scopes or DEFAULT_SCOPES)
-        return (
-            f"{AUTH_URL}"
-            f"?response_type=code"
-            f"&client_id={self.client_id}"
-            f"&redirect_uri={redirect_uri}"
-            f"&scope={scope_param}"
-            f"&state={state}"
-        )
+        params = {
+            "response_type": "code",
+            "client_id": self.client_id,
+            "redirect_uri": redirect_uri,
+            "scope": " ".join(scopes or DEFAULT_SCOPES),
+            "state": state,
+        }
+        return f"{AUTH_URL}?{urlencode(params)}"

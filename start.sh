@@ -60,10 +60,8 @@ echo
 curl -s -m 8 "$URL/health"
 echo
 
-# Print the connector URL for convenience
-MCP_SECRET=$(grep -E "^MCP_SECRET=" .env | cut -d= -f2-)
 echo
 echo "== ready =="
 echo "Tunnel:    $URL"
 echo "Auth flow: $URL/auth"
-echo "Claude connector URL: $URL/$MCP_SECRET/mcp"
+echo "Connector URL format: $URL/<MCP_SECRET>/mcp"

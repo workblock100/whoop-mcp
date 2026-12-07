@@ -4,7 +4,7 @@ Auth model (single-user deployment):
 - The MCP endpoint is mounted under a secret URL path (MCP_SECRET) so only the
   user with the URL can call tools. No bearer token negotiation needed.
 - Whoop tokens are stored server-side and rotated automatically.
-- Initial Whoop OAuth is done by visiting /auth from the user's phone or laptop.
+- The instance owner starts Whoop OAuth at /auth using the connector secret.
 """
 from __future__ import annotations
 
@@ -13,7 +13,6 @@ import os
 import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Any
-from urllib.parse import quote_plus
 
 from dotenv import load_dotenv
 from mcp.server.fastmcp import FastMCP
@@ -23,7 +22,7 @@ from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse
 from starlette.routing import Mount, Route
 
-from whoop_client import DEFAULT_SCOPES, TokenStore, WhoopAuthError, WhoopClient
+from whoop_client import TokenStore, WhoopAuthError, WhoopClient
 
 load_dotenv()
 
@@ -45,6 +44,8 @@ if not MCP_SECRET or len(MCP_SECRET) < 24:
     )
 
 REDIRECT_URI = f"{PUBLIC_URL}/auth/callback"
+OAUTH_STATE_TTL = 600
+SETUP_HEADERS = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
 _oauth_states: dict[str, float] = {}
 
 token_store = TokenStore(TOKEN_STORE_PATH)
@@ -231,83 +232,80 @@ async def get_today() -> dict[str, Any]:
 
 # --- OAuth + landing routes -------------------------------------------------
 
-LANDING_HTML = """<!doctype html>
+SETUP_HTML = """<!doctype html>
 <html><head><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Whoop MCP</title>
 <style>
-body{{font:16px/1.5 -apple-system,system-ui,sans-serif;max-width:560px;margin:40px auto;padding:0 16px;color:#111}}
-.b{{display:inline-block;background:#000;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600}}
-.ok{{color:#0a8}}.bad{{color:#c00}}code{{background:#f4f4f4;padding:2px 6px;border-radius:4px;font-size:13px}}
+body{font:16px/1.5 -apple-system,system-ui,sans-serif;max-width:560px;margin:40px auto;padding:0 16px;color:#111}
+input,button{font:inherit;padding:8px}
 </style></head><body>
 <h1>Whoop MCP</h1>
-<p>Status: <span class="{cls}">{status}</span></p>
-<p>{cta}</p>
-<hr>
-<p><strong>Custom connector URL:</strong></p>
-<p><code>{mcp_url}</code></p>
-<p style="color:#666;font-size:13px">Paste this into Claude → Settings → Connectors → Add custom connector.</p>
+<p>Enter this deployment's connector secret to connect or reauthorize your WHOOP account.</p>
+<form method="post" action="/auth">
+<label for="secret">Connector secret</label>
+<input type="password" id="secret" name="secret" autocomplete="current-password" required>
+<button type="submit">Connect WHOOP</button>
+</form>
 </body></html>
 """
 
 
-async def landing(_request: Request) -> HTMLResponse:
-    has_auth = await whoop.has_auth()
-    if has_auth:
-        cls, status = "ok", "connected to Whoop"
-        cta = '<p><a class="b" href="/auth">Re-authorize</a></p>'
-    else:
-        cls, status = "bad", "not yet authorized"
-        cta = '<p><a class="b" href="/auth">Connect Whoop</a></p>'
-    return HTMLResponse(
-        LANDING_HTML.format(
-            cls=cls,
-            status=status,
-            cta=cta,
-            mcp_url=f"{PUBLIC_URL}/{MCP_SECRET}/mcp",
+async def setup(_request: Request) -> HTMLResponse:
+    return HTMLResponse(SETUP_HTML, headers=SETUP_HEADERS)
+
+
+async def auth_start(request: Request) -> HTMLResponse | RedirectResponse:
+    async with request.form() as form:
+        submitted_secret = form.get("secret")
+    if not isinstance(submitted_secret, str) or not secrets.compare_digest(
+        submitted_secret.encode(), MCP_SECRET.encode()
+    ):
+        return HTMLResponse(
+            "<h1>Incorrect connector secret</h1><p><a href='/auth'>Try again</a></p>",
+            status_code=403,
+            headers=SETUP_HEADERS,
         )
-    )
 
-
-async def auth_start(_request: Request) -> RedirectResponse:
+    now = datetime.now(timezone.utc).timestamp()
+    for old_state, expires_at in list(_oauth_states.items()):
+        if expires_at <= now:
+            del _oauth_states[old_state]
     state = secrets.token_urlsafe(16)
-    _oauth_states[state] = datetime.now(timezone.utc).timestamp()
-    cutoff = datetime.now(timezone.utc).timestamp() - 600
-    for k in list(_oauth_states):
-        if _oauth_states[k] < cutoff:
-            del _oauth_states[k]
-    scope_param = quote_plus(" ".join(DEFAULT_SCOPES))
-    url = (
-        f"https://api.prod.whoop.com/oauth/oauth2/auth"
-        f"?response_type=code"
-        f"&client_id={quote_plus(CLIENT_ID)}"
-        f"&redirect_uri={quote_plus(REDIRECT_URI)}"
-        f"&scope={scope_param}"
-        f"&state={state}"
+    _oauth_states[state] = now + OAUTH_STATE_TTL
+    return RedirectResponse(
+        whoop.authorize_url(REDIRECT_URI, state),
+        status_code=303,
+        headers=SETUP_HEADERS,
     )
-    return RedirectResponse(url, status_code=302)
 
 
 async def auth_callback(request: Request) -> HTMLResponse:
     code = request.query_params.get("code")
-    state = request.query_params.get("state")
-    if not code or not state or state not in _oauth_states:
+    state = request.query_params.get("state", "")
+    expires_at = _oauth_states.pop(state, 0)
+    if not code or expires_at <= datetime.now(timezone.utc).timestamp():
         return HTMLResponse(
-            "<h1>Auth failed</h1><p>Missing code or invalid state.</p>",
+            "<h1>Authorization expired or was declined.</h1><p><a href='/auth'>Try again</a></p>",
             status_code=400,
+            headers=SETUP_HEADERS,
         )
-    _oauth_states.pop(state, None)
     try:
         await whoop.exchange_code(code, REDIRECT_URI)
-    except WhoopAuthError as exc:
-        return HTMLResponse(f"<h1>Auth failed</h1><pre>{exc}</pre>", status_code=400)
+    except WhoopAuthError:
+        return HTMLResponse(
+            "<h1>WHOOP authorization failed.</h1><p>Check the app credentials and callback URL.</p>",
+            status_code=400,
+            headers=SETUP_HEADERS,
+        )
     return HTMLResponse(
         '<h1>Connected.</h1><p>Whoop is now linked to this MCP server. '
-        'You can close this tab and return to Claude.</p>'
+        'You can close this tab and return to your MCP client.</p>',
+        headers=SETUP_HEADERS,
     )
 
 
 async def health(_request: Request) -> JSONResponse:
-    return JSONResponse({"ok": True, "authed": await whoop.has_auth()})
+    return JSONResponse({"ok": True})
 
 
 # --- Mount everything -------------------------------------------------------
@@ -327,8 +325,9 @@ async def lifespan(app):
 app = Starlette(
     debug=False,
     routes=[
-        Route("/", landing),
-        Route("/auth", auth_start),
+        Route("/", setup),
+        Route("/auth", setup),
+        Route("/auth", auth_start, methods=["POST"]),
         Route("/auth/callback", auth_callback),
         Route("/health", health),
         Mount(f"/{MCP_SECRET}", app=mcp_app),
@@ -344,4 +343,5 @@ if __name__ == "__main__":
         app,
         host=os.environ.get("HOST", "0.0.0.0"),
         port=int(os.environ.get("PORT", "8080")),
+        access_log=False,
     )
