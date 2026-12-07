@@ -38,12 +38,24 @@ jobs:
       - run: python -m pip install twine
       - name: Check the package metadata and README render on PyPI
         run: twine check --strict dist/*
+      - name: Check every version and the registry's mcp-name line agree
+        run: python .github/scripts/check_release_metadata.py --dist dist
       - name: Install the wheel and run the CLI
         run: |
           python -m pip install dist/*.whl
           whoop-mcp --version
           whoop-mcp config
           mcp-whoop --help
+
+  # Runs the same pinned mcp-publisher as the release workflow. Nothing is published: validate
+  # needs no login and only asks the registry to check server.json.
+  server-json:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-mcp-publisher
+      - name: Validate server.json with the MCP Registry
+        run: ./mcp-publisher validate
 
   docker:
     runs-on: ubuntu-latest
