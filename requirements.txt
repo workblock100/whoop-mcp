@@ -1,6 +1,6 @@
 # Exact versions used by Docker, CI and the hosted deploy. Dependabot keeps them current.
 # pyproject.toml holds the looser ranges used when you install the package.
-mcp==1.30.0
+mcp==2.3.0
 httpx==0.29.0
 starlette==1.10.0
 uvicorn[standard]==0.56.0
