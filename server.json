@@ -1,0 +1,38 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.workblock100/whoop-mcp",
+  "title": "WHOOP",
+  "description": "Read-only access to your own WHOOP recovery, HRV, sleep, strain and workouts, with 90-day trends.",
+  "repository": {
+    "url": "https://github.com/workblock100/whoop-mcp",
+    "source": "github"
+  },
+  "version": "0.2.0",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "mcp-whoop",
+      "version": "0.2.0",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "WHOOP_CLIENT_ID",
+          "description": "Client ID of your own WHOOP developer app. Optional if you ran `mcp-whoop auth`, which saves it.",
+          "isRequired": false,
+          "isSecret": false,
+          "format": "string"
+        },
+        {
+          "name": "WHOOP_CLIENT_SECRET",
+          "description": "Client Secret of your own WHOOP developer app. Optional if you ran `mcp-whoop auth`, which saves it.",
+          "isRequired": false,
+          "isSecret": true,
+          "format": "string"
+        }
+      ]
+    }
+  ]
+}
