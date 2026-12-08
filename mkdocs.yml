@@ -68,6 +68,8 @@ nav:
       - Example questions: example-questions.md
       - Prompt cookbook: cookbook.md
       - Example output: example-output.md
+      - Sample session: sample-session.md
+      - 'Recipe: weekly report': recipes/weekly-report.md
       - Why the summary tools matter: why-summaries.md
   - Help:
       - Troubleshooting: troubleshooting.md
