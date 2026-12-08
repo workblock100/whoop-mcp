@@ -11,6 +11,12 @@ VS Code uses a different format from the Claude Desktop and Cursor snippet. Its 
 
 Do steps 1 and 2 of the [Quickstart](../../README.md#quickstart-about-5-minutes): create your WHOOP developer app and run `whoop-mcp auth` once.
 
+## One-click install
+
+[Install WHOOP MCP in VS Code](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522whoop%2522%252C%2522type%2522%253A%2522stdio%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522--from%2522%252C%2522git%252Bhttps%253A%252F%252Fgithub.com%252Fworkblock100%252Fwhoop-mcp%2522%252C%2522whoop-mcp%2522%255D%257D)
+
+The link opens VS Code's page for the server, where you review it before installing. The docs don't say which of the two config files below it writes to. It uses the same `git+` install command as the options below. Once `mcp-whoop` is on PyPI, the link will switch to the shorter `uvx mcp-whoop`.
+
 ## Option 1: Copilot config
 
 In a chat session that uses the Copilot harness, run **Chat: Open Customizations**, select **MCP Servers**, then **Add Server** > **Global** > **Copilot Global**. Or edit the file yourself: `~/.copilot/mcp-config.json`, or `$COPILOT_HOME/mcp-config.json` if you set `COPILOT_HOME`.
@@ -58,3 +64,4 @@ The docs note that adding a config alone does not confirm the session can use th
 
 Source: https://code.visualstudio.com/docs/agents/reference/mcp-configuration (checked Dec 2026)
 Source: https://code.visualstudio.com/docs/agent-customization/mcp-servers (checked Dec 2026)
+Source: https://code.visualstudio.com/api/extension-guides/ai/mcp (install links; checked Dec 2026)

@@ -5,6 +5,17 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Claude Desktop extension: `manifest.json` (MCPB manifest 0.4, `uv` server type) with optional
+  Client ID and Client Secret settings. A new workflow packs and checks the `.mcpb` on every pull
+  request and attaches it to the GitHub Release of each version tag.
+- One-click install links for Cursor and VS Code in their client guides, and a root `.mcp.json`
+  for directories that read one.
+
+### Changed
+- An unfilled `${...}` placeholder or blank value in `WHOOP_CLIENT_ID` or `WHOOP_CLIENT_SECRET` no
+  longer hides the credentials saved by `whoop-mcp auth`.
+
 ## [0.2.0] - 2026-12-07
 
 ### Added

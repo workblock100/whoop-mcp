@@ -1,0 +1,12 @@
+# `mcpb pack .` reads this file. It packs only what the Claude Desktop extension
+# needs, so a local tokens.json, credentials.json or .venv never ends up in a .mcpb.
+/*
+!/manifest.json
+!/icon.png
+!/pyproject.toml
+!/README.md
+!/LICENSE
+!/whoop_mcp
+!/mcpb
+__pycache__
+*.pyc

@@ -63,10 +63,20 @@ def write_private_json(path: Path, data: dict) -> None:
         tmp.unlink(missing_ok=True)
 
 
+def _env_setting(name: str) -> str:
+    """Read a setting from the environment, treating an unfilled `${...}` placeholder as unset.
+
+    The Claude Desktop extension passes its optional settings as `${user_config.*}`
+    placeholders; a host that leaves an empty one unreplaced must not hide the saved file.
+    """
+    value = os.environ.get(name, "").strip()
+    return "" if value.startswith("${") else value
+
+
 def load_credentials() -> tuple[str, str] | None:
     """Return (client_id, client_secret) from the environment, else from the saved file."""
-    client_id = os.environ.get("WHOOP_CLIENT_ID", "")
-    client_secret = os.environ.get("WHOOP_CLIENT_SECRET", "")
+    client_id = _env_setting("WHOOP_CLIENT_ID")
+    client_secret = _env_setting("WHOOP_CLIENT_SECRET")
     if client_id and client_secret:
         return client_id, client_secret
     path = credentials_path()
