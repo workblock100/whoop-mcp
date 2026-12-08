@@ -53,6 +53,7 @@ validation:
 
 nav:
   - Home: index.md
+  - Try the demo: demo.md
   - Install:
       - Setup steps: install.md
       - All client guides: clients/README.md
@@ -62,8 +63,16 @@ nav:
       - Cursor: clients/cursor.md
       - VS Code: clients/vscode.md
       - claude.ai (hosted): clients/claude-ai.md
-  - Example questions: example-questions.md
-  - Example output: example-output.md
+      - Hosted mode with Docker: hosted-docker.md
+  - Using it:
+      - Example questions: example-questions.md
+      - Prompt cookbook: cookbook.md
+      - Example output: example-output.md
+      - Why the summary tools matter: why-summaries.md
+  - Help:
+      - Troubleshooting: troubleshooting.md
+      - FAQ: faq.md
   - How it compares: compare.md
+  - Architecture: architecture.md
   - Security: security.md
   - Changelog: changelog.md
