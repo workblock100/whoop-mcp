@@ -27,7 +27,7 @@ import sys
 import uuid
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta, timezone
-from functools import lru_cache
+from functools import cache
 from statistics import mean
 from typing import Any, TypeAlias
 
@@ -184,7 +184,7 @@ def _make_sleep(
     )
 
 
-@lru_cache(maxsize=None)
+@cache
 def _night(day: date) -> _Sleep:
     """The main sleep that ends on the morning of `day`. It starts the evening before."""
     rng = _rng("night", day)
@@ -328,7 +328,7 @@ def combine_strain(base: float, workouts: list[float]) -> float:
     return 21 * (1 - remaining)
 
 
-@lru_cache(maxsize=None)
+@cache
 def _day(day: date) -> _Day:
     """What happens while awake on `day`: workouts, an occasional nap, day strain."""
     rng = _rng("day", day)
@@ -384,7 +384,7 @@ def _day(day: date) -> _Day:
     )
 
 
-@lru_cache(maxsize=None)
+@cache
 def _need(day: date) -> tuple[int, int, int, int]:
     """Sleep need for the night that ends on `day`: baseline, debt, strain, nap (negative)."""
     debt = 0.0
@@ -397,7 +397,7 @@ def _need(day: date) -> tuple[int, int, int, int]:
     return BASELINE_NEED_MS, int(min(debt, 2 * HOUR_MS)), int(from_strain), from_nap
 
 
-@lru_cache(maxsize=None)
+@cache
 def _consistency(day: date) -> int:
     """How close this night's start and end clock times are to the four nights before."""
     night = _night(day)
@@ -421,7 +421,7 @@ class _Recovery:
     updated: datetime
 
 
-@lru_cache(maxsize=None)
+@cache
 def _recovery(day: date) -> _Recovery:
     """Morning recovery on `day`, from that night's sleep and the day before's strain."""
     rng = _rng("recovery", day)

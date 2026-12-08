@@ -267,10 +267,22 @@ def call(server, name, args):
 
 
 class DemoServerTests(unittest.TestCase):
-    """The demo server on the real clock, with every socket connection forbidden."""
+    """The demo server on the real clock, with every non-loopback socket connection forbidden.
+
+    Loopback stays allowed because asyncio's Windows event loop connects a socket pair to
+    itself on 127.0.0.1 when it starts; that never leaves the machine.
+    """
 
     def setUp(self):
-        self.enterContext(patch.object(socket.socket, "connect", side_effect=OSError("network")))
+        real_connect = socket.socket.connect
+
+        def guard(sock, address, *args, **kwargs):
+            host = address[0] if isinstance(address, tuple) else address
+            if host in ("127.0.0.1", "::1"):
+                return real_connect(sock, address, *args, **kwargs)
+            raise OSError("network")
+
+        self.enterContext(patch.object(socket.socket, "connect", autospec=True, side_effect=guard))
         self.enterContext(patch("httpx.AsyncClient", side_effect=AssertionError("HTTP client")))
         self.server = build_demo_server()
 
