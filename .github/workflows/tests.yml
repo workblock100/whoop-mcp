@@ -68,6 +68,13 @@ jobs:
         run: twine check --strict dist/*
       - name: Check every version and the registry's mcp-name line agree
         run: python .github/scripts/check_release_metadata.py --dist dist
+      # The test jobs import whoop_mcp from the checkout. This installs the wheel and the
+      # sdist, each into a new virtual environment outside the checkout, and runs the demo
+      # server from there over stdio, so a module left out of the package, a missing dependency
+      # or a broken console script fails here, not after a PyPI release.
+      - name: Smoke-test the installed wheel and sdist
+        timeout-minutes: 15
+        run: python scripts/smoke_installed_package.py dist
       - name: Install the wheel and run the CLI
         run: |
           python -m pip install dist/*.whl

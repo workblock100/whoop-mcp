@@ -31,6 +31,11 @@ jobs:
         run: twine check --strict dist/*
       - name: Check the tag, every version and the registry's mcp-name line agree
         run: python .github/scripts/check_release_metadata.py --tag "$GITHUB_REF_NAME" --dist dist
+      # The same check as the package job in tests.yml, on the files about to be uploaded:
+      # each must install into a new virtual environment and serve the demo tools from there.
+      - name: Smoke-test the installed wheel and sdist
+        timeout-minutes: 15
+        run: python scripts/smoke_installed_package.py dist
       # A PyPI upload can't be undone, so check server.json with the registry before it.
       - uses: ./.github/actions/setup-mcp-publisher
       - name: Validate server.json with the MCP Registry (no login, publishes nothing)
