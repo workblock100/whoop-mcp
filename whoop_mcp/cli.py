@@ -8,18 +8,23 @@
     whoop-mcp logout    delete stored tokens (add --all to delete credentials too)
     whoop-mcp hosted    run the hosted HTTP server (see README, hosted mode)
 
-Everything except `serve` and `demo` writes to stderr, and those two write only
-MCP messages to stdout, as the stdio transport requires.
+`serve` and `demo` write only MCP messages to stdout, as the stdio transport requires.
+`config` prints its snippets to stdout, as do `--help` and `--version`. Everything else
+goes to stderr.
 """
 from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import getpass
 import os
 import secrets
 import sys
+import time
 import webbrowser
+from collections.abc import Iterator
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from . import __version__
@@ -29,8 +34,14 @@ from .config import (
     load_credentials,
     redirect_uri,
     save_credentials,
+    saved_credentials,
     token_path,
 )
+
+try:  # POSIX only, like the refresh lock in client.py
+    import fcntl
+except ImportError:  # pragma: no cover - Windows
+    fcntl = None  # type: ignore[assignment]
 
 if TYPE_CHECKING:
     from .client import WhoopClient
@@ -80,6 +91,9 @@ def cmd_auth(args: argparse.Namespace) -> int:
     from .local_auth import CallbackError, wait_for_callback
 
     creds = None if args.reset else load_credentials()
+    # Set as WHOOP_CLIENT_ID and WHOOP_CLIENT_SECRET but not saved: an MCP client that starts
+    # whoop-mcp without those variables couldn't refresh the tokens this sign-in saves.
+    unsaved = creds is not None and saved_credentials() != creds
     if creds is None:
         _say("Paste the Client ID and Client Secret from your app at https://developer.whoop.com")
         client_id = os.environ.get("WHOOP_CLIENT_ID") or input("WHOOP Client ID: ").strip()
@@ -99,14 +113,19 @@ def cmd_auth(args: argparse.Namespace) -> int:
     url = client.authorize_url(redirect, state)
 
     _say(f"Your WHOOP app's Redirect URL must be exactly: {redirect}")
-    _say("Open this link to approve read-only access:")
-    _say(url)
-    if not args.no_browser:
-        webbrowser.open(url)
-    _say("Waiting for WHOOP (5 minutes)...")
+
+    def open_consent_page() -> None:
+        # Runs once the listener is up, so WHOOP's redirect can't reach a closed port.
+        _say("Open this link to approve read-only access:")
+        _say(url)
+        if not args.no_browser:
+            webbrowser.open(url)
+        _say("Waiting for WHOOP (5 minutes)...")
 
     try:
-        code = wait_for_callback(redirect, state, timeout=args.timeout)
+        code = wait_for_callback(
+            redirect, state, timeout=args.timeout, on_listening=open_consent_page
+        )
     except CallbackError as exc:
         _say(f"Not connected: {exc}")
         return 1
@@ -125,6 +144,13 @@ def cmd_auth(args: argparse.Namespace) -> int:
         _say(f"Not connected: {exc}")
         return 1
     _say(f"Connected. Tokens saved to {token_path()} (readable only by you).")
+    if unsaved:
+        # Only now: these tokens belong to this app, so the saved credentials must match them.
+        path = save_credentials(*creds)
+        _say(
+            f"Saved WHOOP_CLIENT_ID and WHOOP_CLIENT_SECRET to {path} (readable only by you), "
+            "so whoop-mcp can refresh access when a client starts it without them."
+        )
     _say("Next: run `whoop-mcp config` to add it to Codex, Claude or Cursor.")
     return 0
 
@@ -179,13 +205,72 @@ Claude Desktop (claude_desktop_config.json) and Cursor (~/.cursor/mcp.json):
     return 0
 
 
+def _refresh_lock_path(tokens: Path) -> Path:
+    """The lock file token refreshes hold on POSIX (TokenStore.refresh_lock in client.py)."""
+    return Path(f"{tokens}.lock")
+
+
+@contextlib.contextmanager
+def _refresh_lock_free(lock: Path, timeout: float) -> Iterator[bool]:
+    """Hold the refresh lock, if there is one, so no refresh writes new tokens meanwhile.
+
+    Waits up to `timeout` seconds for a refresh in another whoop-mcp process to finish.
+    Yields whether the lock file may be deleted: True once this process holds the lock, or
+    when nothing can hold it; False when there is no lock file to open, or a refresh still
+    held it at the end of the wait.
+    """
+    if fcntl is None:  # Windows: refreshes take no file lock
+        yield lock.exists()
+        return
+    try:
+        fd = os.open(lock, os.O_RDWR | getattr(os, "O_NOFOLLOW", 0))
+    except OSError:  # no lock file to take
+        yield False
+        return
+    try:
+        deadline = time.monotonic() + timeout
+        waiting = False
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                free = True
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    free = False
+                    break
+                if not waiting:
+                    _say("Waiting for another whoop-mcp process to finish refreshing tokens...")
+                    waiting = True
+                time.sleep(0.05)
+            except OSError:  # no flock on this filesystem, so no refresh can hold it either
+                free = True
+                break
+        yield free
+    finally:
+        os.close(fd)  # closing the descriptor releases the lock
+
+
 def cmd_logout(args: argparse.Namespace) -> int:
+    from .client import REFRESH_LOCK_TIMEOUT
+
+    tokens = token_path()
+    lock = _refresh_lock_path(tokens)
     removed = []
-    for path in [token_path()] + ([credentials_path()] if args.all else []):
-        if path.exists():
-            path.unlink()
-            removed.append(str(path))
+    with _refresh_lock_free(lock, REFRESH_LOCK_TIMEOUT) as lock_free:
+        for path in [tokens] + ([credentials_path()] if args.all else []):
+            if path.exists():
+                path.unlink()
+                removed.append(str(path))
+        if lock_free:
+            lock.unlink(missing_ok=True)
+            removed.append(str(lock))
     _say("Removed: " + ", ".join(removed) if removed else "Nothing to remove.")
+    if not lock_free and lock.exists():
+        _say(
+            f"Left {lock} in place: another whoop-mcp process may still be refreshing. "
+            "The file holds no tokens."
+        )
     return 0
 
 

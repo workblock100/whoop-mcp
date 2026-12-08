@@ -95,6 +95,11 @@ def load_credentials() -> tuple[str, str] | None:
     client_secret = _env_setting("WHOOP_CLIENT_SECRET")
     if client_id and client_secret:
         return client_id, client_secret
+    return saved_credentials()
+
+
+def saved_credentials() -> tuple[str, str] | None:
+    """Return (client_id, client_secret) from credentials.json alone, ignoring the environment."""
     path = credentials_path()
     if path.exists():
         try:
