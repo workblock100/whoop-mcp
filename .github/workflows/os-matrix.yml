@@ -1,0 +1,31 @@
+name: Windows and macOS
+
+# Runs the same unittest suite as tests.yml (which covers Linux and every supported Python) on
+# Windows and macOS, the other systems people run the stdio server on. The checkout keeps each
+# runner's own line-ending settings, so Windows tests the CRLF files a Windows clone gets.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - run: python -m unittest discover -s tests -v
