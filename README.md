@@ -98,6 +98,9 @@ claude mcp add whoop -- uvx --from git+https://github.com/workblock100/whoop-mcp
 | `get_trends(days)` | Averages, min/max and direction for recovery, HRV, resting HR, sleep, strain and workouts over up to 90 days |
 | `get_weekly_summary(weeks)` | One row per ISO week (Monday start, UTC), oldest first: average recovery, HRV, resting HR, hours asleep, sleep performance, average and total day strain, workout count, for up to 26 weeks |
 | `get_strain_vs_next_night(days)` | Next-night sleep and next-morning recovery and HRV after your high-strain days (top third) compared with your other days, over up to 90 days. A correlation, not a cause |
+| `get_sleep_debt(nights)` | WHOOP's sleep need against hours asleep for each of the last nights (up to 90): hours short per night, averages, total hours short, nights that met the need, and the newest need split into baseline, sleep debt, recent strain and naps |
+| `get_baseline_check(baseline_days)` | The latest recovery score, HRV, resting HR, SpO2 and skin temp compared with your own previous 7 to 90 days: average, usual range (average ± 1.5 SD) and whether each is above, below or within it. A comparison with your own history, not a medical alert |
+| `get_sleep_timing(nights)` | How regular your sleep start and wake times are, in local clock time: average, spread in minutes, earliest and latest, over 5 to 90 nights |
 | `get_recent_recovery(days, limit, next_token)` | Recovery score, HRV, resting HR, SpO2, skin temp |
 | `get_recent_sleep(days, limit, next_token)` | Sleep stages, performance, efficiency, consistency, respiratory rate |
 | `get_recent_workouts(days, limit, next_token)` | Sport, strain, heart rate, distance, HR zones |

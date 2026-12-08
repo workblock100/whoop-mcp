@@ -90,7 +90,10 @@ class ToolTests(unittest.TestCase):
         self.assertIn("get_trends", names)
         self.assertIn("get_strain_vs_next_night", names)
         self.assertIn("get_weekly_summary", names)
-        self.assertGreaterEqual(len(names), 14)
+        self.assertIn("get_sleep_debt", names)
+        self.assertIn("get_baseline_check", names)
+        self.assertIn("get_sleep_timing", names)
+        self.assertGreaterEqual(len(names), 17)
         for tool in tools:
             self.assertTrue(tool.annotations and tool.annotations.readOnlyHint, tool.name)
 
@@ -222,6 +225,88 @@ class SummaryToolTests(unittest.TestCase):
         self.assertEqual(len(out["rows"]), 26)
         out, _ = self.run_tool({}, "get_weekly_summary", {"weeks": 0})
         self.assertEqual(len(out["rows"]), 1)
+
+
+def days_back(request):
+    """How many days before now the request's start parameter is."""
+    start = datetime.fromisoformat(request.url.params["start"].replace("Z", "+00:00"))
+    return round((datetime.now(timezone.utc) - start) / timedelta(days=1))
+
+
+def need_night(day):
+    """A main sleep ending Jan `day`: 7 hours asleep against an 8-hour need."""
+    return {"id": f"s{day}", "start": f"2026-01-{day:02d}T04:00:00.000Z",
+            "end": f"2026-01-{day:02d}T12:00:00.000Z", "timezone_offset": "-05:00",
+            "nap": False, "score_state": "SCORED",
+            "score": {**sleep_score(7, 88), "sleep_needed": {"baseline_milli": 8 * HOUR}}}
+
+
+class AnalysisToolTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = self.enterContext(tempfile.TemporaryDirectory())
+
+    def run_tool(self, data, name, args):
+        mcp, fake = make_server(self.tmp, data)
+        return structured(asyncio.run(mcp.call_tool(name, args))), fake
+
+    def test_sleep_debt_reads_sleep_only_and_caps_nights(self):
+        nap = {**need_night(3), "id": "nap", "nap": True}
+        data = {SLEEP_PATH: [need_night(3), nap, need_night(2), need_night(1)]}
+        out, fake = self.run_tool(data, "get_sleep_debt", {"nights": 500})
+        self.assertEqual(out["nights_requested"], 90)
+        self.assertEqual(out["nights_with_data"], 3)
+        self.assertEqual(out["summary"]["avg_hours_short"], 1.0)
+        self.assertEqual(out["summary"]["total_hours_short"], 3.0)
+        self.assertEqual(out["nights"][0]["hours_needed_whoop"], 8.0)
+        self.assertEqual(out["nights"][0]["woke_on"], "2026-01-01")
+        self.assertEqual({c.url.path for c in fake.calls}, {SLEEP_PATH})
+        self.assertEqual(days_back(fake.calls[0]), 91)
+        out, fake = self.run_tool({}, "get_sleep_debt", {})
+        self.assertEqual(out["nights_requested"], 14)
+        self.assertEqual(days_back(fake.calls[0]), 15)
+        self.assertIsNotNone(out["message"])
+
+    def test_baseline_check_reads_recovery_and_clamps_days(self):
+        records = [
+            {"created_at": f"2026-01-{d:02d}T11:00:00.000Z", "cycle_id": d,
+             "score_state": "SCORED",
+             "score": {"recovery_score": 60 + d % 3, "hrv_rmssd_milli": 50.0 + d % 2,
+                       "resting_heart_rate": 55 + d % 2, "user_calibrating": False}}
+            for d in range(1, 11)
+        ]
+        records.append({"created_at": "2026-01-11T11:00:00.000Z", "cycle_id": 11,
+                        "score_state": "SCORED",
+                        "score": {"recovery_score": 61, "hrv_rmssd_milli": 70.0,
+                                  "resting_heart_rate": 55, "user_calibrating": False}})
+        out, fake = self.run_tool({RECOVERY_PATH: records[::-1]}, "get_baseline_check",
+                                  {"baseline_days": 2})
+        self.assertEqual(out["baseline_days"], 7)
+        self.assertEqual(out["latest"]["cycle_id"], 11)
+        self.assertEqual(out["metrics"]["hrv_rmssd_milli"]["baseline_days_with_data"], 7)
+        self.assertEqual(out["outside_usual_range"], ["hrv_rmssd_milli"])
+        self.assertEqual(out["metrics"]["hrv_rmssd_milli"]["min_sd"], 2.0)
+        self.assertIsNone(out["caveat"])
+        self.assertEqual({c.url.path for c in fake.calls}, {RECOVERY_PATH})
+        self.assertEqual(days_back(fake.calls[0]), 14)
+        out, fake = self.run_tool({RECOVERY_PATH: []}, "get_baseline_check",
+                                  {"baseline_days": 500})
+        self.assertEqual(out["baseline_days"], 90)
+        self.assertEqual(days_back(fake.calls[0]), 97)
+        self.assertIn("No scored recovery", out["message"])
+
+    def test_sleep_timing_reads_sleep_and_needs_five_nights(self):
+        data = {SLEEP_PATH: [need_night(d) for d in range(5, 0, -1)]}
+        out, fake = self.run_tool(data, "get_sleep_timing", {"nights": 1})
+        self.assertEqual(out["nights_requested"], 5)
+        self.assertIsNone(out["message"])
+        self.assertEqual(out["sleep_start"]["avg"], "23:00")
+        self.assertEqual(out["sleep_end"]["avg"], "07:00")
+        self.assertEqual(out["sleep_start"]["spread_minutes"], 0)
+        self.assertEqual({c.url.path for c in fake.calls}, {SLEEP_PATH})
+        self.assertEqual(days_back(fake.calls[0]), 6)
+        out, _ = self.run_tool({SLEEP_PATH: [need_night(1)]}, "get_sleep_timing", {})
+        self.assertEqual(out["nights_requested"], 14)
+        self.assertIn("at least 5", out["message"])
 
 
 class StdioLaunchTests(unittest.TestCase):
