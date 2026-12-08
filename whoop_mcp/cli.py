@@ -2,13 +2,14 @@
 
     whoop-mcp auth      one-time WHOOP sign-in (opens your browser)
     whoop-mcp           run the MCP server over stdio (what MCP clients launch)
+    whoop-mcp demo      run the same server on built-in sample data (no WHOOP account)
     whoop-mcp doctor    check credentials, tokens and one live API call
     whoop-mcp config    print setup snippets for Codex, Claude and Cursor
     whoop-mcp logout    delete stored tokens (add --all to delete credentials too)
     whoop-mcp hosted    run the hosted HTTP server (see README, hosted mode)
 
-Everything except `serve` writes to stderr, and `serve` writes only MCP
-messages to stdout, as the stdio transport requires.
+Everything except `serve` and `demo` writes to stderr, and those two write only
+MCP messages to stdout, as the stdio transport requires.
 """
 from __future__ import annotations
 
@@ -61,6 +62,13 @@ def cmd_serve(_args: argparse.Namespace) -> int:
     mcp = FastMCP("whoop", instructions=INSTRUCTIONS)
     register_tools(mcp, _client(*creds))
     mcp.run(transport="stdio")
+    return 0
+
+
+def cmd_demo(_args: argparse.Namespace) -> int:
+    from .demo import run_demo
+
+    run_demo()
     return 0
 
 
@@ -193,6 +201,10 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command")
 
     sub.add_parser("serve", help="run the MCP server over stdio (the default)")
+    sub.add_parser(
+        "demo",
+        help="run the MCP server over stdio on built-in sample data (no WHOOP account needed)",
+    )
 
     auth = sub.add_parser("auth", help="connect your WHOOP account (one time)")
     auth.add_argument("--redirect-uri", help="override the localhost redirect URL")
@@ -213,6 +225,7 @@ def build_parser() -> argparse.ArgumentParser:
 COMMANDS = {
     None: cmd_serve,
     "serve": cmd_serve,
+    "demo": cmd_demo,
     "auth": cmd_auth,
     "doctor": cmd_doctor,
     "config": cmd_config,
