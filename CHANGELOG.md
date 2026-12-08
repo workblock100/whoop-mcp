@@ -70,6 +70,16 @@ All notable changes to this project are listed here. The format follows
 - Setup guides for Codex, Claude Code, Claude Desktop, Cursor, VS Code and claude.ai in
   `docs/clients/`, and a list of example questions.
 - `twine check --strict` on every build, so the PyPI page renders.
+- Typed output schemas for the seven summary tools (`whoop_mcp/schemas.py`), so MCP clients get an
+  `outputSchema` and `structuredContent`. The text content is unchanged.
+- `docs/sample-session.md`: a real demo-mode session made by `scripts/gen_sample_session.py` and
+  rechecked in CI. `WHOOP_MCP_DEMO_NOW` pins demo mode's clock.
+- `docs/recipes/weekly-report.md` and `examples/weekly-report/`: a weekly report written on a
+  schedule by Codex or Claude Code, with a demo-mode version.
+- CodeQL and OpenSSF Scorecard scanning, and third-party actions in the release and publish
+  workflows pinned by commit.
+- Every build installs the wheel and the sdist in a clean environment and runs them in demo mode
+  before anything is published.
 
 ### Changed
 - Code moved into the `whoop_mcp` package. `server.py` and `whoop_client.py` remain as entry points
@@ -78,8 +88,13 @@ All notable changes to this project are listed here. The format follows
 - An unfilled `${...}` placeholder or blank value in `WHOOP_CLIENT_ID` or `WHOOP_CLIENT_SECRET` no
   longer hides the credentials saved by `whoop-mcp auth`.
 - The README leads with demo mode and links every docs page.
+- `whoop-mcp auth` saves a Client ID and Secret that came only from environment variables, so later
+  launches without them can still refresh.
+- `whoop-mcp logout` also removes the refresh lock file.
+- `typing_extensions` is a declared dependency.
 
 ### Fixed
+- `whoop-mcp auth` opens the browser only once its callback listener is ready.
 - A 0% recovery now counts as a red day in `get_trends`; before, it counted toward the average but
   in no colour.
 - Hosted mode shows the "WHOOP authorization failed" page instead of a bare error 500 when WHOOP's
