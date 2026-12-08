@@ -2,12 +2,21 @@ import unittest
 from datetime import date, datetime, timedelta, timezone
 
 from whoop_mcp.summary import (
+    build_baseline_check,
+    build_sleep_debt,
+    build_sleep_timing,
     build_strain_vs_next_night,
     build_trends,
     build_weekly_summary,
+    clock_spread,
+    compare_with_baseline,
     high_strain_cutoff,
     iso_week_start,
+    local_time,
     pair_strain_with_next_night,
+    parse_offset,
+    sleep_need_parts,
+    sleep_need_rows,
     stats,
     summarize_recovery,
     summarize_sleep,
@@ -389,6 +398,387 @@ class WeeklyTests(unittest.TestCase):
         self.assertEqual(empty["workout_count"], 0)
         self.assertEqual(current["avg_recovery_score"], 80)
         self.assertIsNone(current["total_day_strain"])
+
+
+# --- Sleep need versus sleep got ---------------------------------------------
+
+# The scored sleep from WHOOP's sleep data model example (developer.whoop.com).
+WHOOP_DOC_SLEEP = {
+    "id": "ecfc6a15-4661-442f-a9a4-f160dd7afae8",
+    "cycle_id": 93845,
+    "start": "2022-04-24T02:25:44.774Z",
+    "end": "2022-04-24T10:25:44.774Z",
+    "timezone_offset": "-05:00",
+    "nap": False,
+    "score_state": "SCORED",
+    "score": {
+        "stage_summary": {
+            "total_in_bed_time_milli": 30272735,
+            "total_awake_time_milli": 1403507,
+            "total_no_data_time_milli": 0,
+            "total_light_sleep_time_milli": 14905851,
+            "total_slow_wave_sleep_time_milli": 6630370,
+            "total_rem_sleep_time_milli": 5879573,
+            "sleep_cycle_count": 3,
+            "disturbance_count": 12,
+        },
+        "sleep_needed": {
+            "baseline_milli": 27395716,
+            "need_from_sleep_debt_milli": 352230,
+            "need_from_recent_strain_milli": 208595,
+            "need_from_recent_nap_milli": -12312,
+        },
+        "respiratory_rate": 16.11328125,
+        "sleep_performance_percentage": 98,
+        "sleep_consistency_percentage": 90,
+        "sleep_efficiency_percentage": 91.69533848,
+    },
+}
+
+
+def need_sleep(day, asleep, baseline=8.0, debt=0.0, strain=0.0, nap_credit=0.0, nap=False,
+               state="SCORED", offset="Z", end_hour=11):
+    """A sleep that ends on Jan `day` at end_hour UTC, with its need given in hours."""
+    return {
+        "id": f"s{day}" + ("-nap" if nap else ""),
+        "start": f"2026-01-{day:02d}T{end_hour - 8:02d}:00:00.000Z",
+        "end": f"2026-01-{day:02d}T{end_hour:02d}:00:00.000Z",
+        "timezone_offset": offset,
+        "nap": nap,
+        "score_state": state,
+        "score": {
+            "stage_summary": {
+                "total_light_sleep_time_milli": asleep * 0.5 * HOUR,
+                "total_slow_wave_sleep_time_milli": asleep * 0.25 * HOUR,
+                "total_rem_sleep_time_milli": asleep * 0.25 * HOUR,
+            },
+            "sleep_needed": {
+                "baseline_milli": baseline * HOUR,
+                "need_from_sleep_debt_milli": debt * HOUR,
+                "need_from_recent_strain_milli": strain * HOUR,
+                "need_from_recent_nap_milli": -nap_credit * HOUR,
+            },
+            "sleep_performance_percentage": 90,
+        },
+    }
+
+
+class SleepNeedTests(unittest.TestCase):
+    def test_need_is_the_sum_of_its_parts(self):
+        parts = sleep_need_parts(WHOOP_DOC_SLEEP["score"])
+        self.assertAlmostEqual(parts["total"] * HOUR, 27944229)
+        self.assertAlmostEqual(parts["from_recent_nap"] * HOUR, -12312)
+        rows = sleep_need_rows([WHOOP_DOC_SLEEP], 7)
+        row = rows[0]
+        # WHOOP's own sleep performance for this sleep is 98%: asleep / need.
+        self.assertEqual(round(100 * row["hours_asleep"] / row["hours_needed"]), 98)
+        self.assertAlmostEqual(row["hours_short"], (27944229 - 27415794) / HOUR)
+        self.assertEqual(row["sleep_id"], WHOOP_DOC_SLEEP["id"])
+        self.assertEqual(row["woke_on"], "2022-04-24")
+
+    def test_missing_adjustments_count_as_zero_and_missing_baseline_is_unknown(self):
+        only_baseline = {"sleep_needed": {"baseline_milli": 8 * HOUR}}
+        self.assertEqual(sleep_need_parts(only_baseline)["total"], 8.0)
+        self.assertIsNone(sleep_need_parts({"sleep_needed": {"need_from_sleep_debt_milli": HOUR}}))
+        self.assertIsNone(sleep_need_parts({"sleep_needed": None}))
+        self.assertIsNone(sleep_need_parts({}))
+
+    def test_summary_over_nights(self):
+        sleep = [
+            need_sleep(3, 6.0, debt=0.5),  # needed 8.5, short 2.5
+            need_sleep(1, 9.0),  # needed 8, 1 hour extra
+            need_sleep(2, 7.0, strain=0.5, nap_credit=0.5),  # needed 8, short 1
+        ]
+        out = build_sleep_debt(14, sleep)
+        self.assertIsNone(out["message"])
+        self.assertEqual(out["nights_with_data"], 3)
+        self.assertEqual([n["woke_on"] for n in out["nights"]],
+                         ["2026-01-01", "2026-01-02", "2026-01-03"])
+        self.assertEqual([n["hours_short"] for n in out["nights"]], [-1.0, 1.0, 2.5])
+        summary = out["summary"]
+        self.assertEqual(summary["avg_hours_needed"], 8.17)
+        self.assertEqual(summary["avg_hours_asleep"], 7.33)
+        self.assertEqual(summary["avg_hours_short"], 0.83)
+        self.assertEqual(summary["total_hours_short"], 2.5)
+        self.assertEqual(summary["nights_meeting_need"], 1)
+        latest = out["latest_need_breakdown_hours"]
+        self.assertEqual(latest["woke_on"], "2026-01-03")
+        self.assertEqual((latest["baseline"], latest["from_sleep_debt"], latest["total"]),
+                         (8.0, 0.5, 8.5))
+        self.assertNotIn("need_parts", out["nights"][0])
+
+    def test_naps_and_unscored_sleeps_are_left_out(self):
+        sleep = [
+            need_sleep(1, 7.0),
+            need_sleep(1, 1.0, nap=True, end_hour=20),
+            need_sleep(2, 3.0, state="PENDING_SCORE"),
+            {"id": "u", "start": "2026-01-03T01:00:00.000Z", "nap": False,
+             "score_state": "UNSCORABLE"},
+        ]
+        out = build_sleep_debt(14, sleep)
+        self.assertEqual(out["nights_with_data"], 1)
+        self.assertEqual(out["summary"]["avg_hours_asleep"], 7.0)
+
+    def test_only_the_newest_nights_are_used(self):
+        sleep = [need_sleep(day, 7.0 + day / 10) for day in range(1, 11)]
+        out = build_sleep_debt(3, sleep)
+        self.assertEqual([n["woke_on"][-2:] for n in out["nights"]], ["08", "09", "10"])
+
+    def test_night_without_need_is_shown_but_not_summarised(self):
+        incomplete = need_sleep(2, 6.0)
+        del incomplete["score"]["sleep_needed"]
+        out = build_sleep_debt(14, [need_sleep(1, 7.0), incomplete])
+        self.assertEqual(out["nights_with_data"], 1)
+        self.assertEqual(len(out["nights"]), 2)
+        self.assertIsNone(out["nights"][1]["hours_needed"])
+        self.assertIsNone(out["nights"][1]["hours_short"])
+        self.assertEqual(out["latest_need_breakdown_hours"]["woke_on"], "2026-01-01")
+
+    def test_woke_on_is_the_local_date(self):
+        # Ends 03:00 UTC on Jan 2, which is 22:00 on Jan 1 at UTC-05:00.
+        rows = sleep_need_rows([need_sleep(2, 7.0, offset="-05:00", end_hour=3 + 8)], 1)
+        self.assertEqual(rows[0]["woke_on"], "2026-01-02")
+        late = need_sleep(2, 7.0, offset="-05:00")
+        late["end"] = "2026-01-02T03:00:00.000Z"
+        self.assertEqual(sleep_need_rows([late], 1)[0]["woke_on"], "2026-01-01")
+
+    def test_no_data_gives_message_instead_of_numbers(self):
+        for sleep in ([], [need_sleep(1, 1.0, nap=True)], [need_sleep(1, 7.0, state="UNSCORABLE")]):
+            out = build_sleep_debt(14, sleep)
+            self.assertEqual(out["nights_with_data"], 0)
+            self.assertIsNone(out["summary"])
+            self.assertIsNone(out["latest_need_breakdown_hours"])
+            self.assertEqual(out["nights"], [])
+            self.assertIn("Not enough data", out["message"])
+
+
+# --- Latest recovery against the baseline -------------------------------------
+
+
+def daily_recovery(day, score=60, hrv=50.0, rhr=55, extra=None, state="SCORED", month=1):
+    record = {
+        "cycle_id": month * 100 + day,
+        "created_at": f"2026-{month:02d}-{day:02d}T11:00:00.000Z",
+        "score_state": state,
+        "score": {"user_calibrating": False, "recovery_score": score,
+                  "hrv_rmssd_milli": hrv, "resting_heart_rate": rhr, **(extra or {})},
+    }
+    if state != "SCORED":
+        record.pop("score")
+    return record
+
+
+class BaselineTests(unittest.TestCase):
+    HISTORY = [48.0, 50.0, 52.0, 49.0, 51.0, 50.0, 50.0]  # mean 50, sample sd ~1.29
+
+    def test_compare_within_above_and_below(self):
+        within = compare_with_baseline(51.0, self.HISTORY)
+        self.assertEqual(within["status"], "within_usual_range")
+        self.assertEqual(within["baseline_avg"], 50.0)
+        self.assertEqual(within["baseline_sd"], 1.29)
+        self.assertEqual(within["usual_range"], [48.06, 51.94])
+        self.assertEqual(within["sd_from_baseline"], 0.77)
+        self.assertEqual(within["baseline_days_with_data"], 7)
+        self.assertEqual(compare_with_baseline(53.0, self.HISTORY)["status"], "above_usual_range")
+        below = compare_with_baseline(44.0, self.HISTORY)
+        self.assertEqual(below["status"], "below_usual_range")
+        self.assertLess(below["sd_from_baseline"], -1.5)
+
+    def test_compare_needs_seven_days_and_a_latest_value(self):
+        short = compare_with_baseline(30.0, self.HISTORY[:6])
+        self.assertEqual(short["status"], "not_enough_history")
+        self.assertIsNone(short["baseline_avg"])
+        self.assertIsNone(short["usual_range"])
+        missing = compare_with_baseline(None, self.HISTORY)
+        self.assertEqual(missing["status"], "no_latest_value")
+        self.assertIsNone(missing["baseline_avg"])
+
+    def test_compare_with_a_flat_history(self):
+        flat = compare_with_baseline(50.0, [50.0] * 7)
+        self.assertEqual(flat["status"], "within_usual_range")
+        self.assertEqual(flat["baseline_sd"], 0)
+        self.assertIsNone(flat["sd_from_baseline"])
+        self.assertEqual(compare_with_baseline(51.0, [50.0] * 7)["status"], "above_usual_range")
+
+    def test_latest_compared_with_the_days_before_it(self):
+        history = [daily_recovery(d, score=60 + d % 3, hrv=50.0 + d % 2, rhr=55 + d % 2)
+                   for d in range(1, 15)]
+        latest = daily_recovery(15, score=25, hrv=38.0, rhr=56,
+                                extra={"spo2_percentage": 95.0, "skin_temp_celsius": 33.9})
+        pending = daily_recovery(16, state="PENDING_SCORE")
+        out = build_baseline_check(30, [pending, latest] + history[::-1])
+        self.assertIsNone(out["message"])
+        self.assertEqual(out["latest"]["created_at"], "2026-01-15T11:00:00.000Z")
+        self.assertEqual(out["latest"]["cycle_id"], 115)
+        self.assertFalse(out["latest"]["user_calibrating"])
+        metrics = out["metrics"]
+        self.assertEqual(metrics["hrv_rmssd_milli"]["unit"], "milliseconds")
+        self.assertEqual(metrics["hrv_rmssd_milli"]["baseline_days_with_data"], 14)
+        self.assertEqual(metrics["hrv_rmssd_milli"]["status"], "below_usual_range")
+        self.assertEqual(metrics["recovery_score"]["status"], "below_usual_range")
+        self.assertEqual(metrics["resting_heart_rate"]["status"], "within_usual_range")
+        self.assertEqual(metrics["resting_heart_rate"]["unit"], "beats per minute")
+        # The older records have no SpO2 or skin temperature (a 3.0 strap, say).
+        self.assertEqual(metrics["spo2_percentage"]["status"], "not_enough_history")
+        self.assertEqual(metrics["skin_temp_celsius"]["latest"], 33.9)
+        self.assertEqual(out["outside_usual_range"], ["recovery_score", "hrv_rmssd_milli"])
+        self.assertIn("not a medical alert or diagnosis", out["how_to_read"])
+
+    def test_baseline_only_covers_the_chosen_days(self):
+        old = [daily_recovery(d, hrv=90.0) for d in range(1, 11)]  # January, far back
+        recent = [daily_recovery(d, hrv=50.0 + d % 2, month=2) for d in range(1, 9)]
+        latest = daily_recovery(9, hrv=50.0, month=2)
+        out = build_baseline_check(8, old + recent + [latest])
+        hrv = out["metrics"]["hrv_rmssd_milli"]
+        self.assertEqual(hrv["baseline_days_with_data"], 8)
+        self.assertEqual(hrv["baseline_avg"], 50.5)
+        self.assertEqual(hrv["status"], "within_usual_range")
+
+    def test_short_history_gives_message(self):
+        records = [daily_recovery(d) for d in range(1, 7)]  # five baseline days and the latest
+        out = build_baseline_check(30, records)
+        self.assertIn("Not enough history", out["message"])
+        self.assertIn("has 5", out["message"])
+        self.assertEqual(out["outside_usual_range"], [])
+        for entry in out["metrics"].values():
+            self.assertIsNone(entry["baseline_avg"])
+        self.assertEqual(out["metrics"]["recovery_score"]["latest"], 60)
+
+    def test_latest_without_values_gives_message(self):
+        records = [daily_recovery(d) for d in range(1, 10)]
+        records.append({"created_at": "2026-01-10T11:00:00.000Z", "score_state": "SCORED",
+                        "score": {"user_calibrating": True}})
+        out = build_baseline_check(30, records)
+        self.assertTrue(out["latest"]["user_calibrating"])
+        self.assertIn("none of these values", out["message"])
+
+    def test_no_scored_recovery(self):
+        out = build_baseline_check(30, [daily_recovery(1, state="UNSCORABLE")])
+        self.assertIsNone(out["latest"])
+        self.assertEqual(out["metrics"], {})
+        self.assertIn("No scored recovery", out["message"])
+
+
+# --- Sleep timing ------------------------------------------------------------
+
+
+def timed_sleep(start, end, offset="-05:00", nap=False, state="SCORED"):
+    record = {"id": start, "start": start, "end": end, "timezone_offset": offset, "nap": nap,
+              "score_state": state}
+    if state == "SCORED":
+        record["score"] = {"sleep_performance_percentage": 90}
+    return record
+
+
+class LocalTimeTests(unittest.TestCase):
+    def test_parse_offset(self):
+        self.assertEqual(parse_offset("Z"), timedelta(0))
+        self.assertEqual(parse_offset("-05:00"), timedelta(hours=-5))
+        self.assertEqual(parse_offset("+05:30"), timedelta(hours=5, minutes=30))
+        self.assertEqual(parse_offset("+0545"), timedelta(hours=5, minutes=45))
+        self.assertEqual(parse_offset("-03:30"), -timedelta(hours=3, minutes=30))
+        for bad in (None, "", "EST", "+5", "+15:00", "+05:60", 5):
+            self.assertIsNone(parse_offset(bad), bad)
+
+    def test_local_time(self):
+        moment, ok = local_time("2026-01-02T04:30:00.000Z", "-05:00")
+        self.assertTrue(ok)
+        self.assertEqual((moment.date(), moment.hour, moment.minute), (date(2026, 1, 1), 23, 30))
+        moment, ok = local_time("2026-01-02T04:30:00.000Z", None)
+        self.assertFalse(ok)
+        self.assertEqual(moment.hour, 4)
+        self.assertEqual(local_time("not a time", "Z"), (None, False))
+
+
+class ClockSpreadTests(unittest.TestCase):
+    def test_average_across_midnight(self):
+        out = clock_spread([23 * 60 + 30, 30])
+        self.assertEqual(out["avg"], "00:00")
+        self.assertEqual(out["spread_minutes"], 30)
+        self.assertEqual((out["earliest"], out["latest"], out["range_minutes"]),
+                         ("23:30", "00:30", 60))
+
+    def test_daytime_sleep_for_night_shifts(self):
+        out = clock_spread([8 * 60, 9 * 60, 10 * 60])
+        self.assertEqual(out["avg"], "09:00")
+        self.assertEqual(out["spread_minutes"], 49)
+        self.assertEqual(out["range_minutes"], 120)
+
+    def test_empty_or_evenly_spread(self):
+        self.assertIsNone(clock_spread([]))
+        self.assertIsNone(clock_spread([0, 720]))
+
+
+class SleepTimingTests(unittest.TestCase):
+    def nights(self, starts_utc, offset="-05:00"):
+        return [
+            timed_sleep(f"2026-01-{day:02d}T{start}:00.000Z", f"2026-01-{day:02d}T12:00:00.000Z",
+                        offset)
+            for day, start in enumerate(starts_utc, start=2)
+        ]
+
+    def test_local_times_and_spread(self):
+        # 23:00, 23:30, 00:00, 00:30 and 01:00 local at UTC-05:00; wake 07:00 every day.
+        sleep = self.nights(["04:00", "04:30", "05:00", "05:30", "06:00"])
+        out = build_sleep_timing(14, sleep[::-1])
+        self.assertIsNone(out["message"])
+        self.assertEqual(out["nights_with_data"], 5)
+        self.assertEqual(out["nights_in_utc"], 0)
+        start = out["sleep_start"]
+        self.assertEqual((start["avg"], start["earliest"], start["latest"]),
+                         ("00:00", "23:00", "01:00"))
+        self.assertEqual(start["range_minutes"], 120)
+        self.assertEqual(start["spread_minutes"], 42)
+        end = out["sleep_end"]
+        self.assertEqual((end["avg"], end["spread_minutes"], end["range_minutes"]), ("07:00", 0, 0))
+        first = out["nights"][0]
+        self.assertEqual(first, {"woke_on": "2026-01-02", "sleep_start": "23:00",
+                                 "sleep_end": "07:00", "timezone_offset": "-05:00"})
+
+    def test_offset_change_keeps_local_clock_time(self):
+        # Same 23:00 local bedtime and 07:00 wake before and after a move from UTC-5 to UTC-4.
+        sleep = self.nights(["04:00"] * 3) + [
+            timed_sleep(f"2026-01-{day:02d}T03:00:00.000Z", f"2026-01-{day:02d}T11:00:00.000Z",
+                        "-04:00")
+            for day in (5, 6)
+        ]
+        out = build_sleep_timing(14, sleep)
+        self.assertEqual(out["sleep_start"]["spread_minutes"], 0)
+        self.assertEqual(out["sleep_end"]["avg"], "07:00")
+
+    def test_missing_offset_uses_utc_and_is_counted(self):
+        sleep = self.nights(["04:00"] * 4) + [
+            timed_sleep("2026-01-07T04:00:00.000Z", "2026-01-07T12:00:00.000Z", offset=None)
+        ]
+        out = build_sleep_timing(14, sleep)
+        self.assertEqual(out["nights_in_utc"], 1)
+        self.assertEqual(out["nights"][-1]["sleep_start"], "04:00")
+        self.assertEqual(out["nights"][-1]["timezone_offset"], "UTC (no usable offset)")
+
+    def test_naps_unscored_and_broken_records_are_left_out(self):
+        sleep = self.nights(["04:00"] * 5) + [
+            timed_sleep("2026-01-08T18:00:00.000Z", "2026-01-08T19:00:00.000Z", nap=True),
+            timed_sleep("2026-01-09T09:00:00.000Z", "2026-01-09T15:00:00.000Z",
+                        state="PENDING_SCORE"),
+            timed_sleep("2026-01-10T09:00:00.000Z", "never"),
+        ]
+        out = build_sleep_timing(14, sleep)
+        self.assertEqual(out["nights_with_data"], 5)
+        self.assertEqual(out["sleep_start"]["avg"], "23:00")
+
+    def test_only_the_newest_nights_are_used(self):
+        sleep = self.nights(["01:00", "01:00", "04:00", "04:00", "04:00", "04:00", "04:00"])
+        out = build_sleep_timing(5, sleep)
+        self.assertEqual(out["nights_with_data"], 5)
+        self.assertEqual(out["sleep_start"]["spread_minutes"], 0)
+
+    def test_too_few_nights_gives_message_instead_of_numbers(self):
+        out = build_sleep_timing(14, self.nights(["04:00"] * 4))
+        self.assertEqual(out["nights_with_data"], 4)
+        self.assertIsNone(out["sleep_start"])
+        self.assertIsNone(out["sleep_end"])
+        self.assertEqual(out["nights"], [])
+        self.assertIn("at least 5", out["message"])
 
 
 if __name__ == "__main__":

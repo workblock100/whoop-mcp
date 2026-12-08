@@ -6,6 +6,16 @@ All notable changes to this project are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- `get_sleep_debt` tool: WHOOP's sleep need (baseline plus sleep debt and recent strain, minus
+  recent naps) against hours asleep for each of the last 1 to 90 main sleeps, with hours short per
+  night, averages, total hours short, nights that met the need, and the newest need by part.
+- `get_baseline_check` tool: the newest scored recovery's recovery score, HRV, resting heart rate,
+  SpO2 and skin temperature compared with the user's own previous 7 to 90 days (average, standard
+  deviation, usual range of average ± 1.5 SD, and above, below or within). Each metric needs 7
+  baseline days. A comparison with the user's own history, not a medical alert.
+- `get_sleep_timing` tool: average, spread (standard deviation in minutes), earliest and latest
+  local sleep start and end times over the last 5 to 90 main sleeps, using each record's
+  `timezone_offset` and averaging times either side of midnight correctly.
 - Claude Desktop extension: `manifest.json` (MCPB manifest 0.4, `uv` server type) with optional
   Client ID and Client Secret settings. A new workflow packs and checks the `.mcpb` on every pull
   request and attaches it to the GitHub Release of each version tag.
