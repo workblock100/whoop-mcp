@@ -44,20 +44,32 @@ def redirect_uri() -> str:
 
 
 def write_private_json(path: Path, data: dict) -> None:
-    """Write JSON atomically with owner-only permissions (0600 on POSIX)."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if os.name == "posix":
+    """Write JSON atomically with owner-only permissions (0600 on POSIX).
+
+    A folder this creates is owner-only (0700). An existing folder is tightened only when it
+    is whoop-mcp's own config folder, so a TOKEN_STORE_PATH in the current directory or your
+    home folder doesn't change that folder's permissions. The data reaches the disk before
+    the rename: WHOOP invalidates the old refresh token as soon as it issues a new one, so a
+    crash must not leave an empty token file behind.
+    """
+    parent = path.parent
+    created = not parent.exists()
+    parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if os.name == "posix" and (created or parent == config_dir()):
         try:
-            os.chmod(path.parent, 0o700)
+            os.chmod(parent, 0o700)
         except OSError:
             pass
+    # mkstemp underneath: a new, randomly named file opened with O_EXCL and mode 0600.
     file = tempfile.NamedTemporaryFile(
-        mode="w", encoding="utf-8", dir=path.parent, delete=False
+        mode="w", encoding="utf-8", dir=parent, prefix=f".{path.name}.", delete=False
     )
     tmp = Path(file.name)
     try:
         with file:
             json.dump(data, file, indent=2)
+            file.flush()
+            os.fsync(file.fileno())
         tmp.replace(path)
     finally:
         tmp.unlink(missing_ok=True)
