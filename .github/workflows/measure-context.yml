@@ -1,0 +1,29 @@
+name: Context measurement
+
+# Reruns scripts/measure_context.py and fails if the report in docs/why-summaries.md no
+# longer matches its output, for example after a change to whoop_mcp/summary.py. The
+# script uses only the standard library, so nothing is installed. Every supported Python
+# runs it, so the published numbers are the same whichever version reproduces them.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Check docs/why-summaries.md matches the script output
+        run: python scripts/measure_context.py --check docs/why-summaries.md
