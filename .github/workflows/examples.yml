@@ -1,8 +1,9 @@
 name: Examples
 
 # Checks the copy-ready files in examples/: every JSON and TOML file parses, every client
-# config starts the server with the same command, and the Python client compiles and runs
-# against a server that has no WHOOP sign-in. Nothing here calls WHOOP's API.
+# config starts the server with the same command, the Python client compiles and runs
+# against a server that has no WHOOP sign-in, and the weekly report scripts pass bash's and
+# PowerShell's syntax checks. Nothing here calls WHOOP's API or runs Codex or Claude Code.
 
 on:
   push:
@@ -89,3 +90,49 @@ jobs:
           test "$status" -eq 1
           grep -q "tools: .*get_weekly_summary" out.txt
           grep -q "get_weekly_summary failed: .*whoop-mcp auth" out.txt
+
+  weekly-report-bash:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Syntax-check the weekly report shell scripts (bash -n runs nothing)
+        run: |
+          for script in examples/weekly-report/codex-weekly-report.sh examples/weekly-report/claude-weekly-report.sh; do
+            bash -n "$script"
+            echo "bash -n passed: $script"
+          done
+
+  weekly-report-powershell:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      # Parsing runs nothing. Both PowerShell 7 (pwsh) and Windows PowerShell 5.1
+      # (powershell), which many Task Scheduler setups use, must accept the script.
+      - name: Parse the weekly report script with PowerShell 7
+        shell: pwsh
+        run: |
+          $path = (Resolve-Path 'examples/weekly-report/weekly-report.ps1').Path
+          $tokens = $null
+          $errors = $null
+          $null = [System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$tokens, [ref]$errors)
+          Write-Host "PowerShell $($PSVersionTable.PSVersion)"
+          if ($errors) {
+            $errors | ForEach-Object { Write-Host "line $($_.Extent.StartLineNumber): $($_.Message)" }
+            exit 1
+          }
+          Write-Host "parsed: $path"
+      - name: Parse the weekly report script with Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $path = (Resolve-Path 'examples/weekly-report/weekly-report.ps1').Path
+          $tokens = $null
+          $errors = $null
+          $null = [System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$tokens, [ref]$errors)
+          Write-Host "PowerShell $($PSVersionTable.PSVersion)"
+          if ($errors) {
+            $errors | ForEach-Object { Write-Host "line $($_.Extent.StartLineNumber): $($_.Message)" }
+            exit 1
+          }
+          Write-Host "parsed: $path"
