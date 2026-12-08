@@ -184,13 +184,13 @@ Clients usually show a failed tool as "Error executing tool `<tool>`: `<message>
 
 ### "Refresh failed: `<status>` `<WHOOP's reply>`. Run `whoop-mcp auth` in a terminal to connect WHOOP."
 
-**Cause:** WHOOP refused the stored refresh token. WHOOP replaces the refresh token every time it's used. Its docs say "the refresh token from the refresh response is now the valid refresh token", and a second request with the old one fails. whoop-mcp saves each new token to `tokens.json`, but a running server reads that file only when it starts. So when two copies run at once, the one holding the older token fails the next time it has to refresh, about once an hour. Two copies means two MCP clients, two sessions of a client that starts its own copy per session (such as two Claude Code terminals), or `whoop-mcp doctor` refreshing while a client is open. It also happens if you deleted the WHOOP app or switched to another app's credentials.
+**Cause:** WHOOP refused the stored refresh token. WHOOP replaces the refresh token every time it's used. Its docs say "the refresh token from the refresh response is now the valid refresh token", and a second request with the old one fails. whoop-mcp saves each new token to `tokens.json`, and every running copy re-reads that file when it changes. On macOS and Linux a refresh also holds a lock file, so two copies don't refresh with the same token. On Windows there is no such lock, so two copies that refresh at the same moment can still collide, and one of them fails. Two copies means two MCP clients, two sessions of a client that starts its own copy per session (such as two Claude Code terminals), or `whoop-mcp doctor` refreshing while a client is open. It also happens if you deleted the WHOOP app or switched to another app's credentials.
 
 **Fix:**
 
 1. Quit the client that shows the error completely and start it again, so whoop-mcp reloads `tokens.json`. Then ask again.
 2. If it still fails, or `doctor` shows `Refresh failed` too, run `whoop-mcp auth`.
-3. To avoid repeats, keep one client using WHOOP at a time.
+3. On Windows, to avoid repeats, keep one client using WHOOP at a time.
 
 Source for token rotation: <https://developer.whoop.com/docs/developing/oauth> (checked Dec 2026).
 
@@ -286,7 +286,7 @@ Where to look, per client. Each guide lists the official docs it follows, and th
 
 ## Windows
 
-- **Config folder:** `%APPDATA%\whoop-mcp`, usually `C:\Users\you\AppData\Roaming\whoop-mcp`. It holds `credentials.json` and `tokens.json`. Unlike macOS and Linux, the files get your user profile folder's normal permissions, not owner-only ones.
+- **Config folder:** `%APPDATA%\whoop-mcp`, usually `C:\Users\you\AppData\Roaming\whoop-mcp`. It holds `credentials.json` and `tokens.json`. As on macOS and Linux, they are owner-only: whoop-mcp gives each file an access list that lets only your account and SYSTEM open it.
 - **Backslashes in JSON:** write each `\` in a path as `\\`, for example `"C:\\Users\\you\\.local\\bin\\uvx.exe"`. Forward slashes also work in most Windows paths.
 - **`${APPDATA}` in an error or path:** the MCP docs note that a server's logs can show an unexpanded `${APPDATA}` on Windows. If whoop-mcp gets that value, it looks for its files in the wrong place. Set `WHOOP_MCP_HOME` in the server's `env` to the full folder path, for example `"WHOOP_MCP_HOME": "C:\\Users\\you\\AppData\\Roaming\\whoop-mcp"` (see [the example above](#doctor-works-in-a-terminal-but-the-client-says-whoop-isnt-connected)).
 - **WSL:** whoop-mcp run inside WSL uses the Linux folder (`~/.config/whoop-mcp`), not `%APPDATA%`. Run `whoop-mcp auth` on the same side, Windows or WSL, as the client that starts the server.
