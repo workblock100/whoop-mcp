@@ -257,6 +257,7 @@ class AnalysisToolTests(unittest.TestCase):
         self.assertEqual(out["nights_with_data"], 3)
         self.assertEqual(out["summary"]["avg_hours_short"], 1.0)
         self.assertEqual(out["summary"]["total_hours_short"], 3.0)
+        self.assertEqual(out["nights"][0]["hours_needed_whoop"], 8.0)
         self.assertEqual(out["nights"][0]["woke_on"], "2026-01-01")
         self.assertEqual({c.url.path for c in fake.calls}, {SLEEP_PATH})
         self.assertEqual(days_back(fake.calls[0]), 91)
@@ -283,6 +284,8 @@ class AnalysisToolTests(unittest.TestCase):
         self.assertEqual(out["latest"]["cycle_id"], 11)
         self.assertEqual(out["metrics"]["hrv_rmssd_milli"]["baseline_days_with_data"], 7)
         self.assertEqual(out["outside_usual_range"], ["hrv_rmssd_milli"])
+        self.assertEqual(out["metrics"]["hrv_rmssd_milli"]["min_sd"], 2.0)
+        self.assertIsNone(out["caveat"])
         self.assertEqual({c.url.path for c in fake.calls}, {RECOVERY_PATH})
         self.assertEqual(days_back(fake.calls[0]), 14)
         out, fake = self.run_tool({RECOVERY_PATH: []}, "get_baseline_check",

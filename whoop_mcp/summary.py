@@ -490,9 +490,14 @@ def _main_sleeps(sleep: Iterable[dict[str, Any]], nights: int) -> list[dict[str,
 # Sleep need versus sleep actually got
 # ---------------------------------------------------------------------------
 
-# The parts of WHOOP's sleep need (score.sleep_needed), in milliseconds. The total need is
-# their sum; the nap part is negative after a nap. baseline_milli is required. A missing
-# adjustment counts as zero.
+# The parts of WHOOP's sleep need (score.sleep_needed), in milliseconds. WHOOP's API docs:
+# baseline_milli is "the amount of sleep a user needed based on historical trends";
+# need_from_sleep_debt_milli is "the difference between the amount of sleep the user's body
+# required and the amount the user actually got" (sleep missed before this sleep);
+# need_from_recent_strain_milli is "additional sleep need accrued based on the user's strain";
+# need_from_recent_nap_milli is a "reduction in sleep need ... based on the user's recent nap
+# activity (negative value or zero)". The total need is their sum. baseline_milli is required.
+# A missing adjustment counts as zero.
 SLEEP_NEED_PARTS = (
     ("baseline", "baseline_milli"),
     ("from_sleep_debt", "need_from_sleep_debt_milli"),
@@ -502,7 +507,11 @@ SLEEP_NEED_PARTS = (
 
 
 def sleep_need_parts(score: dict[str, Any]) -> dict[str, float] | None:
-    """WHOOP's sleep need for one sleep, in hours, by part and in total. None if unknown."""
+    """WHOOP's sleep need for one sleep, in hours, by part and in total. None if unknown.
+
+    total is WHOOP's full need, debt included. without_debt is the same need without the
+    sleep-debt part: the baseline plus the strain and nap adjustments.
+    """
     needed = score.get("sleep_needed")
     if not isinstance(needed, dict) or _number(needed.get("baseline_milli")) is None:
         return None
@@ -511,6 +520,7 @@ def sleep_need_parts(score: dict[str, Any]) -> dict[str, float] | None:
         for name, field in SLEEP_NEED_PARTS
     }
     parts["total"] = sum(parts.values())
+    parts["without_debt"] = parts["total"] - parts["from_sleep_debt"]
     return parts
 
 
@@ -518,30 +528,38 @@ def _round2(value: float | None) -> float | None:
     return _round(value, 2)
 
 
+def _minus(a: float | None, b: float | None) -> float | None:
+    return a - b if a is not None and b is not None else None
+
+
 def sleep_need_rows(sleep: Iterable[dict[str, Any]], nights: int) -> list[dict[str, Any]]:
     """One row per scored main sleep (the newest `nights`), oldest first, unrounded.
 
-    hours_needed is WHOOP's total sleep need, hours_asleep is light + deep (SWS) + REM, and
-    hours_short is needed minus asleep (positive means less sleep than needed). Each is None
-    when the record lacks the fields. woke_on is the local date the sleep ended, from the
-    record's timezone_offset (UTC without one). need_parts splits hours_needed by part.
+    hours_needed_whoop is WHOOP's full sleep need for that night, which includes sleep debt
+    carried over from earlier nights. hours_needed_without_debt leaves that part out: the
+    baseline plus the strain and nap adjustments. hours_asleep is light + deep (SWS) + REM.
+    hours_short_of_whoop_need and hours_short_without_debt are each need minus hours asleep
+    (positive means less sleep than that need). Each is None when the record lacks the
+    fields. woke_on is the local date the sleep ended, from the record's timezone_offset (UTC
+    without one). need_parts splits WHOOP's need by part.
     """
     rows: list[dict[str, Any]] = []
     for record in _main_sleeps(sleep, nights):
         score = record["score"]
         need = sleep_need_parts(score)
-        needed = need["total"] if need is not None else None
+        whoop_need = need["total"] if need is not None else None
+        own_need = need["without_debt"] if need is not None else None
         asleep = _hours_asleep(score)
         woke, _ = local_time(record.get("end"), record.get("timezone_offset"))
         rows.append(
             {
                 "sleep_id": record.get("id"),
                 "woke_on": woke.date().isoformat() if woke is not None else None,
-                "hours_needed": needed,
+                "hours_needed_whoop": whoop_need,
                 "hours_asleep": asleep,
-                "hours_short": (
-                    needed - asleep if needed is not None and asleep is not None else None
-                ),
+                "hours_short_of_whoop_need": _minus(whoop_need, asleep),
+                "hours_needed_without_debt": own_need,
+                "hours_short_without_debt": _minus(own_need, asleep),
                 "sleep_performance_percentage": score.get("sleep_performance_percentage"),
                 "need_parts": need,
             }
@@ -549,13 +567,27 @@ def sleep_need_rows(sleep: Iterable[dict[str, Any]], nights: int) -> list[dict[s
     return rows
 
 
-_HOURS_FIELDS = ("hours_needed", "hours_asleep", "hours_short")
+_HOURS_FIELDS = (
+    "hours_needed_whoop",
+    "hours_asleep",
+    "hours_short_of_whoop_need",
+    "hours_needed_without_debt",
+    "hours_short_without_debt",
+)
 
 
 def build_sleep_debt(nights: int, sleep: list[dict[str, Any]]) -> dict[str, Any]:
-    """Sleep need versus hours asleep over the newest N main sleeps."""
+    """Sleep need versus hours asleep over the newest N main sleeps.
+
+    WHOOP's need for each night already includes sleep debt carried over from earlier nights,
+    so adding up "WHOOP's need minus hours asleep" over several nights would count the same
+    missed sleep again on each later night. The period total therefore uses each night's need
+    without the sleep-debt part (baseline plus strain and nap adjustments), so every missed
+    hour counts once. The per-night shortfall against WHOOP's full need is kept, labeled as
+    such, and is not added up.
+    """
     rows = sleep_need_rows(sleep, nights)
-    complete = [r for r in rows if r["hours_short"] is not None]
+    complete = [r for r in rows if r["hours_short_without_debt"] is not None]
     out: dict[str, Any] = {
         "nights_requested": nights,
         "nights_with_data": len(complete),
@@ -564,14 +596,26 @@ def build_sleep_debt(nights: int, sleep: list[dict[str, Any]]) -> dict[str, Any]
         "nights": [],
         "message": None,
         "how_to_read": (
-            "hours_needed is WHOOP's sleep need for that night: your baseline, plus extra for "
-            "sleep debt and recent strain, minus credit for recent naps. hours_asleep is light + "
-            "deep (SWS) + REM sleep; time awake in bed is left out. hours_short is needed minus "
-            "asleep, so a positive number means less sleep than WHOOP said you needed. "
-            "total_hours_short adds it up over the nights, so nights with extra sleep offset "
-            "short ones. Naps are not added to hours asleep, because WHOOP already takes recent "
-            "naps off the next night's need. woke_on is the local date the sleep ended. "
-            "Unscored sleeps are left out. All values are in hours."
+            "Each night shows two needs. hours_needed_whoop is WHOOP's full sleep need for "
+            "that night: your baseline, plus extra for recent strain, minus credit for recent "
+            "naps, plus sleep debt, which is WHOOP's carry-over of sleep missed on earlier "
+            "nights. hours_short_of_whoop_need is that need minus hours asleep, for that night "
+            "only; do not add it up across nights, because each night's debt part repeats "
+            "shortfalls already counted on earlier nights. hours_needed_without_debt is the "
+            "same need without the sleep-debt part, and hours_short_without_debt is that need "
+            "minus hours asleep: the night's own shortfall. In summary, total_hours_short adds "
+            "up hours_short_without_debt over the nights, so each missed hour counts once and "
+            "nights with extra sleep offset short ones; avg_hours_short is its average per "
+            "night, and avg_hours_needed_without_debt is the average of that need. "
+            "nights_meeting_whoop_need counts nights with hours asleep at or above WHOOP's full "
+            "need. sleep_debt_before_window_hours is the sleep debt WHOOP carried into the "
+            "first night from before these nights, which total_hours_short leaves out. "
+            "latest_need_breakdown_hours splits the newest night's WHOOP need into its parts; "
+            "its from_sleep_debt is WHOOP's sleep debt going into that sleep. hours_asleep is "
+            "light + deep (SWS) + REM sleep; time awake in bed is left out. Naps are not added "
+            "to hours asleep, because WHOOP already takes recent naps off the next night's "
+            "need. woke_on is the local date the sleep ended. Unscored sleeps are left out. "
+            "Positive shortfalls mean less sleep than the need. All values are in hours."
         ),
     }
     if not complete:
@@ -581,18 +625,27 @@ def build_sleep_debt(nights: int, sleep: list[dict[str, Any]]) -> dict[str, Any]
         )
         return out
 
-    short = [r["hours_short"] for r in complete]
+    short = [r["hours_short_without_debt"] for r in complete]
     out["summary"] = {
-        "avg_hours_needed": _round2(mean(r["hours_needed"] for r in complete)),
-        "avg_hours_asleep": _round2(mean(r["hours_asleep"] for r in complete)),
-        "avg_hours_short": _round2(mean(short)),
         "total_hours_short": _round2(sum(short)),
-        "nights_meeting_need": sum(1 for value in short if value <= 0),
+        "avg_hours_short": _round2(mean(short)),
+        "avg_hours_needed_without_debt": _round2(
+            mean(r["hours_needed_without_debt"] for r in complete)
+        ),
+        "avg_hours_asleep": _round2(mean(r["hours_asleep"] for r in complete)),
+        "nights_meeting_whoop_need": sum(
+            1 for r in complete if r["hours_short_of_whoop_need"] <= 0
+        ),
+        "sleep_debt_before_window_hours": _round2(complete[0]["need_parts"]["from_sleep_debt"]),
     }
     latest = next(r for r in reversed(rows) if r["need_parts"] is not None)
     out["latest_need_breakdown_hours"] = {
         "woke_on": latest["woke_on"],
-        **{name: _round2(value) for name, value in latest["need_parts"].items()},
+        **{
+            name: _round2(value)
+            for name, value in latest["need_parts"].items()
+            if name != "without_debt"
+        },
     }
     out["nights"] = [
         {
@@ -609,13 +662,18 @@ def build_sleep_debt(nights: int, sleep: list[dict[str, Any]]) -> dict[str, Any]
 # Latest recovery against the user's own baseline
 # ---------------------------------------------------------------------------
 
-# Recovery score fields compared with the baseline, and their units.
+# Recovery score fields compared with the baseline, their units, and the smallest standard
+# deviation used for each. When the baseline days are all (nearly) the same, the real standard
+# deviation is (nearly) zero and any difference at all would fall outside the usual range, so
+# the range uses at least this spread. With 1.5 SD on each side, the usual range is then at
+# least +/- 4.5 recovery points, 3 ms of HRV, 1.5 bpm of resting heart rate, 0.75 SpO2
+# percentage points and 0.15 degrees Celsius of skin temperature wide.
 BASELINE_METRICS = (
-    ("recovery_score", "percent"),
-    ("hrv_rmssd_milli", "milliseconds"),
-    ("resting_heart_rate", "beats per minute"),
-    ("spo2_percentage", "percent"),
-    ("skin_temp_celsius", "degrees Celsius"),
+    ("recovery_score", "percent", 3.0),
+    ("hrv_rmssd_milli", "milliseconds", 2.0),
+    ("resting_heart_rate", "beats per minute", 1.0),
+    ("spo2_percentage", "percent", 0.5),
+    ("skin_temp_celsius", "degrees Celsius", 0.1),
 )
 # A metric needs at least this many baseline days before it is compared.
 MIN_BASELINE_DAYS = 7
@@ -624,18 +682,24 @@ USUAL_RANGE_SD = 1.5
 _COMPARED = ("above_usual_range", "below_usual_range", "within_usual_range")
 
 
-def compare_with_baseline(current: float | None, history: list[float]) -> dict[str, Any]:
+def compare_with_baseline(
+    current: float | None, history: list[float], min_sd: float = 0.0
+) -> dict[str, Any]:
     """Compare one value with a list of earlier values of the same metric.
 
     status is above_usual_range, below_usual_range, within_usual_range, not_enough_history
-    (fewer than 7 earlier values) or no_latest_value. The usual range is the average plus or
-    minus 1.5 sample standard deviations.
+    (fewer than 7 earlier values) or no_latest_value. baseline_sd is the sample standard
+    deviation of the history; sd_used is the larger of it and min_sd. The usual range is the
+    average plus or minus 1.5 times sd_used, and sd_from_baseline is measured in sd_used
+    (None when sd_used is 0).
     """
     out: dict[str, Any] = {
         "latest": _round2(current),
         "baseline_days_with_data": len(history),
         "baseline_avg": None,
         "baseline_sd": None,
+        "min_sd": min_sd,
+        "sd_used": None,
         "usual_range": None,
         "sd_from_baseline": None,
         "status": None,
@@ -648,13 +712,15 @@ def compare_with_baseline(current: float | None, history: list[float]) -> dict[s
         return out
     avg = mean(history)
     sd = stdev(history)
-    low, high = avg - USUAL_RANGE_SD * sd, avg + USUAL_RANGE_SD * sd
+    used = max(sd, min_sd)
+    low, high = avg - USUAL_RANGE_SD * used, avg + USUAL_RANGE_SD * used
     out.update(
         {
             "baseline_avg": _round2(avg),
             "baseline_sd": _round2(sd),
+            "sd_used": _round2(used),
             "usual_range": [_round2(low), _round2(high)],
-            "sd_from_baseline": _round2((current - avg) / sd) if sd > 0 else None,
+            "sd_from_baseline": _round2((current - avg) / used) if used > 0 else None,
         }
     )
     if current > high:
@@ -670,7 +736,10 @@ def build_baseline_check(baseline_days: int, recovery: list[dict[str, Any]]) -> 
     """Compare the newest scored recovery with the scored recoveries before it.
 
     The baseline is every scored recovery created in the `baseline_days` days before the
-    newest one, not counting the newest one itself.
+    newest one, not counting the newest one itself. Each metric's usual range uses at least
+    its minimum standard deviation from BASELINE_METRICS, so a tiny change after a run of
+    near-identical days is not flagged. When WHOOP marks the newest recovery as calibrating
+    (user_calibrating), caveat says so.
     """
     timed: list[tuple[datetime, dict[str, Any]]] = []
     for record in _scored(recovery):
@@ -679,21 +748,28 @@ def build_baseline_check(baseline_days: int, recovery: list[dict[str, Any]]) -> 
             timed.append((moment, record))
     timed.sort(key=lambda item: item[0])
 
+    min_sds = ", ".join(
+        f"{name} {min_sd:g} ({unit})" for name, unit, min_sd in BASELINE_METRICS
+    )
     out: dict[str, Any] = {
         "baseline_days": baseline_days,
         "latest": None,
         "metrics": {},
         "outside_usual_range": [],
+        "caveat": None,
         "message": None,
         "how_to_read": (
             "Compares the newest scored recovery with your own scored recoveries from the "
             f"{baseline_days} days before it. The usual range is your baseline average plus or "
-            f"minus {USUAL_RANGE_SD} standard deviations. sd_from_baseline is how many standard "
-            "deviations the latest value is from your average (negative means lower). A metric "
-            f"needs at least {MIN_BASELINE_DAYS} baseline days to be compared. This is a "
-            "comparison with your own history, not a medical alert or diagnosis: one day "
-            "outside your usual range is common and can follow travel, alcohol, a hard workout "
-            "or a short night."
+            f"minus {USUAL_RANGE_SD} times sd_used. sd_used is the baseline standard deviation "
+            "(baseline_sd), but never less than a small minimum for each metric (min_sd: "
+            f"{min_sds}), so a tiny change after a run of near-identical days is not flagged. "
+            "sd_from_baseline is how many of sd_used the latest value is from your average "
+            f"(negative means lower). A metric needs at least {MIN_BASELINE_DAYS} baseline days "
+            "to be compared. When WHOOP marks the latest recovery as calibrating, caveat says "
+            "so. This is a comparison with your own history, not a medical alert or diagnosis: "
+            "one day outside your usual range is common and can follow travel, alcohol, a hard "
+            "workout or a short night."
         ),
     }
     if not timed:
@@ -709,13 +785,19 @@ def build_baseline_check(baseline_days: int, recovery: list[dict[str, Any]]) -> 
         "cycle_id": latest.get("cycle_id"),
         "user_calibrating": score.get("user_calibrating"),
     }
-    for name, unit in BASELINE_METRICS:
+    if score.get("user_calibrating") is True:
+        out["caveat"] = (
+            "WHOOP marks the latest recovery as calibrating: WHOOP says it does not yet have "
+            "enough data to give an accurate recovery. Treat this comparison as rough until "
+            "calibration ends."
+        )
+    for name, unit, min_sd in BASELINE_METRICS:
         history = [
             v for v in (_number(r["score"].get(name)) for r in earlier) if v is not None
         ]
         out["metrics"][name] = {
             "unit": unit,
-            **compare_with_baseline(_number(score.get(name)), history),
+            **compare_with_baseline(_number(score.get(name)), history, min_sd),
         }
     out["outside_usual_range"] = [
         name

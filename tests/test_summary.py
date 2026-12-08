@@ -468,11 +468,13 @@ class SleepNeedTests(unittest.TestCase):
         parts = sleep_need_parts(WHOOP_DOC_SLEEP["score"])
         self.assertAlmostEqual(parts["total"] * HOUR, 27944229)
         self.assertAlmostEqual(parts["from_recent_nap"] * HOUR, -12312)
+        self.assertAlmostEqual(parts["without_debt"] * HOUR, 27395716 + 208595 - 12312)
         rows = sleep_need_rows([WHOOP_DOC_SLEEP], 7)
         row = rows[0]
-        # WHOOP's own sleep performance for this sleep is 98%: asleep / need.
-        self.assertEqual(round(100 * row["hours_asleep"] / row["hours_needed"]), 98)
-        self.assertAlmostEqual(row["hours_short"], (27944229 - 27415794) / HOUR)
+        # WHOOP's own sleep performance for this sleep is 98%: asleep / WHOOP's full need.
+        self.assertEqual(round(100 * row["hours_asleep"] / row["hours_needed_whoop"]), 98)
+        self.assertAlmostEqual(row["hours_short_of_whoop_need"], (27944229 - 27415794) / HOUR)
+        self.assertAlmostEqual(row["hours_short_without_debt"], (27591999 - 27415794) / HOUR)
         self.assertEqual(row["sleep_id"], WHOOP_DOC_SLEEP["id"])
         self.assertEqual(row["woke_on"], "2022-04-24")
 
@@ -494,18 +496,48 @@ class SleepNeedTests(unittest.TestCase):
         self.assertEqual(out["nights_with_data"], 3)
         self.assertEqual([n["woke_on"] for n in out["nights"]],
                          ["2026-01-01", "2026-01-02", "2026-01-03"])
-        self.assertEqual([n["hours_short"] for n in out["nights"]], [-1.0, 1.0, 2.5])
+        self.assertEqual([n["hours_short_of_whoop_need"] for n in out["nights"]],
+                         [-1.0, 1.0, 2.5])
+        self.assertEqual([n["hours_short_without_debt"] for n in out["nights"]],
+                         [-1.0, 1.0, 2.0])
         summary = out["summary"]
-        self.assertEqual(summary["avg_hours_needed"], 8.17)
+        self.assertEqual(summary["avg_hours_needed_without_debt"], 8.0)
         self.assertEqual(summary["avg_hours_asleep"], 7.33)
-        self.assertEqual(summary["avg_hours_short"], 0.83)
-        self.assertEqual(summary["total_hours_short"], 2.5)
-        self.assertEqual(summary["nights_meeting_need"], 1)
+        self.assertEqual(summary["avg_hours_short"], 0.67)
+        self.assertEqual(summary["total_hours_short"], 2.0)
+        self.assertEqual(summary["nights_meeting_whoop_need"], 1)
+        self.assertEqual(summary["sleep_debt_before_window_hours"], 0.0)
         latest = out["latest_need_breakdown_hours"]
         self.assertEqual(latest["woke_on"], "2026-01-03")
         self.assertEqual((latest["baseline"], latest["from_sleep_debt"], latest["total"]),
                          (8.0, 0.5, 8.5))
+        self.assertNotIn("without_debt", latest)
         self.assertNotIn("need_parts", out["nights"][0])
+
+    def test_total_counts_each_missed_hour_once(self):
+        # Two nights of 7 hours asleep against an 8-hour baseline. WHOOP carries part of the
+        # first night's missed hour into the second night's need as sleep debt, so adding up
+        # "WHOOP's need minus asleep" would count it again: 1.0 + 1.5 = 2.5 hours.
+        out = build_sleep_debt(14, [need_sleep(1, 7.0), need_sleep(2, 7.0, debt=0.5)])
+        summary = out["summary"]
+        self.assertEqual(summary["total_hours_short"], 2.0)
+        self.assertEqual(summary["avg_hours_short"], 1.0)
+        self.assertEqual(summary["avg_hours_needed_without_debt"], 8.0)
+        second = out["nights"][1]
+        self.assertEqual((second["hours_needed_whoop"], second["hours_short_of_whoop_need"]),
+                         (8.5, 1.5))
+        self.assertEqual(
+            (second["hours_needed_without_debt"], second["hours_short_without_debt"]),
+            (8.0, 1.0),
+        )
+        self.assertIn("do not add it up across nights", out["how_to_read"])
+
+    def test_debt_from_before_the_window_is_reported_not_totalled(self):
+        out = build_sleep_debt(14, [need_sleep(1, 8.0, debt=0.75), need_sleep(2, 7.5)])
+        summary = out["summary"]
+        self.assertEqual(summary["sleep_debt_before_window_hours"], 0.75)
+        self.assertEqual(summary["total_hours_short"], 0.5)
+        self.assertEqual(summary["nights_meeting_whoop_need"], 0)
 
     def test_naps_and_unscored_sleeps_are_left_out(self):
         sleep = [
@@ -530,8 +562,10 @@ class SleepNeedTests(unittest.TestCase):
         out = build_sleep_debt(14, [need_sleep(1, 7.0), incomplete])
         self.assertEqual(out["nights_with_data"], 1)
         self.assertEqual(len(out["nights"]), 2)
-        self.assertIsNone(out["nights"][1]["hours_needed"])
-        self.assertIsNone(out["nights"][1]["hours_short"])
+        self.assertIsNone(out["nights"][1]["hours_needed_whoop"])
+        self.assertIsNone(out["nights"][1]["hours_short_of_whoop_need"])
+        self.assertIsNone(out["nights"][1]["hours_needed_without_debt"])
+        self.assertIsNone(out["nights"][1]["hours_short_without_debt"])
         self.assertEqual(out["latest_need_breakdown_hours"]["woke_on"], "2026-01-01")
 
     def test_woke_on_is_the_local_date(self):
@@ -597,8 +631,49 @@ class BaselineTests(unittest.TestCase):
         flat = compare_with_baseline(50.0, [50.0] * 7)
         self.assertEqual(flat["status"], "within_usual_range")
         self.assertEqual(flat["baseline_sd"], 0)
+        self.assertEqual(flat["sd_used"], 0)
         self.assertIsNone(flat["sd_from_baseline"])
         self.assertEqual(compare_with_baseline(51.0, [50.0] * 7)["status"], "above_usual_range")
+
+    def test_minimum_spread_keeps_trivial_changes_within_range(self):
+        within = compare_with_baseline(95.1, [95.0] * 7, min_sd=0.5)
+        self.assertEqual(within["status"], "within_usual_range")
+        self.assertEqual((within["baseline_sd"], within["min_sd"], within["sd_used"]),
+                         (0, 0.5, 0.5))
+        self.assertEqual(within["usual_range"], [94.25, 95.75])
+        self.assertEqual(within["sd_from_baseline"], 0.2)
+        # The minimum only matters when the real spread is smaller.
+        wide = compare_with_baseline(51.0, self.HISTORY, min_sd=0.5)
+        self.assertEqual(wide["sd_used"], 1.29)
+        self.assertEqual(compare_with_baseline(96.0, [95.0] * 7, min_sd=0.5)["status"],
+                         "above_usual_range")
+
+    def test_flat_baseline_does_not_flag_a_trivial_change(self):
+        # Seven days of SpO2 at exactly 95.0, then 95.1: a zero spread flagged this before.
+        records = [daily_recovery(d, extra={"spo2_percentage": 95.0}) for d in range(1, 8)]
+        records.append(daily_recovery(8, extra={"spo2_percentage": 95.1}))
+        out = build_baseline_check(30, records)
+        spo2 = out["metrics"]["spo2_percentage"]
+        self.assertEqual(spo2["status"], "within_usual_range")
+        self.assertEqual(out["outside_usual_range"], [])
+        self.assertEqual((spo2["min_sd"], spo2["sd_used"]), (0.5, 0.5))
+        for entry in out["metrics"].values():
+            self.assertGreater(entry["min_sd"], 0)
+        self.assertIn("min_sd", out["how_to_read"])
+        records[-1] = daily_recovery(8, extra={"spo2_percentage": 96.0})
+        out = build_baseline_check(30, records)
+        self.assertEqual(out["outside_usual_range"], ["spo2_percentage"])
+
+    def test_calibrating_latest_recovery_gets_a_caveat(self):
+        records = [daily_recovery(d) for d in range(1, 9)]
+        self.assertIsNone(build_baseline_check(30, records).get("caveat"))
+        records[-1]["score"]["user_calibrating"] = True
+        out = build_baseline_check(30, records)
+        self.assertIn("calibrating", out.get("caveat") or "")
+        self.assertTrue(out["latest"]["user_calibrating"])
+        # The comparison still runs; the caveat sits beside it.
+        self.assertEqual(out["metrics"]["recovery_score"]["status"], "within_usual_range")
+        self.assertIsNone(out["message"])
 
     def test_latest_compared_with_the_days_before_it(self):
         history = [daily_recovery(d, score=60 + d % 3, hrv=50.0 + d % 2, rhr=55 + d % 2)

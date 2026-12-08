@@ -209,11 +209,15 @@ def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
     async def get_sleep_debt(nights: int = 14) -> dict[str, Any]:
         """Sleep need versus sleep actually got, night by night, in hours.
 
-        For each of the newest N main sleeps (naps left out): WHOOP's sleep need
-        (baseline plus sleep debt and recent strain, minus recent naps), hours asleep
-        (light + deep + REM), hours short (need minus asleep; positive means too little)
-        and sleep performance (%). Also averages, total hours short over the nights,
-        nights that met the need, and the newest night's need split into its parts.
+        For each of the newest N main sleeps (naps left out): hours asleep (light + deep
+        + REM), WHOOP's full sleep need for that night (baseline plus sleep debt carried
+        over from earlier nights and recent strain, minus recent naps) and the shortfall
+        against it, the need without the sleep-debt part and the shortfall against that
+        (positive means too little), and sleep performance (%). total_hours_short adds up
+        the shortfalls without debt, so each missed hour counts once; the shortfall
+        against WHOOP's full need is per night only, because its debt part repeats
+        earlier nights. Also averages, nights that met WHOOP's need, the debt WHOOP
+        carried in before the first night, and the newest night's need split into parts.
 
         Args:
             nights: How many of the most recent nights, 1 to 90. Default 14.
@@ -232,9 +236,13 @@ def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
         score (%), HRV (hrv_rmssd_milli, ms), resting heart rate (bpm), SpO2 (%) and skin
         temperature (degrees C) with the scored recoveries from the baseline_days before
         it: baseline average and standard deviation, usual range (average +/- 1.5 SD),
-        SDs from the average, and status above, below or within the usual range. A metric
-        needs 7 baseline days, or its status is not_enough_history. A comparison with
-        the user's own history, not a medical alert or diagnosis.
+        SDs from the average, and status above, below or within the usual range. The SD
+        used is at least a small minimum per metric (min_sd: recovery 3 points, HRV 2 ms,
+        resting HR 1 bpm, SpO2 0.5 points, skin temperature 0.1 degrees C), so a tiny
+        change after near-identical days is not flagged. A metric needs 7 baseline days,
+        or its status is not_enough_history. If WHOOP marks the latest recovery as
+        calibrating, caveat says the comparison is rough. A comparison with the user's
+        own history, not a medical alert or diagnosis.
 
         Args:
             baseline_days: Days of history before the latest recovery, 7 to 90. Default 30.
