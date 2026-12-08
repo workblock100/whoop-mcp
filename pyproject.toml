@@ -74,3 +74,19 @@ source = ["whoop_mcp"]
 # Branch coverage was 79% when this check was added; the margin keeps it from being flaky.
 fail_under = 75
 show_missing = true
+
+# Ruff's linter only, not its formatter. CI pins the version in .github/workflows/lint.yml and
+# .pre-commit-config.yaml; keep the two the same.
+[tool.ruff]
+target-version = "py311"
+
+[tool.ruff.lint]
+# Rules that catch bugs, not style: pyflakes (F), pycodestyle's import, statement and syntax
+# errors (E4, E7, E9) and invalid escapes (W6), bugbear (B), pylint errors (PLE), blocking calls
+# in async code (ASYNC), and pyupgrade (UP).
+select = ["F", "E4", "E7", "E9", "W6", "B", "PLE", "ASYNC", "UP"]
+ignore = [
+    "E731",   # assigning a lambda: style only
+    "UP017",  # datetime.UTC instead of timezone.utc: the same object, so switching is churn
+    "UP035",  # typing.Iterable instead of collections.abc: a deprecated alias, still works
+]
