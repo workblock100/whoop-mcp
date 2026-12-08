@@ -5,6 +5,10 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- `whoop-mcp doctor --json` prints the result as JSON on stdout (never any secret); without the flag the
+  output is unchanged.
+
 ## [0.2.0] - 2026-12-07
 
 ### Added
