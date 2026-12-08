@@ -71,7 +71,7 @@ def wait_for_callback(redirect_uri: str, expected_state: str, timeout: float = 3
             self.wfile.write(body)
             done.set()
 
-        def log_message(self, *_args) -> None:  # keep the terminal quiet
+        def log_message(self, *_args: object) -> None:  # keep the terminal quiet
             return
 
     server = HTTPServer((host, port), Handler)
