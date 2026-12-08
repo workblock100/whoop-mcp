@@ -160,9 +160,8 @@ class OutputSchemaTests(unittest.TestCase):
                     over_mcp(server, [(tool, args) for _, _, tool, args in cases])
                 )
             cls.listed = listed
-            cls.results.update(
-                {case: (tool, result) for (case, _, tool, _), result in zip(cases, results)}
-            )
+            for (case, _, tool, _), result in zip(cases, results, strict=True):
+                cls.results[case] = (tool, result)
 
     @classmethod
     def tearDownClass(cls):
@@ -243,7 +242,7 @@ class DemoOutputSchemaTests(unittest.TestCase):
         calls = [(name, args) for name, argsets in windows.items() for args in argsets]
         with frozen_clock():
             listed, results = asyncio.run(over_mcp(build_demo_server(NOW), calls))
-        for (name, args), result in zip(calls, results):
+        for (name, args), result in zip(calls, results, strict=True):
             with self.subTest(tool=name, args=args):
                 self.assertFalse(result.isError, result.content)
                 jsonschema.validate(result.structuredContent, listed[name].outputSchema)
