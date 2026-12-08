@@ -9,6 +9,10 @@ The sample data covers the last DEMO_DAYS days up to the current time, so every 
 N days" window has data whenever the server runs. Each calendar date always gets the same
 numbers: every value comes from a random generator seeded with the date.
 
+To get the same output on every run, set WHOOP_MCP_DEMO_NOW to an ISO 8601 date-time, for
+example 2026-11-29T21:00:00Z. The demo server then treats that moment as now, both for the
+sample data and for the tools' "last N days" windows. scripts/gen_sample_session.py uses it.
+
 Contributors can use the client in tests too:
 
     mcp = FastMCP("whoop-test")
@@ -21,25 +25,31 @@ import binascii
 import copy
 import json
 import math
+import os
 import random
 import re
 import sys
 import uuid
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone, tzinfo
 from functools import cache
 from statistics import mean
-from typing import Any, TypeAlias
+from typing import Any, Self, TypeAlias
 
 from mcp.server.fastmcp import FastMCP
 from mcp.types import CallToolResult, TextContent
 
+from . import tools
 from .client import MAX_PAGE_SIZE, WhoopAuthError, WhoopClient
 from .tools import INSTRUCTIONS, register_tools
 
 DEMO_DAYS = 120
 DEMO_NAME = "Demo User (sample data)"
 DEMO_USER_ID = 10_000_001
+# An ISO 8601 date-time the demo server treats as now. Unset (the default): the real clock.
+DEMO_NOW_ENV = "WHOOP_MCP_DEMO_NOW"
 
 DEMO_INSTRUCTIONS = (
     f"DEMO MODE: every result from this server is made-up sample data for a fictional person, "
@@ -817,10 +827,64 @@ def build_demo_server(now: datetime | None = None) -> DemoFastMCP:
     return mcp
 
 
+def demo_now(environ: Mapping[str, str] | None = None) -> datetime | None:
+    """The moment set in WHOOP_MCP_DEMO_NOW, in UTC, or None to follow the real clock.
+
+    Takes an ISO 8601 date-time such as 2026-11-29T21:00:00Z. One without an offset is UTC.
+    """
+    value = (os.environ if environ is None else environ).get(DEMO_NOW_ENV, "").strip()
+    if not value:
+        return None
+    try:
+        moment = datetime.fromisoformat(value)
+    except ValueError:
+        raise ValueError(
+            f"{DEMO_NOW_ENV} must be an ISO 8601 date-time such as 2026-11-29T21:00:00Z, "
+            f"not {value!r}"
+        ) from None
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return moment.astimezone(timezone.utc)
+
+
+@contextmanager
+def pinned_tool_clock(now: datetime | None) -> Iterator[None]:
+    """While active, the tools' windows end at `now` instead of the current time.
+
+    The tools in tools.py read the clock with datetime.now(), so this swaps in a datetime
+    class whose now() returns `now`, and puts the real one back afterwards. With None it
+    changes nothing.
+    """
+    if now is None:
+        yield
+        return
+    timestamp = now.timestamp()
+
+    class PinnedDatetime(datetime):
+        @classmethod
+        def now(cls, tz: tzinfo | None = None) -> Self:
+            return cls.fromtimestamp(timestamp, tz)
+
+    real = tools.datetime
+    vars(tools)["datetime"] = PinnedDatetime
+    try:
+        yield
+    finally:
+        vars(tools)["datetime"] = real
+
+
 def run_demo() -> None:
+    try:
+        now = demo_now()
+    except ValueError as exc:
+        raise SystemExit(f"whoop-mcp demo: {exc}") from None
     print(
         "whoop-mcp demo: serving made-up sample data for a fictional person. "
         "No WHOOP account, credentials or network are used.",
         file=sys.stderr,
     )
-    build_demo_server().run(transport="stdio")
+    if now is not None:
+        print(f"whoop-mcp demo: the clock is fixed at {_stamp(now)} by {DEMO_NOW_ENV}.",
+              file=sys.stderr)
+    with pinned_tool_clock(now):
+        build_demo_server(now).run(transport="stdio")

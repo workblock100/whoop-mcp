@@ -1,0 +1,9 @@
+{
+  "nights_requested": 14,
+  "nights_with_data": 0,
+  "summary": null,
+  "latest_need_breakdown_hours": null,
+  "nights": [],
+  "message": "Not enough data: no scored main sleep in this window has both a sleep need and sleep stage totals. Try more nights.",
+  "how_to_read": "Each night shows two needs. hours_needed_whoop is WHOOP's full sleep need for that night: your baseline, plus extra for recent strain, minus credit for recent naps, plus sleep debt, which is WHOOP's carry-over of sleep missed on earlier nights. hours_short_of_whoop_need is that need minus hours asleep, for that night only; do not add it up across nights, because each night's debt part repeats shortfalls already counted on earlier nights. hours_needed_without_debt is the same need without the sleep-debt part, and hours_short_without_debt is that need minus hours asleep: the night's own shortfall. In summary, total_hours_short adds up hours_short_without_debt over the nights, so each missed hour counts once and nights with extra sleep offset short ones; avg_hours_short is its average per night, and avg_hours_needed_without_debt is the average of that need. nights_meeting_whoop_need counts nights with hours asleep at or above WHOOP's full need. sleep_debt_before_window_hours is the sleep debt WHOOP carried into the first night from before these nights, which total_hours_short leaves out. latest_need_breakdown_hours splits the newest night's WHOOP need into its parts; its from_sleep_debt is WHOOP's sleep debt going into that sleep. hours_asleep is light + deep (SWS) + REM sleep; time awake in bed is left out. Naps are not added to hours asleep, because WHOOP already takes recent naps off the next night's need. woke_on is the local date the sleep ended. Unscored sleeps are left out. Positive shortfalls mean less sleep than the need. All values are in hours."
+}
