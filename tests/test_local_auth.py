@@ -5,6 +5,7 @@ import unittest
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler
+from unittest.mock import patch
 
 from whoop_mcp.local_auth import CallbackError, _CallbackServer, wait_for_callback
 
@@ -75,6 +76,12 @@ class CallbackTests(unittest.TestCase):
                 other.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
                 with self.assertRaises(OSError):
                     other.bind(server.server_address)
+
+    def test_listener_skips_the_reverse_name_lookup(self):
+        # socket.getfqdn("127.0.0.1") took 35 s on a macOS runner, delaying the listener.
+        with patch("socket.getfqdn", side_effect=AssertionError("reverse name lookup")):
+            with _CallbackServer(("127.0.0.1", 0), BaseHTTPRequestHandler) as server:
+                self.assertEqual(server.server_port, server.server_address[1])
 
     def test_times_out(self):
         with self.assertRaises(CallbackError):

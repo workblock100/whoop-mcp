@@ -28,7 +28,7 @@ def windows_access(path: Path) -> tuple[bool, str, set[str]]:
     """Return (cut off from the folder's entries, your SID, the access rules) for a file."""
     script = base64.b64encode(ACL_SCRIPT.encode("utf-16-le")).decode("ascii")
     env = dict(os.environ, WHOOP_MCP_ACL_PATH=str(path))
-    # PowerShell 7 (the CI shell) sets PSModulePath to modules Windows PowerShell can't load.
+    # Let Windows PowerShell use its own module path, not one PowerShell 7 (the CI shell) set.
     env.pop("PSModulePath", None)
     done = subprocess.run(
         ["powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", script],

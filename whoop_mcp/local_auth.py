@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import html
 import socket
+import socketserver
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -32,7 +33,11 @@ class _CallbackServer(HTTPServer):
     def server_bind(self) -> None:
         if sys.platform == "win32":
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-        super().server_bind()
+        # Skip HTTPServer.server_bind, which also looks up a name for 127.0.0.1 with
+        # socket.getfqdn. Nothing here uses it, and on macOS it can stall for half a minute
+        # (35 s on GitHub's runners) before the listener is up.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = "localhost", self.socket.getsockname()[1]
 
 
 def _listen_address(redirect_uri: str) -> tuple[str, int, str]:
