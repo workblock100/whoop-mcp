@@ -626,7 +626,8 @@ class WeekProperties(PropertyTestCase):
         expected = expected_weeks(recovery, sleep, cycles, workouts)
         rows = out["rows"]
         self.assertEqual(out["weeks"], len(rows))
-        self.assertEqual([r["week_start"] for r in rows], [m.isoformat() for m in sorted(expected)])
+        mondays = sorted(expected)
+        self.assertEqual([r["week_start"] for r in rows], [m.isoformat() for m in mondays])
         for row in rows:
             self.check_row(row, expected[date.fromisoformat(row["week_start"])])
         self.assertEqual(
