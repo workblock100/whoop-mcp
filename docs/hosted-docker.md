@@ -1,0 +1,119 @@
+# Hosted mode from the Docker image
+
+Hosted mode is the HTTPS server that claude.ai web and mobile connect to as a custom connector (see [Hosted mode](../README.md#hosted-mode-claudeai-web-and-mobile) in the README). You can run it from a ready-made image instead of building one:
+
+```
+ghcr.io/workblock100/whoop-mcp
+```
+
+The image is built for `linux/amd64` and `linux/arm64`, so the same name works on most cloud VMs, Apple silicon and 64-bit Raspberry Pi OS. Docker picks the right one. It runs only the hosted server (`python server.py`); local mode for Codex, Claude Desktop and other local clients doesn't need Docker.
+
+This is an independent project, not affiliated with or endorsed by WHOOP, Inc.
+
+## When the image exists
+
+A workflow publishes the image when a version tag such as `v0.2.0` is pushed. Each release gets its version as a tag (`:0.2.0`) and moves `:latest` to it. Pre-releases get only their own tag.
+
+Until the first release with that workflow, `docker pull` fails with "not found" or "denied". Meanwhile, build the same image from a clone with `docker build -t whoop-mcp .` and use `whoop-mcp` wherever this page says `ghcr.io/workblock100/whoop-mcp:0.2.0`.
+
+Pin a version tag for a server you rely on, so it changes only when you choose.
+
+## What you need
+
+- A machine with Docker that the internet can reach on ports 80 and 443, and a domain name whose DNS points at it. This page uses `whoop.example.com`; replace it with yours. claude.ai connects to remote servers only over HTTPS on port 443.
+- A WHOOP developer app, created as in step 1 of the [Quickstart](../README.md#1-create-your-whoop-developer-app), with the redirect URL `https://whoop.example.com/auth/callback` instead of the localhost one.
+
+## 1. Write the settings file
+
+The server reads these environment variables:
+
+| Variable | Required | Meaning |
+|---|---|---|
+| `WHOOP_CLIENT_ID` | yes | Your WHOOP app's Client ID |
+| `WHOOP_CLIENT_SECRET` | yes | Your WHOOP app's Client Secret |
+| `PUBLIC_URL` | yes | The public HTTPS address, no trailing slash: `https://whoop.example.com`. The server tells WHOOP to send you back to `PUBLIC_URL/auth/callback`, so it must match your app's redirect URL exactly |
+| `MCP_SECRET` | yes | A random string of at least 24 characters, using only URL-safe characters. It becomes part of the connector URL and is the password for `/auth` |
+| `TOKEN_STORE_PATH` | no | Where WHOOP tokens are saved. The image sets `/data/tokens.json`; keep it inside the volume |
+| `WHOOP_REFRESH_TOKEN` | no | A refresh token from an earlier sign-in, used only while the token file holds none, so a fresh volume can skip `/auth` |
+| `HOST` | no | Address the server binds inside the container. Default `0.0.0.0` |
+| `PORT` | no | Port the server listens on inside the container. Default `8080` |
+
+Make a secret:
+
+```bash
+openssl rand -hex 32
+# or: python3 -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+
+Put the settings in a file, say `whoop-mcp.env`. Docker reads each line as `NAME=value` and keeps quotes as part of the value, so write no quotes:
+
+```
+WHOOP_CLIENT_ID=your-client-id
+WHOOP_CLIENT_SECRET=your-client-secret
+PUBLIC_URL=https://whoop.example.com
+MCP_SECRET=paste-the-random-string-here
+```
+
+The file holds two secrets, so make it readable only by you: `chmod 600 whoop-mcp.env`.
+
+## 2. Run the container
+
+```bash
+docker run -d --name whoop-mcp --restart unless-stopped \
+  --env-file whoop-mcp.env \
+  -v whoop-mcp-data:/data \
+  -p 127.0.0.1:8080:8080 \
+  ghcr.io/workblock100/whoop-mcp:0.2.0
+```
+
+- `-v whoop-mcp-data:/data` keeps the token file in a named volume, so WHOOP stays connected across restarts and upgrades. Mount a whole directory at `/data`, not the single `tokens.json` file: the server replaces the file atomically by writing a new one beside it.
+- `-p 127.0.0.1:8080:8080` publishes the plain-HTTP port to this machine only. The HTTPS proxy in the next step is what the internet sees. If you change `PORT`, change the second number to match.
+
+Check it started:
+
+```bash
+curl -s http://127.0.0.1:8080/health   # {"ok":true}
+docker logs whoop-mcp                   # a missing or short setting is named here
+```
+
+## 3. Put it behind HTTPS
+
+Any reverse proxy or platform that terminates TLS works, as long as it serves the site on port 443, passes the request path through unchanged and doesn't log full request paths: the connector secret is part of the path.
+
+With [Caddy](https://caddyserver.com/) installed on the same machine, this whole `Caddyfile` is enough:
+
+```
+whoop.example.com {
+	reverse_proxy 127.0.0.1:8080
+}
+```
+
+Caddy gets and renews the certificate itself once the domain's A/AAAA records point at the machine and ports 80 and 443 are open. It writes no access log unless you add a `log` directive, so leave that out. It also passes streamed responses straight through.
+
+With nginx, turn off `proxy_buffering` for this site so streamed responses aren't held back, and keep the path out of its access log.
+
+Then check from anywhere: `curl -s https://whoop.example.com/health`.
+
+## 4. Connect WHOOP
+
+Open `https://whoop.example.com/auth`, enter your `MCP_SECRET`, and approve access on WHOOP's page. You should see "Connected." The tokens are now in the volume. Do this again only if WHOOP access is revoked or the volume is deleted.
+
+## 5. Add it in claude.ai
+
+Your connector URL is:
+
+```
+https://whoop.example.com/<MCP_SECRET>/mcp
+```
+
+In claude.ai, go to **Customize** > **Connectors**, click **+ Add**, then **Add custom connector**, paste the full URL, choose **No sign-in**, and click **Add**. [docs/clients/claude-ai.md](clients/claude-ai.md) has the steps for each plan and how to turn the connector on in a chat.
+
+Treat the connector URL as a password: anyone holding it can read the linked account's WHOOP data. Keep it out of screenshots, logs and issues.
+
+## Upgrade, rotate, remove
+
+- **Upgrade:** `docker pull` the new version tag, `docker rm -f whoop-mcp`, then run step 2 again with the new tag. The volume keeps WHOOP connected.
+- **Rotate the secret:** put a new `MCP_SECRET` in the settings file, recreate the container as above, then remove the connector in claude.ai and add it again with the new URL.
+- **Remove everything:** `docker rm -f whoop-mcp && docker volume rm whoop-mcp-data` deletes the server and its tokens. Revoke the app's access in WHOOP too if you like.
+
+Sources: [Working with the Container registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry) (GitHub Docs), [Automatic HTTPS](https://caddyserver.com/docs/automatic-https) and [log directive](https://caddyserver.com/docs/caddyfile/directives/log) (Caddy docs), checked Dec 2026.
