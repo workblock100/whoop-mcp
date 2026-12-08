@@ -8,6 +8,16 @@ own int or float type (Number). So the JSON text of a result is the same as befo
 added, and structuredContent holds the same object. Extra keys are forbidden, so a key added in
 summary.py but not here fails the tests instead of going missing.
 
+The schemas are kept small, because many clients put every tool's outputSchema into the model's
+context in every session, and the summary tools exist to save context. The tool descriptions and
+each result's how_to_read already explain what the numbers mean, so a schema gives types and
+units only: a field's description is its unit or a few words, a field whose name says it all
+has none, and an object whose fields aren't all described says what they hold. _output_schema()
+then writes what pydantic generates more briefly, with the same meaning: no titles, no
+`"additionalProperties": true` (the default), {"type": ["number", "null"]} for a nullable
+number, each object used once written in place and each one used more than once in $defs.
+The keys, types, required lists and `"additionalProperties": false` all stay.
+
 Nested objects are TypedDicts, from typing_extensions because pydantic needs that on Python 3.11.
 """
 from __future__ import annotations
@@ -17,14 +27,104 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, RootModel, WithJsonSchema, with_config
 from typing_extensions import NotRequired, TypedDict
 
-
-def _drop_property_titles(schema: dict[str, Any]) -> None:
-    # pydantic titles every property after its name ("Window Days"), which adds nothing.
-    for prop in schema.get("properties", {}).values():
-        prop.pop("title", None)
+_STRICT_KEYS = ConfigDict(extra="forbid")
+_NULL = {"type": "null"}
+_DEFS = "#/$defs/"
 
 
-_STRICT_KEYS = ConfigDict(extra="forbid", json_schema_extra=_drop_property_titles)
+def _without_null(branches: Any) -> Any:
+    """The other branch of an anyOf that is [schema, {"type": "null"}] in either order."""
+    if isinstance(branches, list) and len(branches) == 2 and _NULL in branches:
+        return branches[1] if branches[0] == _NULL else branches[0]
+    return None
+
+
+def _compact(schema: dict[str, Any]) -> dict[str, Any]:
+    """The schema without titles or `"additionalProperties": true`, and nullable scalars as a
+    type list: {"anyOf": [{"type": "number"}, {"type": "null"}]} becomes
+    {"type": ["number", "null"]}."""
+    out: dict[str, Any] = {}
+    for key, value in schema.items():
+        if key == "title" or (key == "additionalProperties" and value is True):
+            continue
+        if key in ("properties", "$defs"):
+            value = {name: _compact(sub) for name, sub in value.items()}
+        elif key in ("items", "additionalProperties") and isinstance(value, dict):
+            value = _compact(value)
+        elif key == "anyOf":
+            value = [_compact(sub) for sub in value]
+        out[key] = value
+    other = _without_null(out.get("anyOf"))
+    if isinstance(other, dict) and isinstance(other.get("type"), str) and "enum" not in other:
+        rest = {key: value for key, value in out.items() if key != "anyOf"}
+        return {**other, "type": [other["type"], "null"], **rest}
+    return out
+
+
+def _ref(node: Any) -> tuple[str, bool] | None:
+    """(definition name, nullable) for {"$ref": ...} or {"anyOf": [{"$ref": ...}, null]}."""
+    if not isinstance(node, dict):
+        return None
+    other = _without_null(node.get("anyOf"))
+    if isinstance(other, dict) and set(other) == {"$ref"}:
+        node, nullable = other, True
+    else:
+        nullable = False
+    ref = node.get("$ref")
+    if isinstance(ref, str) and ref.startswith(_DEFS):
+        return ref.removeprefix(_DEFS), nullable
+    return None
+
+
+def _output_schema(schema: dict[str, Any]) -> dict[str, Any]:
+    """The schema FastMCP lists for an output model: pydantic's, written more briefly.
+
+    After _compact(), each definition used once is written in place (also the definition that
+    a RootModel's root points to). One used more than once stays in $defs, and when every use
+    allows null, the definition allows null and each use is a plain $ref.
+    """
+    schema = _compact(schema)
+    defs: dict[str, Any] = schema.pop("$defs", {})
+    uses: dict[str, list[bool]] = {name: [] for name in defs}
+
+    def count(node: Any) -> None:
+        target = _ref(node)
+        if target:
+            uses[target[0]].append(target[1])
+        elif isinstance(node, dict):
+            for value in node.values():
+                count(value)
+        elif isinstance(node, list):
+            for value in node:
+                count(value)
+
+    def rebuild(node: Any) -> Any:
+        if isinstance(node, list):
+            return [rebuild(value) for value in node]
+        if not isinstance(node, dict):
+            return node
+        target = _ref(node)
+        if target is None:
+            return {key: rebuild(value) for key, value in node.items()}
+        name, nullable = target
+        rest = {key: value for key, value in node.items() if key not in ("$ref", "anyOf")}
+        if len(uses[name]) > 1:
+            return {"$ref": _DEFS + name, **rest} if all(uses[name]) else node
+        body = rebuild(defs[name])
+        if nullable:
+            body["type"] = [body["type"], "null"]
+        return {**body, **rest}
+
+    count(schema)
+    count(defs)
+    shared: dict[str, Any] = {}
+    for name, definition in defs.items():
+        if len(uses[name]) > 1:
+            shared[name] = rebuild(definition)
+            if all(uses[name]):
+                shared[name]["type"] = [shared[name]["type"], "null"]
+    schema = rebuild(schema)
+    return {**schema, "$defs": shared} if shared else schema
 
 
 class _Output(BaseModel):
@@ -32,23 +132,30 @@ class _Output(BaseModel):
 
     model_config = _STRICT_KEYS
 
+    @classmethod
+    def model_json_schema(cls, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        return _output_schema(super().model_json_schema(*args, **kwargs))
+
 
 # int or float, kept as it came (a float field would turn 30 into 30.0 in the JSON text).
 # JSON Schema's "number" covers both.
 Number = Annotated[int | float, WithJsonSchema({"type": "number"})]
 
 
-def _doc(text: str, **schema: Any) -> Any:
-    """A field description, plus any extra JSON Schema keywords."""
-    return Field(description=text, json_schema_extra=schema or None)
+def _doc(text: str) -> Any:
+    return Field(description=text)
 
 
-DATE = {"format": "date"}
-WOKE_ON = "Local date the sleep ended, YYYY-MM-DD; null without an end time."
-CLOCK = {"pattern": r"^\d{2}:\d{2}$"}
+DATE = Field(json_schema_extra={"format": "date"})
+CLOCK = Field(json_schema_extra={"pattern": r"^\d{2}:\d{2}$"})
 
-HOW_TO_READ = "Plain-language notes on how to read this result."
-MESSAGE = "Why there are no numbers, when there is too little data; otherwise null."
+PERCENT = _doc("%")
+MS = _doc("ms")
+BPM = _doc("bpm")
+STRAIN = _doc("0-21")
+
+# A class docstring becomes the object's description in the schema, so a TypedDict whose fields
+# are all described has none.
 
 # ---------------------------------------------------------------------------
 # get_trends
@@ -57,81 +164,56 @@ MESSAGE = "Why there are no numbers, when there is too little data; otherwise nu
 
 @with_config(_STRICT_KEYS)
 class Stats(TypedDict):
-    """Average, range and direction of one metric over the window, in the metric's unit."""
+    """In the metric's unit."""
 
-    avg: Annotated[Number, _doc("Average over the window, rounded to 0.1.")]
-    min: Annotated[Number, _doc("Lowest value in the window, rounded to 0.1.")]
-    max: Annotated[Number, _doc("Highest value in the window, rounded to 0.1.")]
-    days_with_data: Annotated[int, _doc("How many scored records had this value.")]
-    change: Annotated[
-        Number | None,
-        _doc(
-            "Average of the newer half minus average of the older half, rounded to 0.1; "
-            "positive means it went up. Null with fewer than 4 values."
-        ),
-    ]
-
-
-def _stats(what: str) -> Any:
-    return _doc(f"{what}. Null when no scored record in the window has it.")
+    avg: Number
+    min: Number
+    max: Number
+    days_with_data: int
+    change: Annotated[Number | None, _doc("Null under 4 values")]
 
 
 @with_config(_STRICT_KEYS)
 class RecoveryTrends(TypedDict):
-    """Scored recoveries in the window."""
-
-    recovery_score: Annotated[Stats | None, _stats("Recovery score, percent (0-100)")]
-    hrv_rmssd_milli: Annotated[
-        Stats | None, _stats("Heart rate variability (RMSSD), milliseconds")
-    ]
-    resting_heart_rate: Annotated[Stats | None, _stats("Resting heart rate, beats per minute")]
-    green_days: Annotated[int, _doc("Scored recoveries with a recovery score of 67 or more.")]
-    yellow_days: Annotated[
-        int, _doc("Scored recoveries with a recovery score of 34 or more and under 67.")
-    ]
-    red_days: Annotated[
-        int, _doc("Scored recoveries with a recovery score under 34 (0 included).")
-    ]
+    recovery_score: Annotated[Stats | None, PERCENT]
+    hrv_rmssd_milli: Annotated[Stats | None, MS]
+    resting_heart_rate: Annotated[Stats | None, BPM]
+    green_days: Annotated[int, _doc("Score 67+")]
+    yellow_days: Annotated[int, _doc("34 to <67")]
+    red_days: Annotated[int, _doc("<34")]
 
 
 @with_config(_STRICT_KEYS)
 class SleepTrends(TypedDict):
-    """Scored main sleeps in the window (naps left out)."""
+    """Main sleeps."""
 
-    hours_asleep: Annotated[
-        Stats | None, _stats("Hours asleep (light + deep (SWS) + REM), hours")
-    ]
-    sleep_performance_percentage: Annotated[Stats | None, _stats("Sleep performance, percent")]
-    sleep_efficiency_percentage: Annotated[Stats | None, _stats("Sleep efficiency, percent")]
-    sleep_consistency_percentage: Annotated[Stats | None, _stats("Sleep consistency, percent")]
-    respiratory_rate: Annotated[Stats | None, _stats("Respiratory rate, breaths per minute")]
+    hours_asleep: Stats | None
+    sleep_performance_percentage: Stats | None
+    sleep_efficiency_percentage: Stats | None
+    sleep_consistency_percentage: Stats | None
+    respiratory_rate: Annotated[Stats | None, _doc("breaths/min")]
 
 
 @with_config(_STRICT_KEYS)
 class CycleTrends(TypedDict):
-    """Scored cycles (WHOOP's physiological days) in the window."""
-
-    day_strain: Annotated[Stats | None, _stats("Day strain, WHOOP's 0-21 strain scale")]
-    kilojoule: Annotated[Stats | None, _stats("Energy expended per cycle, kilojoules")]
+    day_strain: Annotated[Stats | None, STRAIN]
+    kilojoule: Annotated[Stats | None, _doc("kJ")]
 
 
 @with_config(_STRICT_KEYS)
 class WorkoutTrends(TypedDict):
-    """Scored workouts in the window."""
+    """Scored workouts."""
 
-    count: Annotated[int, _doc("Number of scored workouts.")]
-    strain: Annotated[Stats | None, _stats("Workout strain, WHOOP's 0-21 strain scale")]
-    by_sport: Annotated[
-        dict[str, int],
-        _doc("Workout count by WHOOP sport_name, most frequent first ('unknown' without one)."),
-    ]
+    count: int
+    strain: Annotated[Stats | None, STRAIN]
+    by_sport: dict[str, int]
 
 
 class TrendsOutput(_Output):
-    """get_trends: averages, ranges and direction of change over the last N days."""
+    """Per-metric stats over the window."""
 
-    window_days: Annotated[int, _doc("Length of the window, days.")]
-    how_to_read: Annotated[str, _doc(HOW_TO_READ)]
+    window_days: int
+    how_to_read: str
     recovery: RecoveryTrends
     sleep: SleepTrends
     cycles: CycleTrends
@@ -142,78 +224,42 @@ class TrendsOutput(_Output):
 # get_strain_vs_next_night
 # ---------------------------------------------------------------------------
 
-_AVG_STRAIN = "Average day strain, WHOOP's 0-21 strain scale"
-_NIGHT_HOURS = "Average hours asleep in the main sleep after the day, hours"
-_NIGHT_PERFORMANCE = "Average sleep performance of that sleep, percent"
-_MORNING_RECOVERY = "Average recovery score the next morning, percent"
-_MORNING_HRV = "Average HRV (RMSSD) the next morning, milliseconds"
-
-
-def _group(what: str) -> Any:
-    return _doc(
-        f"{what}, rounded to 0.1. Null when no day in the group has it. Left out when the "
-        "result is a message instead of numbers."
-    )
-
-
-def _difference(what: str) -> Any:
-    return _doc(
-        f"{what}: high-strain average minus lower-strain average, rounded to 0.1. Null when "
-        "either group lacks it."
-    )
-
 
 @with_config(_STRICT_KEYS)
 class StrainGroup(TypedDict):
-    """One group of paired days and its averages."""
+    """Averages; only days when there is a message."""
 
-    days: Annotated[int, _doc("Paired days in this group.")]
-    avg_strain: NotRequired[Annotated[Number | None, _group(_AVG_STRAIN)]]
-    next_night_hours_asleep: NotRequired[Annotated[Number | None, _group(_NIGHT_HOURS)]]
-    next_night_sleep_performance_percentage: NotRequired[
-        Annotated[Number | None, _group(_NIGHT_PERFORMANCE)]
-    ]
-    next_morning_recovery_score: NotRequired[
-        Annotated[Number | None, _group(_MORNING_RECOVERY)]
-    ]
-    next_morning_hrv_rmssd_milli: NotRequired[Annotated[Number | None, _group(_MORNING_HRV)]]
+    days: int
+    avg_strain: NotRequired[Annotated[Number | None, STRAIN]]
+    next_night_hours_asleep: NotRequired[Number | None]
+    next_night_sleep_performance_percentage: NotRequired[Number | None]
+    next_morning_recovery_score: NotRequired[Annotated[Number | None, PERCENT]]
+    next_morning_hrv_rmssd_milli: NotRequired[Number | None]
 
 
 @with_config(_STRICT_KEYS)
 class StrainDifference(TypedDict):
-    """High-strain group minus lower-strain group, in each metric's unit."""
+    """High minus lower group's avg."""
 
-    avg_strain: Annotated[Number | None, _difference("Day strain")]
-    next_night_hours_asleep: Annotated[Number | None, _difference("Hours asleep")]
-    next_night_sleep_performance_percentage: Annotated[
-        Number | None, _difference("Sleep performance, percentage points")
-    ]
-    next_morning_recovery_score: Annotated[
-        Number | None, _difference("Recovery score, percentage points")
-    ]
-    next_morning_hrv_rmssd_milli: Annotated[Number | None, _difference("HRV, milliseconds")]
+    avg_strain: Number | None
+    next_night_hours_asleep: Number | None
+    next_night_sleep_performance_percentage: Number | None
+    next_morning_recovery_score: Number | None
+    next_morning_hrv_rmssd_milli: Number | None
 
 
 class StrainOutput(_Output):
-    """get_strain_vs_next_night: nights and mornings after high-strain days versus the rest."""
+    """High-strain days vs the rest."""
 
-    window_days: Annotated[int, _doc("Length of the window, days.")]
-    paired_days: Annotated[
-        int, _doc("Scored days paired with the main sleep or recovery that followed.")
-    ]
-    split_rule: Annotated[str, _doc("How days were split into high and lower strain.")]
-    high_strain_cutoff: Annotated[
-        Number,
-        _doc("Day strain (WHOOP's 0-21 scale) from which a day counts as high strain, rounded."),
-    ]
-    high_strain: Annotated[StrainGroup, _doc("Days at or above the cutoff.")]
-    lower_strain: Annotated[StrainGroup, _doc("Days below the cutoff.")]
-    difference_high_minus_lower: Annotated[
-        StrainDifference | None,
-        _doc("High-strain minus lower-strain averages; null when there is a message."),
-    ]
-    message: Annotated[str | None, _doc(MESSAGE)]
-    how_to_read: Annotated[str, _doc(HOW_TO_READ)]
+    window_days: int
+    paired_days: int
+    split_rule: str
+    high_strain_cutoff: Number
+    high_strain: StrainGroup
+    lower_strain: StrainGroup
+    difference_high_minus_lower: StrainDifference | None
+    message: str | None
+    how_to_read: str
 
 
 # ---------------------------------------------------------------------------
@@ -221,41 +267,29 @@ class StrainOutput(_Output):
 # ---------------------------------------------------------------------------
 
 
-def _week_avg(what: str) -> Any:
-    return _doc(f"{what}, rounded to 0.1. Null when the week has no such data.")
-
-
 @with_config(_STRICT_KEYS)
 class WeekRow(TypedDict):
-    """One ISO week (Monday to Sunday, UTC)."""
+    """One ISO week."""
 
-    week_start: Annotated[str, _doc("The Monday that starts the week, YYYY-MM-DD.", **DATE)]
-    iso_week: Annotated[str, _doc("ISO week, like 2026-W03.")]
-    days_with_data: Annotated[
-        int, _doc("Days with any scored recovery, main sleep or cycle (0-7).")
-    ]
-    avg_recovery_score: Annotated[Number | None, _week_avg("Average recovery score, percent")]
-    avg_hrv_rmssd_milli: Annotated[Number | None, _week_avg("Average HRV (RMSSD), milliseconds")]
-    avg_resting_heart_rate: Annotated[
-        Number | None, _week_avg("Average resting heart rate, beats per minute")
-    ]
-    avg_hours_asleep: Annotated[Number | None, _week_avg("Average hours asleep per main sleep")]
-    avg_sleep_performance_percentage: Annotated[
-        Number | None, _week_avg("Average sleep performance, percent")
-    ]
-    avg_day_strain: Annotated[
-        Number | None, _week_avg("Average day strain, WHOOP's 0-21 strain scale")
-    ]
-    total_day_strain: Annotated[Number | None, _week_avg("Sum of the week's day strains")]
-    workout_count: Annotated[int, _doc("Scored workouts that started in the week.")]
+    week_start: Annotated[str, DATE]
+    iso_week: str
+    days_with_data: int
+    avg_recovery_score: Annotated[Number | None, PERCENT]
+    avg_hrv_rmssd_milli: Number | None
+    avg_resting_heart_rate: Annotated[Number | None, BPM]
+    avg_hours_asleep: Number | None
+    avg_sleep_performance_percentage: Number | None
+    avg_day_strain: Annotated[Number | None, STRAIN]
+    total_day_strain: Number | None
+    workout_count: int
 
 
 class WeeklyOutput(_Output):
-    """get_weekly_summary: one row per ISO week, oldest first."""
+    """One row per ISO week, oldest first."""
 
-    weeks: Annotated[int, _doc("Number of rows.")]
-    how_to_read: Annotated[str, _doc(HOW_TO_READ)]
-    rows: Annotated[list[WeekRow], _doc("One row per week, oldest first.")]
+    weeks: int
+    how_to_read: str
+    rows: list[WeekRow]
 
 
 # ---------------------------------------------------------------------------
@@ -265,82 +299,52 @@ class WeeklyOutput(_Output):
 
 @with_config(_STRICT_KEYS)
 class SleepDebtSummary(TypedDict):
-    """Totals and averages over the nights with complete data, in hours."""
+    """In hours."""
 
-    total_hours_short: Annotated[
-        Number,
-        _doc("Sum of hours_short_without_debt over the nights, hours; positive means too little."),
-    ]
-    avg_hours_short: Annotated[Number, _doc("Average hours_short_without_debt per night, hours.")]
-    avg_hours_needed_without_debt: Annotated[
-        Number, _doc("Average sleep need without the sleep-debt part, hours.")
-    ]
-    avg_hours_asleep: Annotated[Number, _doc("Average hours asleep per night, hours.")]
-    nights_meeting_whoop_need: Annotated[
-        int, _doc("Nights with hours asleep at or above WHOOP's full sleep need.")
-    ]
-    sleep_debt_before_window_hours: Annotated[
-        Number, _doc("Sleep debt WHOOP carried into the first night, hours.")
-    ]
+    total_hours_short: Number
+    avg_hours_short: Number
+    avg_hours_needed_without_debt: Number
+    avg_hours_asleep: Number
+    nights_meeting_whoop_need: int
+    sleep_debt_before_window_hours: Number
 
 
 @with_config(_STRICT_KEYS)
 class NeedBreakdown(TypedDict):
-    """The newest night's WHOOP sleep need split into its parts, in hours."""
+    """Newest night's need, in hours."""
 
-    woke_on: Annotated[str | None, _doc(WOKE_ON, **DATE)]
-    baseline: Annotated[Number, _doc("Baseline sleep need, hours.")]
-    from_sleep_debt: Annotated[Number, _doc("Sleep debt going into that sleep, hours.")]
-    from_recent_strain: Annotated[Number, _doc("Extra need from recent strain, hours.")]
-    from_recent_nap: Annotated[Number, _doc("Credit for recent naps, hours (zero or negative).")]
-    total: Annotated[Number, _doc("WHOOP's full sleep need, the sum of the parts, hours.")]
-
-
-def _night_hours(what: str) -> Any:
-    return _doc(f"{what}, hours, rounded to 0.01. Null when the record lacks the data.")
+    woke_on: Annotated[str | None, DATE]
+    baseline: Number
+    from_sleep_debt: Number
+    from_recent_strain: Number
+    from_recent_nap: Number
+    total: Number
 
 
 @with_config(_STRICT_KEYS)
 class SleepDebtNight(TypedDict):
-    """One main sleep."""
+    """In hours."""
 
-    sleep_id: Annotated[str | None, _doc("WHOOP sleep id (UUID).")]
-    woke_on: Annotated[str | None, _doc(WOKE_ON, **DATE)]
-    hours_needed_whoop: Annotated[
-        Number | None, _night_hours("WHOOP's full sleep need for the night, sleep debt included")
-    ]
-    hours_asleep: Annotated[Number | None, _night_hours("Light + deep (SWS) + REM sleep")]
-    hours_short_of_whoop_need: Annotated[
-        Number | None,
-        _night_hours("hours_needed_whoop minus hours_asleep; for this night only, not to add up"),
-    ]
-    hours_needed_without_debt: Annotated[
-        Number | None, _night_hours("Sleep need without the sleep-debt part")
-    ]
-    hours_short_without_debt: Annotated[
-        Number | None, _night_hours("hours_needed_without_debt minus hours_asleep")
-    ]
-    sleep_performance_percentage: Annotated[
-        Number | None, _doc("WHOOP's sleep performance for the night, percent.")
-    ]
+    sleep_id: str | None
+    woke_on: Annotated[str | None, DATE]
+    hours_needed_whoop: Number | None
+    hours_asleep: Number | None
+    hours_short_of_whoop_need: Number | None
+    hours_needed_without_debt: Number | None
+    hours_short_without_debt: Number | None
+    sleep_performance_percentage: Number | None
 
 
 class SleepDebtOutput(_Output):
-    """get_sleep_debt: sleep need versus hours asleep, night by night, in hours."""
+    """Sleep need vs hours asleep, per night."""
 
-    nights_requested: Annotated[int, _doc("Main sleeps asked for.")]
-    nights_with_data: Annotated[
-        int, _doc("Main sleeps with both a sleep need and sleep stage totals.")
-    ]
-    summary: Annotated[SleepDebtSummary | None, _doc("Null when there is a message.")]
-    latest_need_breakdown_hours: Annotated[
-        NeedBreakdown | None, _doc("Null when there is a message.")
-    ]
-    nights: Annotated[
-        list[SleepDebtNight], _doc("One row per main sleep, oldest first; empty with a message.")
-    ]
-    message: Annotated[str | None, _doc(MESSAGE)]
-    how_to_read: Annotated[str, _doc(HOW_TO_READ)]
+    nights_requested: int
+    nights_with_data: int
+    summary: SleepDebtSummary | None
+    latest_need_breakdown_hours: NeedBreakdown | None
+    nights: list[SleepDebtNight]
+    message: str | None
+    how_to_read: str
 
 
 # ---------------------------------------------------------------------------
@@ -365,90 +369,48 @@ MetricName = Literal[
 
 @with_config(_STRICT_KEYS)
 class LatestRecovery(TypedDict):
-    """The newest scored recovery, as WHOOP returned it."""
+    """From the WHOOP record."""
 
-    created_at: Annotated[str, _doc("When WHOOP created the recovery, ISO 8601 UTC.")]
-    cycle_id: Annotated[int | None, _doc("WHOOP cycle id the recovery belongs to.")]
-    user_calibrating: Annotated[
-        bool | None, _doc("True while WHOOP is still calibrating for the user.")
-    ]
+    created_at: str
+    cycle_id: int | None
+    user_calibrating: bool | None
 
 
 @with_config(_STRICT_KEYS)
-class MetricComparison(TypedDict):
-    """The latest value of one metric against its baseline. Values are in `unit`."""
+class Metric(TypedDict):
+    """In `unit`; null unless compared."""
 
-    unit: Annotated[
-        Literal["percent", "milliseconds", "beats per minute", "degrees Celsius"],
-        _doc("Unit of latest, baseline_avg, baseline_sd, min_sd, sd_used and usual_range."),
-    ]
-    latest: Annotated[Number | None, _doc("Latest value, rounded to 0.01; null if missing.")]
-    baseline_days_with_data: Annotated[int, _doc("Baseline days that have this metric.")]
-    baseline_avg: Annotated[
-        Number | None, _doc("Baseline average, rounded to 0.01; null unless compared.")
-    ]
-    baseline_sd: Annotated[
-        Number | None,
-        _doc("Baseline sample standard deviation, rounded to 0.01; null unless compared."),
-    ]
-    min_sd: Annotated[Number, _doc("Smallest standard deviation used for this metric.")]
-    sd_used: Annotated[
-        Number | None, _doc("The larger of baseline_sd and min_sd; null unless compared.")
-    ]
-    usual_range: Annotated[
-        list[Number] | None,
-        Field(
-            description="[low, high]: baseline_avg minus and plus 1.5 times sd_used; null "
-            "unless compared.",
-            min_length=2,
-            max_length=2,
-        ),
-    ]
-    sd_from_baseline: Annotated[
-        Number | None,
-        _doc(
-            "(latest - baseline_avg) / sd_used, rounded to 0.01; negative means lower. Null "
-            "unless compared."
-        ),
-    ]
-    status: Annotated[Status, _doc("Where the latest value falls.")]
+    unit: Literal["percent", "milliseconds", "beats per minute", "degrees Celsius"]
+    latest: Number | None
+    baseline_days_with_data: int
+    baseline_avg: Number | None
+    baseline_sd: Number | None
+    min_sd: Number
+    sd_used: Number | None
+    usual_range: Annotated[list[Number] | None, Field(min_length=2, max_length=2)]
+    sd_from_baseline: Number | None
+    status: Status
 
 
 @with_config(_STRICT_KEYS)
 class BaselineMetrics(TypedDict):
-    """One comparison per metric; empty when there is no scored recovery."""
-
-    recovery_score: NotRequired[Annotated[MetricComparison, _doc("Recovery score, percent.")]]
-    hrv_rmssd_milli: NotRequired[
-        Annotated[MetricComparison, _doc("Heart rate variability (RMSSD), milliseconds.")]
-    ]
-    resting_heart_rate: NotRequired[
-        Annotated[MetricComparison, _doc("Resting heart rate, beats per minute.")]
-    ]
-    spo2_percentage: NotRequired[
-        Annotated[MetricComparison, _doc("Blood oxygen saturation (SpO2), percent.")]
-    ]
-    skin_temp_celsius: NotRequired[
-        Annotated[MetricComparison, _doc("Skin temperature, degrees Celsius.")]
-    ]
+    recovery_score: NotRequired[Metric]
+    hrv_rmssd_milli: NotRequired[Metric]
+    resting_heart_rate: NotRequired[Metric]
+    spo2_percentage: NotRequired[Metric]
+    skin_temp_celsius: NotRequired[Metric]
 
 
 class BaselineOutput(_Output):
-    """get_baseline_check: the latest recovery against the user's own recent baseline."""
+    """Latest recovery vs own baseline."""
 
-    baseline_days: Annotated[int, _doc("Days of history before the latest recovery.")]
-    latest: Annotated[
-        LatestRecovery | None, _doc("The recovery compared; null when there is none.")
-    ]
+    baseline_days: int
+    latest: LatestRecovery | None
     metrics: BaselineMetrics
-    outside_usual_range: Annotated[
-        list[MetricName], _doc("Metrics whose status is above or below the usual range.")
-    ]
-    caveat: Annotated[
-        str | None, _doc("Set when WHOOP marks the latest recovery as calibrating; else null.")
-    ]
-    message: Annotated[str | None, _doc(MESSAGE)]
-    how_to_read: Annotated[str, _doc(HOW_TO_READ)]
+    outside_usual_range: list[MetricName]
+    caveat: str | None
+    message: str | None
+    how_to_read: str
 
 
 # ---------------------------------------------------------------------------
@@ -457,49 +419,37 @@ class BaselineOutput(_Output):
 
 
 @with_config(_STRICT_KEYS)
-class ClockSpread(TypedDict):
-    """Average and spread of a local clock time (24-hour HH:MM)."""
+class Clock(TypedDict):
+    """Null with a message or evenly spread times."""
 
-    avg: Annotated[str, _doc("Average clock time, HH:MM.", **CLOCK)]
-    spread_minutes: Annotated[int, _doc("Standard deviation from the average, minutes.")]
-    earliest: Annotated[str, _doc("Time furthest before the average, HH:MM.", **CLOCK)]
-    latest: Annotated[str, _doc("Time furthest after the average, HH:MM.", **CLOCK)]
-    range_minutes: Annotated[int, _doc("Minutes from earliest to latest.")]
+    avg: Annotated[str, CLOCK]
+    spread_minutes: int
+    earliest: Annotated[str, CLOCK]
+    latest: Annotated[str, CLOCK]
+    range_minutes: int
 
 
 @with_config(_STRICT_KEYS)
 class TimingNight(TypedDict):
-    """One main sleep, in local time."""
+    """Local time."""
 
-    woke_on: Annotated[str, _doc("Local date the sleep ended, YYYY-MM-DD.", **DATE)]
-    sleep_start: Annotated[str, _doc("Local start time, HH:MM.", **CLOCK)]
-    sleep_end: Annotated[str, _doc("Local end time, HH:MM.", **CLOCK)]
-    timezone_offset: Annotated[
-        str,
-        _doc("The record's UTC offset (like -05:00), or 'UTC (no usable offset)'."),
-    ]
-
-
-def _spread(what: str) -> Any:
-    return _doc(
-        f"{what}. Null when there is a message, or when the times are spread evenly around "
-        "the clock."
-    )
+    woke_on: Annotated[str, DATE]
+    sleep_start: Annotated[str, CLOCK]
+    sleep_end: Annotated[str, CLOCK]
+    timezone_offset: str
 
 
 class SleepTimingOutput(_Output):
-    """get_sleep_timing: how regular sleep start and end times are, in local clock time."""
+    """Sleep times, in local clock time."""
 
-    nights_requested: Annotated[int, _doc("Main sleeps asked for.")]
-    nights_with_data: Annotated[int, _doc("Main sleeps with a start and end time.")]
-    nights_in_utc: Annotated[int, _doc("Nights shown in UTC for lack of a usable offset.")]
-    sleep_start: Annotated[ClockSpread | None, _spread("When main sleeps started")]
-    sleep_end: Annotated[ClockSpread | None, _spread("When main sleeps ended")]
-    nights: Annotated[
-        list[TimingNight], _doc("One row per main sleep, oldest first; empty with a message.")
-    ]
-    message: Annotated[str | None, _doc(MESSAGE)]
-    how_to_read: Annotated[str, _doc(HOW_TO_READ)]
+    nights_requested: int
+    nights_with_data: int
+    nights_in_utc: int
+    sleep_start: Clock | None
+    sleep_end: Clock | None
+    nights: list[TimingNight]
+    message: str | None
+    how_to_read: str
 
 
 # ---------------------------------------------------------------------------
@@ -507,26 +457,19 @@ class SleepTimingOutput(_Output):
 # ---------------------------------------------------------------------------
 
 
-def _record(what: str) -> Any:
-    return _doc(
-        f"The newest {what} from the last 2 days, as the WHOOP API returns it, or null when "
-        "there is none. Left out when the lookup failed."
-    )
-
-
-def _error(what: str) -> Any:
-    return _doc(f"Why the {what} lookup failed. Present only then.")
-
-
 @with_config(_STRICT_KEYS)
 class TodayResult(TypedDict, total=False):
-    current_cycle: Annotated[dict[str, Any] | None, _record("cycle (strain so far)")]
-    current_cycle_error: Annotated[str, _error("cycle")]
-    latest_recovery: Annotated[dict[str, Any] | None, _record("recovery")]
-    latest_recovery_error: Annotated[str, _error("recovery")]
-    last_sleep: Annotated[dict[str, Any] | None, _record("sleep (nap or main sleep)")]
-    last_sleep_error: Annotated[str, _error("sleep")]
+    current_cycle: dict[str, Any] | None
+    current_cycle_error: str
+    latest_recovery: dict[str, Any] | None
+    latest_recovery_error: str
+    last_sleep: dict[str, Any] | None
+    last_sleep_error: str
 
 
 class TodayOutput(RootModel[TodayResult]):
-    """get_today: the current cycle, latest recovery and last sleep."""
+    """Newest records of the last 2 days, or why a lookup failed."""
+
+    @classmethod
+    def model_json_schema(cls, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        return _output_schema(super().model_json_schema(*args, **kwargs))

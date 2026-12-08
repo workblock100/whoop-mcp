@@ -7,7 +7,7 @@ does: the text content must be exactly the case's file in tests/golden/, which h
 returned before the summary tools had output types. OutputSchemaTests makes the same calls
 through an MCP client session, as Codex, Claude or Cursor would: each summary tool must list a
 typed outputSchema, and its structuredContent must validate against it and be the same object
-as the (unchanged) text.
+as the (unchanged) text. ToolListSizeTests keeps those schemas a small part of tools/list.
 
 After an intended change to a tool's output, rewrite the files with
 WHOOP_MCP_UPDATE_GOLDEN=1 python -m unittest discover -s tests -p test_structured_output.py
@@ -16,17 +16,20 @@ and review the diff.
 import asyncio
 import json
 import os
+import sys
 import tempfile
 import time
 import unittest
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 import httpx
 import jsonschema
 from mcp.server.fastmcp import FastMCP
 from mcp.shared.memory import create_connected_server_and_client_session
+from mcp.types import ListToolsResult
 from structured_cases import CASES, DATA, NOW, SUMMARY_TOOLS, golden_path, serve
 
 from whoop_mcp import tools
@@ -93,11 +96,30 @@ async def over_mcp(server, calls):
     return listed, results
 
 
-def described(schema, defs):
-    """Whether a property schema has a description, itself or on the definition it points to."""
-    if "description" in schema:
+def objects(schema, where="root"):
+    """(where, schema) for every object schema with properties: the root, nested and in $defs."""
+    if isinstance(schema, list):
+        for index, item in enumerate(schema):
+            yield from objects(item, f"{where}[{index}]")
+        return
+    if not isinstance(schema, dict):
+        return
+    if "properties" in schema:
+        yield where, schema
+    for key, value in schema.items():
+        if key in ("properties", "$defs"):
+            for name, sub in value.items():
+                yield from objects(sub, f"{where}.{name}")
+        elif key not in ("required", "enum"):
+            yield from objects(value, f"{where}.{key}")
+
+
+def documented(prop, owner, defs):
+    """Whether a property is explained: by its own description, by the description of the
+    definition it points to, or by the description of the object it belongs to."""
+    if "description" in prop or "description" in owner:
         return True
-    ref = schema.get("$ref", "")
+    ref = prop.get("$ref", "")
     return ref.startswith("#/$defs/") and "description" in defs[ref.removeprefix("#/$defs/")]
 
 
@@ -176,10 +198,10 @@ class OutputSchemaTests(unittest.TestCase):
                 self.assertEqual(schema["type"], "object")
                 self.assertIn("description", schema)
                 defs = schema.get("$defs", {})
-                for where, part in [("root", schema), *defs.items()]:
+                for where, part in objects(schema):
                     self.assertIs(part.get("additionalProperties"), False, where)
                     for key, prop in part["properties"].items():
-                        self.assertTrue(described(prop, defs), f"{where}.{key}")
+                        self.assertTrue(documented(prop, part, defs), f"{where}.{key}")
 
     def test_required_keys_are_the_keys_the_tool_always_returns(self):
         for case, (tool, result) in self.results.items():
@@ -250,6 +272,49 @@ class DemoOutputSchemaTests(unittest.TestCase):
                 text = result.content[0].text
                 structured = json.dumps(result.structuredContent)
                 self.assertEqual(structured, json.dumps(json.loads(text)))
+
+
+# The most that the summary tools' typed outputSchemas may add to tools/list, in bytes of JSON as
+# the server sends it. Many clients put every tool definition, outputSchema included, into the
+# model's context in every session, and saving context is what the summary tools are for
+# (docs/why-summaries.md). Raise it only for a field the results gain.
+OUTPUT_SCHEMA_BUDGET = 10_500
+
+
+class UntypedFastMCP(FastMCP):
+    """FastMCP that registers every tool as returning dict[str, Any], as main did before the
+    summary tools had output types: each tool lists FastMCP's generic outputSchema."""
+
+    def tool(self, *args, **kwargs):
+        register = super().tool(*args, **kwargs)
+
+        def untyped(fn):
+            fn.__annotations__["return"] = dict[str, Any]
+            return register(fn)
+
+        return untyped
+
+
+def tools_list_bytes(server):
+    """The size of the server's tools/list result, as compact JSON the way the server sends it."""
+    result = ListToolsResult(tools=asyncio.run(server.list_tools()))
+    return len(result.model_dump_json(by_alias=True, exclude_none=True).encode())
+
+
+class ToolListSizeTests(unittest.TestCase):
+    def test_output_schemas_add_little_to_tools_list(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            typed = tools_list_bytes(build_server(tmp, "full"))
+            untyped = tools_list_bytes(build_server(tmp, "full", UntypedFastMCP))
+        added = typed - untyped
+        # Printed so the sizes show in the CI log.
+        print(
+            f"\ntools/list: {typed} bytes, {untyped} with generic outputSchemas; the typed "
+            f"outputSchemas add {added} (budget {OUTPUT_SCHEMA_BUDGET})",
+            file=sys.stderr,
+        )
+        self.assertGreater(added, 0)
+        self.assertLessEqual(added, OUTPUT_SCHEMA_BUDGET)
 
 
 if __name__ == "__main__":
