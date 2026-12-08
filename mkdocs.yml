@@ -1,0 +1,69 @@
+# Documentation site, built by .github/workflows/docs.yml with `mkdocs build --strict`.
+# Local build: pip install -r requirements-docs.txt && mkdocs serve
+site_name: whoop-mcp (unofficial)
+site_description: >-
+  Read-only MCP server for your own WHOOP data, through WHOOP's official developer API.
+  Unofficial; not affiliated with WHOOP, Inc.
+site_url: https://workblock100.github.io/whoop-mcp/
+repo_url: https://github.com/workblock100/whoop-mcp
+repo_name: workblock100/whoop-mcp
+edit_uri: edit/main/docs/
+copyright: >-
+  MIT License. An independent project, not affiliated with or endorsed by WHOOP, Inc.
+  WHOOP is a trademark of WHOOP, Inc.
+
+docs_dir: docs
+# Includes root files (README sections, SECURITY.md, CHANGELOG.md) and fixes links that
+# leave docs/. See the docstring in the file.
+hooks:
+  - scripts/docs_hooks.py
+
+theme:
+  name: material
+  # System fonts, so the site makes no request to a font service.
+  font: false
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+  features:
+    - content.code.copy
+    - navigation.footer
+
+markdown_extensions:
+  - toc:
+      permalink: true
+  - tables
+  - attr_list
+  - pymdownx.highlight
+  - pymdownx.inlinehilite
+  - pymdownx.superfences
+
+validation:
+  absolute_links: warn
+  unrecognized_links: warn
+  anchors: warn
+
+nav:
+  - Home: index.md
+  - Install:
+      - Setup steps: install.md
+      - All client guides: clients/README.md
+      - Codex: clients/codex.md
+      - Claude Code: clients/claude-code.md
+      - Claude Desktop: clients/claude-desktop.md
+      - Cursor: clients/cursor.md
+      - VS Code: clients/vscode.md
+      - claude.ai (hosted): clients/claude-ai.md
+  - Example questions: example-questions.md
+  - Example output: example-output.md
+  - How it compares: compare.md
+  - Security: security.md
+  - Changelog: changelog.md
