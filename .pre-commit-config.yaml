@@ -1,0 +1,7 @@
+# Optional local hook: `pip install pre-commit && pre-commit install`. CI runs the same check
+# (.github/workflows/lint.yml); keep the two ruff versions the same.
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff-check

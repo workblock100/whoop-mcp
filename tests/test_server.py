@@ -9,6 +9,8 @@ from unittest.mock import patch
 import httpx
 from starlette.testclient import TestClient
 
+from private_files import assert_owner_only
+
 RECOVERY_RECORD = {"cycle_id": 123, "score": {"recovery_score": 81, "hrv_rmssd_milli": 52}}
 
 
@@ -65,7 +67,7 @@ class ServerSmokeTests(unittest.TestCase):
         callback = {"code": "synthetic-code", "state": params["state"][0]}
         self.assertEqual(self.client.get("/auth/callback", params=callback).status_code, 200)
         self.assertEqual(self.client.get("/auth/callback", params=callback).status_code, 400)
-        self.assertEqual(self.token_path.stat().st_mode & 0o777, 0o600)
+        assert_owner_only(self, self.token_path)
 
     def test_connector_lists_tools_and_queries_mocked_recovery(self):
         self.assertEqual(self.client.get("/mcp").status_code, 404)
