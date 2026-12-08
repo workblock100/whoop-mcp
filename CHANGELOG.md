@@ -5,6 +5,11 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- `days` out of range is now an error with a clear message instead of a silent clamp: the list tools
+  (`get_recent_recovery`, `_sleep`, `_workouts`, `_cycles`) reject values below 1, and `get_trends`
+  rejects values below 1 or above 90.
+
 ## [0.2.0] - 2026-12-07
 
 ### Added
