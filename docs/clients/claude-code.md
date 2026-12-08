@@ -7,7 +7,7 @@ Do steps 1 and 2 of the [Quickstart](../../README.md#quickstart-about-5-minutes)
 ## Add the server
 
 ```bash
-claude mcp add --transport stdio whoop -- uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp
+claude mcp add --transport stdio whoop -- uvx mcp-whoop
 ```
 
 The `--` separates Claude Code's own options from the command that starts the server. Everything after it is passed to the server untouched. Put options such as `--scope` before the server name.
@@ -23,7 +23,7 @@ The `--` separates Claude Code's own options from the command that starts the se
 For a personal health data server, `user` scope is usually the one you want:
 
 ```bash
-claude mcp add --transport stdio --scope user whoop -- uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp
+claude mcp add --transport stdio --scope user whoop -- uvx mcp-whoop
 ```
 
 `-s` is the short form of `--scope`.

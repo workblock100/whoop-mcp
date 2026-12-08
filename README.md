@@ -42,12 +42,14 @@ New apps start in WHOOP's Sandbox tier, which allows up to 10 members. A persona
 ### 2. Connect your account (one time)
 
 ```bash
-uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp auth
+uvx mcp-whoop auth
 ```
 
 Paste the Client ID and Secret when asked. Your browser opens WHOOP's consent page, and once you approve, the tokens are saved to your config folder (`~/.config/whoop-mcp` on macOS and Linux, readable only by you; `%APPDATA%\whoop-mcp` on Windows, inside your user profile).
 
-Prefer pipx? `pipx install git+https://github.com/workblock100/whoop-mcp`, then run `whoop-mcp auth`.
+Prefer pipx? `pipx install mcp-whoop`, then run `whoop-mcp auth`.
+
+**Install from source.** To run unreleased changes from `main`, use `uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp` wherever this guide says `uvx mcp-whoop`, or `pipx install git+https://github.com/workblock100/whoop-mcp`.
 
 ### 3. Add it to your MCP client
 
@@ -58,7 +60,7 @@ One-click options: a [Claude Desktop extension](docs/clients/claude-desktop.md#o
 **Codex CLI**
 
 ```bash
-codex mcp add whoop -- uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp
+codex mcp add whoop -- uvx mcp-whoop
 ```
 
 or in `~/.codex/config.toml`:
@@ -66,13 +68,13 @@ or in `~/.codex/config.toml`:
 ```toml
 [mcp_servers.whoop]
 command = "uvx"
-args = ["--from", "git+https://github.com/workblock100/whoop-mcp", "whoop-mcp"]
+args = ["mcp-whoop"]
 ```
 
 **Claude Code**
 
 ```bash
-claude mcp add whoop -- uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp
+claude mcp add whoop -- uvx mcp-whoop
 ```
 
 **Claude Desktop** (`claude_desktop_config.json`) and **Cursor** (`~/.cursor/mcp.json`)
@@ -82,7 +84,7 @@ claude mcp add whoop -- uvx --from git+https://github.com/workblock100/whoop-mcp
   "mcpServers": {
     "whoop": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/workblock100/whoop-mcp", "whoop-mcp"]
+      "args": ["mcp-whoop"]
     }
   }
 }

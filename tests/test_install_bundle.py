@@ -13,7 +13,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 import whoop_mcp
-from whoop_mcp.cli import REPO_SPEC
+from whoop_mcp.cli import PACKAGE
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -85,7 +85,7 @@ class InstallLinkTests(unittest.TestCase):
     def test_mcp_json_uses_the_documented_install_command(self):
         self.assertEqual(
             WHOOP_ENTRY,
-            {"type": "stdio", "command": "uvx", "args": ["--from", REPO_SPEC, "whoop-mcp"]},
+            {"type": "stdio", "command": "uvx", "args": [PACKAGE]},
         )
 
     def test_cursor_link_installs_the_same_server(self):

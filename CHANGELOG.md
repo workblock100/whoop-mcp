@@ -13,6 +13,8 @@ All notable changes to this project are listed here. The format follows
   for directories that read one.
 
 ### Changed
+- Install instructions use the PyPI package: `uvx mcp-whoop` and `pipx install mcp-whoop` in the
+  README, client guides, one-click links, `.mcp.json` and `whoop-mcp config`.
 - An unfilled `${...}` placeholder or blank value in `WHOOP_CLIENT_ID` or `WHOOP_CLIENT_SECRET` no
   longer hides the credentials saved by `whoop-mcp auth`.
 

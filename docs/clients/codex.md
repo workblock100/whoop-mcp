@@ -9,7 +9,7 @@ Do steps 1 and 2 of the [Quickstart](../../README.md#quickstart-about-5-minutes)
 ## Option 1: one command
 
 ```bash
-codex mcp add whoop -- uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp
+codex mcp add whoop -- uvx mcp-whoop
 ```
 
 Everything after `--` is the command Codex runs to start the server. Codex writes the entry to `~/.codex/config.toml`.
@@ -21,7 +21,7 @@ Add this table to `~/.codex/config.toml`:
 ```toml
 [mcp_servers.whoop]
 command = "uvx"
-args = ["--from", "git+https://github.com/workblock100/whoop-mcp", "whoop-mcp"]
+args = ["mcp-whoop"]
 ```
 
 To use it in one project only, put the same table in `.codex/config.toml` inside that project. Codex reads project config only for trusted projects.
@@ -36,11 +36,11 @@ codex mcp list
 
 ## If it does not start
 
-- The first launch downloads and builds the package, which can take a while. Codex waits 10 seconds by default. To give it longer, add `startup_timeout_sec = 30` under `[mcp_servers.whoop]`.
+- The first launch downloads the package and its dependencies, which can take a while. Codex waits 10 seconds by default. To give it longer, add `startup_timeout_sec = 30` under `[mcp_servers.whoop]`.
 - Run the same command with `doctor` at the end in a terminal to check credentials and tokens:
 
   ```bash
-  uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp doctor
+  uvx mcp-whoop doctor
   ```
 
 - To turn the server off without deleting it, add `enabled = false` under `[mcp_servers.whoop]`.
