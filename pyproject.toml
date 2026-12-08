@@ -71,4 +71,6 @@ branch = true
 source = ["whoop_mcp"]
 
 [tool.coverage.report]
+# Branch coverage was 79% when this check was added; the margin keeps it from being flaky.
+fail_under = 75
 show_missing = true
