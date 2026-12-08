@@ -282,7 +282,8 @@ class DemoServerTests(unittest.TestCase):
                 return real_connect(sock, address, *args, **kwargs)
             raise OSError("network")
 
-        self.enterContext(patch.object(socket.socket, "connect", autospec=True, side_effect=guard))
+        # A plain function, not a mock, so Python binds it as a method and passes the socket.
+        self.enterContext(patch.object(socket.socket, "connect", new=guard))
         self.enterContext(patch("httpx.AsyncClient", side_effect=AssertionError("HTTP client")))
         self.server = build_demo_server()
 
