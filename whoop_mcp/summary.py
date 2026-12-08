@@ -64,7 +64,12 @@ def summarize_recovery(records: Iterable[dict[str, Any]]) -> dict[str, Any]:
         "resting_heart_rate": stats([s.get("resting_heart_rate") for s in scores]),
         "green_days": sum(1 for s in scores if (s.get("recovery_score") or 0) >= 67),
         "yellow_days": sum(1 for s in scores if 34 <= (s.get("recovery_score") or -1) < 67),
-        "red_days": sum(1 for s in scores if 0 <= (s.get("recovery_score") or -1) < 34),
+        # A 0% recovery is a red day; only a missing score is left out.
+        "red_days": sum(
+            1
+            for s in scores
+            if s.get("recovery_score") is not None and 0 <= s["recovery_score"] < 34
+        ),
     }
 
 
