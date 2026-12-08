@@ -66,7 +66,7 @@ whoop-mcp stores two small files in your config folder, and no health data:
 | `tokens.json` | Your WHOOP OAuth tokens: the access token, the refresh token, when the access token expires, and the scopes WHOOP granted |
 | `credentials.json` | Your developer app's Client ID and Client Secret, if `whoop-mcp auth` saved them |
 
-The config folder is `~/.config/whoop-mcp` on macOS and Linux (or `$XDG_CONFIG_HOME/whoop-mcp`), `%APPDATA%\whoop-mcp` on Windows, or whatever `WHOOP_MCP_HOME` points to. `whoop-mcp doctor` prints it. On macOS and Linux the files are written readable only by you. On Windows they get your user profile folder's normal permissions.
+The config folder is `~/.config/whoop-mcp` on macOS and Linux (or `$XDG_CONFIG_HOME/whoop-mcp`), `%APPDATA%\whoop-mcp` on Windows, or whatever `WHOOP_MCP_HOME` points to. `whoop-mcp doctor` prints it. The files are written readable only by you: mode 0600 on macOS and Linux, and on Windows an access list that lets only your account and SYSTEM open them.
 
 WHOOP records are fetched for each request and returned to your client. They aren't cached or written to disk. There's no telemetry, and whoop-mcp makes no network calls except to WHOOP.
 

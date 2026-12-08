@@ -1,0 +1,47 @@
+name: CodeQL
+
+# CodeQL code scanning (advanced setup) for the Python code and for the GitHub Actions
+# workflows and composite actions in .github/. Neither needs a build, so both run with
+# build-mode none. Results go to the repository's Security tab, Code scanning.
+#
+# Advanced setup and GitHub's "default setup" can't both be on: if default setup is enabled
+# (Settings, Code security, Code scanning), the upload step fails until it is switched off.
+#
+# Every action is pinned to a full commit SHA, with its version in a comment. Dependabot
+# (.github/dependabot.yml) updates the SHA and the comment together.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "23 5 * * 3"  # weekly, so new CodeQL queries also run on code that hasn't changed
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write  # upload the results to code scanning
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [python, actions]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+      - name: Perform CodeQL analysis
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: "/language:${{ matrix.language }}"

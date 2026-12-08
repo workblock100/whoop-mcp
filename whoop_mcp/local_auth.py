@@ -1,8 +1,8 @@
 """One-time WHOOP sign-in for local mode.
 
-Opens WHOOP's consent page in your browser and catches the redirect on a
-short-lived localhost listener. Standard library only, apart from the token
-exchange, which the caller does with WhoopClient.
+Catches WHOOP's redirect on a short-lived localhost listener. The caller opens WHOOP's
+consent page in your browser once that listener is up, and exchanges the code for tokens
+with WhoopClient; this module is standard library only.
 """
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ import socket
 import socketserver
 import sys
 import threading
+from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import parse_qs, urlsplit
 
@@ -59,8 +60,17 @@ def _error_code(value: str) -> str:
     return "".join(ch for ch in value if " " <= ch <= "~")[:MAX_ERROR_CODE]
 
 
-def wait_for_callback(redirect_uri: str, expected_state: str, timeout: float = 300) -> str:
+def wait_for_callback(
+    redirect_uri: str,
+    expected_state: str,
+    timeout: float = 300,
+    on_listening: Callable[[], None] | None = None,
+) -> str:
     """Serve the redirect URI on localhost until WHOOP calls back. Returns the auth code.
+
+    `on_listening` runs once the listener accepts connections and before the wait starts:
+    open the browser there, so WHOOP's redirect can't reach the port before it is open, and
+    a port that is already taken fails before anyone is sent to WHOOP.
 
     Only the first request that carries this sign-in's `state` ends the wait. Requests with
     a missing or different state (a stale tab, another program, a web page probing
@@ -134,6 +144,8 @@ def wait_for_callback(redirect_uri: str, expected_state: str, timeout: float = 3
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
+        if on_listening is not None:
+            on_listening()
         if not done.wait(timeout):
             hint = (
                 f" Ignored {ignored} request(s) that did not match this sign-in."

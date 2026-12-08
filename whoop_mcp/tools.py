@@ -8,6 +8,15 @@ from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
 from .client import WhoopAuthError, WhoopClient
+from .schemas import (
+    BaselineOutput,
+    SleepDebtOutput,
+    SleepTimingOutput,
+    StrainOutput,
+    TodayOutput,
+    TrendsOutput,
+    WeeklyOutput,
+)
 from .summary import (
     build_baseline_check,
     build_sleep_debt,
@@ -131,7 +140,7 @@ def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
         return await whoop.page(CYCLE, start, end, limit, next_token)
 
     @mcp.tool(annotations=READ_ONLY)
-    async def get_trends(days: int = 30) -> dict[str, Any]:
+    async def get_trends(days: int = 30) -> TrendsOutput:
         """Summarize the last N days: averages, ranges and direction of change.
 
         Covers recovery score, HRV, resting heart rate, green/yellow/red recovery days,
@@ -145,16 +154,18 @@ def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
         days = max(1, min(days, 90))
         start, end = window(days)
         cap = days * 3 + 10
-        return build_trends(
-            days,
-            recovery=await whoop.collect(RECOVERY, start, end, cap),
-            sleep=await whoop.collect(SLEEP, start, end, cap),
-            cycles=await whoop.collect(CYCLE, start, end, cap),
-            workouts=await whoop.collect(WORKOUT, start, end, cap),
+        return TrendsOutput.model_validate(
+            build_trends(
+                days,
+                recovery=await whoop.collect(RECOVERY, start, end, cap),
+                sleep=await whoop.collect(SLEEP, start, end, cap),
+                cycles=await whoop.collect(CYCLE, start, end, cap),
+                workouts=await whoop.collect(WORKOUT, start, end, cap),
+            )
         )
 
     @mcp.tool(annotations=READ_ONLY)
-    async def get_strain_vs_next_night(days: int = 60) -> dict[str, Any]:
+    async def get_strain_vs_next_night(days: int = 60) -> StrainOutput:
         """Does a hard day change the following night and next morning?
 
         Pairs each scored day's strain with the main sleep that followed it (naps left
@@ -173,15 +184,17 @@ def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
         days = max(1, min(days, 90))
         start, end = window(days)
         cap = days * 3 + 10
-        return build_strain_vs_next_night(
-            days,
-            cycles=await whoop.collect(CYCLE, start, end, cap),
-            sleep=await whoop.collect(SLEEP, start, end, cap),
-            recovery=await whoop.collect(RECOVERY, start, end, cap),
+        return StrainOutput.model_validate(
+            build_strain_vs_next_night(
+                days,
+                cycles=await whoop.collect(CYCLE, start, end, cap),
+                sleep=await whoop.collect(SLEEP, start, end, cap),
+                recovery=await whoop.collect(RECOVERY, start, end, cap),
+            )
         )
 
     @mcp.tool(annotations=READ_ONLY)
-    async def get_weekly_summary(weeks: int = 8) -> dict[str, Any]:
+    async def get_weekly_summary(weeks: int = 8) -> WeeklyOutput:
         """Week-by-week summary: one row per ISO week (Monday start, UTC), oldest first.
 
         Each row has the week's start date, how many days had data, average recovery
@@ -197,16 +210,18 @@ def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
         first = datetime.combine(mondays[0], time.min, tzinfo=timezone.utc)
         start, end = _iso(first), _iso(now)
         cap = ((now - first).days + 1) * 3 + 10
-        return build_weekly_summary(
-            recovery=await whoop.collect(RECOVERY, start, end, cap),
-            sleep=await whoop.collect(SLEEP, start, end, cap),
-            cycles=await whoop.collect(CYCLE, start, end, cap),
-            workouts=await whoop.collect(WORKOUT, start, end, cap),
-            starts=mondays,
+        return WeeklyOutput.model_validate(
+            build_weekly_summary(
+                recovery=await whoop.collect(RECOVERY, start, end, cap),
+                sleep=await whoop.collect(SLEEP, start, end, cap),
+                cycles=await whoop.collect(CYCLE, start, end, cap),
+                workouts=await whoop.collect(WORKOUT, start, end, cap),
+                starts=mondays,
+            )
         )
 
     @mcp.tool(annotations=READ_ONLY)
-    async def get_sleep_debt(nights: int = 14) -> dict[str, Any]:
+    async def get_sleep_debt(nights: int = 14) -> SleepDebtOutput:
         """Sleep need versus sleep actually got, night by night, in hours.
 
         For each of the newest N main sleeps (naps left out): hours asleep (light + deep
@@ -224,12 +239,11 @@ def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
         """
         nights = max(1, min(nights, 90))
         start, end = window(nights + 1)
-        return build_sleep_debt(
-            nights, sleep=await whoop.collect(SLEEP, start, end, nights * 3 + 10)
-        )
+        sleep = await whoop.collect(SLEEP, start, end, nights * 3 + 10)
+        return SleepDebtOutput.model_validate(build_sleep_debt(nights, sleep=sleep))
 
     @mcp.tool(annotations=READ_ONLY)
-    async def get_baseline_check(baseline_days: int = 30) -> dict[str, Any]:
+    async def get_baseline_check(baseline_days: int = 30) -> BaselineOutput:
         """Compare the latest recovery with the user's own recent baseline.
 
         Takes the newest scored recovery (usually this morning's) and compares recovery
@@ -250,13 +264,12 @@ def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
         baseline_days = max(7, min(baseline_days, 90))
         # A week of slack so the baseline is still full when the newest recovery is not today's.
         start, end = window(baseline_days + 7)
-        return build_baseline_check(
-            baseline_days,
-            recovery=await whoop.collect(RECOVERY, start, end, (baseline_days + 7) * 3 + 10),
-        )
+        recovery = await whoop.collect(RECOVERY, start, end, (baseline_days + 7) * 3 + 10)
+        result = build_baseline_check(baseline_days, recovery=recovery)
+        return BaselineOutput.model_validate(result)
 
     @mcp.tool(annotations=READ_ONLY)
-    async def get_sleep_timing(nights: int = 14) -> dict[str, Any]:
+    async def get_sleep_timing(nights: int = 14) -> SleepTimingOutput:
         """How regular are sleep start and wake times? Local clock times, newest N nights.
 
         For the newest N main sleeps (naps left out): each night's sleep start and end
@@ -270,9 +283,8 @@ def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
         """
         nights = max(5, min(nights, 90))
         start, end = window(nights + 1)
-        return build_sleep_timing(
-            nights, sleep=await whoop.collect(SLEEP, start, end, nights * 3 + 10)
-        )
+        sleep = await whoop.collect(SLEEP, start, end, nights * 3 + 10)
+        return SleepTimingOutput.model_validate(build_sleep_timing(nights, sleep=sleep))
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_recovery_for_cycle(cycle_id: int) -> dict[str, Any]:
@@ -295,7 +307,7 @@ def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
         return await whoop.request(f"{CYCLE}/{cycle_id}")
 
     @mcp.tool(annotations=READ_ONLY)
-    async def get_today() -> dict[str, Any]:
+    async def get_today() -> TodayOutput:
         """Snapshot of today: current cycle (strain so far), latest recovery, last sleep.
 
         Useful as a single 'how am I doing today' lookup.
@@ -313,4 +325,4 @@ def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
                 out[key] = records[0] if records else None
             except WhoopAuthError as exc:
                 out[f"{key}_error"] = str(exc)
-        return out
+        return TodayOutput.model_validate(out)

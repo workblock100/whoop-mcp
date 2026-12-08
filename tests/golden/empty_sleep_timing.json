@@ -1,0 +1,10 @@
+{
+  "nights_requested": 14,
+  "nights_with_data": 0,
+  "nights_in_utc": 0,
+  "sleep_start": null,
+  "sleep_end": null,
+  "nights": [],
+  "message": "Not enough data: timing needs at least 5 scored main sleeps, and this window has 0. Try more nights.",
+  "how_to_read": "Times are local clock times (24-hour HH:MM) at each sleep, from the record's timezone_offset; nights without one use UTC and are counted in nights_in_utc. sleep_start and sleep_end are the start and end bounds of each main sleep, so they include time awake in bed. avg is the average clock time, treating the clock as a circle so times either side of midnight average correctly. spread_minutes is the standard deviation of each night's distance from that average: smaller means more regular. Naps and unscored sleeps are left out."
+}
