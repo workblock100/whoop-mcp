@@ -536,7 +536,7 @@ def _workout_record(day: date, workout: _Workout) -> dict[str, Any]:
         score["altitude_gain_meter"] = workout.altitude_gain
         score["altitude_change_meter"] = workout.altitude_change
     names = ("zero", "one", "two", "three", "four", "five")
-    score["zone_durations"] = {f"zone_{n}_milli": ms for n, ms in zip(names, workout.zones)}
+    score["zone_durations"] = {f"zone_{n}_milli": ms for n, ms in zip(names, workout.zones, strict=False)}
     record["score"] = score
     return record
 

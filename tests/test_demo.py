@@ -94,7 +94,7 @@ class DemoDataTests(unittest.TestCase):
         self.assertLess(oldest, NOW - timedelta(days=DEMO_DAYS - 2))
         # Newest first; each cycle ends where the next one starts; only the newest is open.
         self.assertIsNone(cycles[0]["end"])
-        for newer, older in zip(cycles, cycles[1:]):
+        for newer, older in zip(cycles, cycles[1:], strict=False):
             self.assertEqual(older["end"], newer["start"])
             self.assertLess(older["id"], newer["id"])
         for path in (SLEEP_PATH, RECOVERY_PATH, WORKOUT_PATH):
