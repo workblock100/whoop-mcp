@@ -7,6 +7,8 @@ exchange, which the caller does with WhoopClient.
 from __future__ import annotations
 
 import html
+import socket
+import sys
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import parse_qs, urlsplit
@@ -19,6 +21,18 @@ DONE_PAGE = """<!doctype html><meta name="viewport" content="width=device-width,
 
 class CallbackError(Exception):
     pass
+
+
+class _CallbackServer(HTTPServer):
+    # HTTPServer sets SO_REUSEADDR. On Windows (not Linux or macOS) that lets another program
+    # bind the same port while this listener waits, after which either one may get WHOOP's
+    # redirect. Claim the port exclusively there instead.
+    allow_reuse_address = sys.platform != "win32"
+
+    def server_bind(self) -> None:
+        if sys.platform == "win32":
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
 
 
 def _listen_address(redirect_uri: str) -> tuple[str, int, str]:
@@ -74,7 +88,14 @@ def wait_for_callback(redirect_uri: str, expected_state: str, timeout: float = 3
         def log_message(self, *_args) -> None:  # keep the terminal quiet
             return
 
-    server = HTTPServer((host, port), Handler)
+    try:
+        server = _CallbackServer((host, port), Handler)
+    except OSError as exc:
+        raise CallbackError(
+            f"Could not listen on port {port}: {exc.strerror or exc}. If another program uses "
+            "that port, close it, or pass --redirect-uri with another port and set the same "
+            "Redirect URL in your WHOOP app."
+        ) from exc
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:

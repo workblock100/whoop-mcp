@@ -12,9 +12,10 @@ from pathlib import Path
 SYSTEM_SID = "S-1-5-18"
 
 # Reads the access list with .NET rather than the ctypes code under test, and prints account
-# SIDs rather than names, which vary with the machine's language.
+# SIDs rather than names, which vary with the machine's language. It calls .NET directly, not
+# Get-Acl, so it needs no PowerShell module.
 ACL_SCRIPT = r"""
-$acl = Get-Acl -LiteralPath $env:WHOOP_MCP_ACL_PATH
+$acl = [System.IO.File]::GetAccessControl($env:WHOOP_MCP_ACL_PATH)
 "protected=$($acl.AreAccessRulesProtected)"
 "me=$([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)"
 foreach ($rule in $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])) {
@@ -26,15 +27,19 @@ foreach ($rule in $acl.GetAccessRules($true, $true, [Security.Principal.Security
 def windows_access(path: Path) -> tuple[bool, str, set[str]]:
     """Return (cut off from the folder's entries, your SID, the access rules) for a file."""
     script = base64.b64encode(ACL_SCRIPT.encode("utf-16-le")).decode("ascii")
-    output = subprocess.run(
+    env = dict(os.environ, WHOOP_MCP_ACL_PATH=str(path))
+    # PowerShell 7 (the CI shell) sets PSModulePath to modules Windows PowerShell can't load.
+    env.pop("PSModulePath", None)
+    done = subprocess.run(
         ["powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", script],
-        env=dict(os.environ, WHOOP_MCP_ACL_PATH=str(path)),
+        env=env,
         capture_output=True,
         text=True,
-        check=True,
         timeout=60,
-    ).stdout
-    fields = [line.strip().partition("=") for line in output.splitlines() if "=" in line]
+    )
+    if done.returncode:
+        raise AssertionError(f"Could not read the access list of {path}: {done.stderr}")
+    fields = [line.strip().partition("=") for line in done.stdout.splitlines() if "=" in line]
     protected = any(key == "protected" and value == "True" for key, _, value in fields)
     me = next(value for key, _, value in fields if key == "me")
     rules = {value for key, _, value in fields if key == "rule"}

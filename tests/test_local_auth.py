@@ -4,8 +4,9 @@ import time
 import unittest
 import urllib.error
 import urllib.request
+from http.server import BaseHTTPRequestHandler
 
-from whoop_mcp.local_auth import CallbackError, wait_for_callback
+from whoop_mcp.local_auth import CallbackError, _CallbackServer, wait_for_callback
 
 
 def free_port():
@@ -54,9 +55,8 @@ class CallbackTests(unittest.TestCase):
             wait_for_callback("https://example.com/callback", "s", timeout=1)
 
     def test_busy_port_fails_at_once(self):
-        # Another program already listens on the redirect port. Windows lets a socket with
-        # SO_REUSEADDR bind on top of it, so this must not wait for a callback that may never
-        # reach this listener.
+        # Another program already listens on the redirect port: say so at once, in words the
+        # CLI can print (Windows' raw error even reads as a permissions problem).
         with socket.socket() as other:
             other.bind(("127.0.0.1", 0))
             other.listen()
@@ -65,7 +65,16 @@ class CallbackTests(unittest.TestCase):
             with self.assertRaises(CallbackError) as caught:
                 wait_for_callback(f"http://localhost:{port}/callback", "s", timeout=5)
         self.assertLess(time.monotonic() - started, 4)
-        self.assertIn(f"Port {port} is already in use", str(caught.exception))
+        self.assertIn(f"Could not listen on port {port}", str(caught.exception))
+
+    def test_no_other_program_can_bind_over_the_listener(self):
+        # Windows lets a second SO_REUSEADDR socket share a port whose listener set it too,
+        # and then either one may get the redirect.
+        with _CallbackServer(("127.0.0.1", 0), BaseHTTPRequestHandler) as server:
+            with socket.socket() as other:
+                other.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                with self.assertRaises(OSError):
+                    other.bind(server.server_address)
 
     def test_times_out(self):
         with self.assertRaises(CallbackError):
