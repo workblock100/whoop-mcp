@@ -32,7 +32,7 @@ def _scored(records: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     return sorted(kept, key=_timestamp)
 
 
-def stats(values: list[float]) -> dict[str, Any] | None:
+def stats(values: list[Any]) -> dict[str, Any] | None:
     """Average, range and direction for a series that is ordered oldest to newest.
 
     "change" is the average of the newer half minus the average of the older half,
@@ -69,7 +69,7 @@ def summarize_recovery(records: Iterable[dict[str, Any]]) -> dict[str, Any]:
 
 def _hours_asleep(score: dict[str, Any]) -> float | None:
     stages = score.get("stage_summary") or {}
-    parts = [
+    parts: list[Any] = [
         stages.get("total_light_sleep_time_milli"),
         stages.get("total_slow_wave_sleep_time_milli"),
         stages.get("total_rem_sleep_time_milli"),
@@ -334,8 +334,8 @@ def build_strain_vs_next_night(
         )
         return out
 
-    high_means = _group_means(high)
-    lower_means = _group_means(lower)
+    high_means: dict[str, Any] = _group_means(high)
+    lower_means: dict[str, Any] = _group_means(lower)
     out["high_strain"].update({k: _round(v) for k, v in high_means.items()})
     out["lower_strain"].update({k: _round(v) for k, v in lower_means.items()})
     out["difference_high_minus_lower"] = {
@@ -394,7 +394,9 @@ def build_weekly_summary(
         seen = {iso_week_start(d) for d, _ in rec + nights + days_of_cycles + sessions}
         starts = sorted(seen)
 
-    def in_week(items: list[tuple[date, dict[str, Any]]], monday: date):
+    def in_week(
+        items: list[tuple[date, dict[str, Any]]], monday: date
+    ) -> list[tuple[date, dict[str, Any]]]:
         end = monday + timedelta(days=7)
         return [(d, r) for d, r in items if monday <= d < end]
 

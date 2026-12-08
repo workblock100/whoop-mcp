@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import contextlib
 import secrets
+from collections.abc import AsyncIterator
 from datetime import datetime, timezone
 
 from mcp.server.fastmcp import FastMCP
@@ -127,7 +128,7 @@ def build_app(
     mcp_app = mcp.streamable_http_app()
 
     @contextlib.asynccontextmanager
-    async def lifespan(app):
+    async def lifespan(app: Starlette) -> AsyncIterator[None]:
         async with mcp_app.router.lifespan_context(app):
             try:
                 yield
@@ -148,7 +149,7 @@ def build_app(
     )
 
 
-def app_from_env():
+def app_from_env() -> Starlette:
     """Build the hosted app from environment variables, or exit with a clear message."""
     import os
 
