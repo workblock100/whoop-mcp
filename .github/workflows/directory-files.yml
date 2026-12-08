@@ -1,0 +1,209 @@
+name: Directory files
+
+# Checks the files that MCP directories read from this repository, each against that
+# directory's own rules. Nothing is submitted, published or logged in to.
+#
+#   glama.json             Glama (claiming the listing): Glama's own JSON schema.
+#   gemini-extension.json  Gemini CLI extensions gallery: `gemini extensions validate`, then the
+#                          server is started the way Gemini CLI starts it and must list its tools.
+#   lhm.plugin.json        LobeHub MCP marketplace (`lhm plugin publish`): the checks in
+#                          @lobehub/market-cli 0.0.49 and the field types in @lobehub/market-sdk 0.49.0.
+#   .mcp.json              grok-build.directory (formerly cursor.directory) detects MCP servers here.
+#
+# Every version in these files must equal the one in pyproject.toml.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GEMINI_CLI: "@google/gemini-cli@0.72.1"
+  CHECK_JSONSCHEMA: "check-jsonschema==0.40.0"
+
+jobs:
+  metadata:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python -m pip install "$CHECK_JSONSCHEMA"
+      - name: Validate glama.json against Glama's schema
+        run: |
+          for i in 1 2 3; do
+            if curl -fsSL https://glama.ai/mcp/schemas/server.json -o "$RUNNER_TEMP/glama-schema.json"; then break; fi
+            if [ "$i" -eq 3 ]; then echo "Could not download Glama's schema"; exit 1; fi
+            sleep 15
+          done
+          check-jsonschema --schemafile "$RUNNER_TEMP/glama-schema.json" glama.json
+      - name: Check lhm.plugin.json, .mcp.json, glama.json maintainers and versions
+        run: |
+          python - <<'EOF'
+          import json
+          import os
+          import re
+          import sys
+          import tomllib
+          from pathlib import Path
+
+          errors = []
+          repo = os.environ["GITHUB_REPOSITORY"]
+          owner = os.environ["GITHUB_REPOSITORY_OWNER"]
+          version = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+
+          def load(name):
+              return json.loads(Path(name).read_text(encoding="utf-8"))
+
+          # Glama: only a maintainer listed in glama.json can claim the listing.
+          if owner not in load("glama.json")["maintainers"]:
+              errors.append(f"glama.json: maintainers must include {owner}")
+
+          # LobeHub. `lhm plugin publish` needs non-empty identifier, name and version, plus a
+          # description for the first publication; the rest of the file is sent as
+          # PublishPluginParams, so only its fields, with their types, are allowed.
+          lhm = load("lhm.plugin.json")
+          for field in ("identifier", "name", "version", "description"):
+              if not isinstance(lhm.get(field), str) or not lhm[field].strip():
+                  errors.append(f'lhm.plugin.json: "{field}" must be a non-empty string')
+          string_fields = {"author", "authorUrl", "category", "cloudEndpoint", "homepage", "icon"}
+          list_fields = {"localizations", "prompts", "resources", "tags", "tools"}
+          allowed = {"identifier", "name", "version", "description"} | string_fields | list_fields
+          for field in sorted(set(lhm) - allowed):
+              errors.append(f'lhm.plugin.json: unknown field "{field}"')
+          for field in sorted(string_fields & set(lhm)):
+              if not isinstance(lhm[field], str):
+                  errors.append(f'lhm.plugin.json: "{field}" must be a string')
+          for field in sorted(list_fields & set(lhm)):
+              item_type = str if field == "tags" else dict
+              if not isinstance(lhm[field], list) or not all(isinstance(i, item_type) for i in lhm[field]):
+                  errors.append(f'lhm.plugin.json: "{field}" must be a list of {item_type.__name__}')
+          categories = {
+              "business", "developer", "gaming-entertainment", "health-wellness", "lifestyle",
+              "media-generate", "news", "productivity", "science-education", "social",
+              "stocks-finance", "tools", "travel-transport", "weather", "web-search",
+          }
+          if "category" in lhm and lhm["category"] not in categories:
+              errors.append(f'lhm.plugin.json: category "{lhm["category"]}" is not a LobeHub category')
+          for field in ("authorUrl", "homepage", "icon"):
+              if isinstance(lhm.get(field), str) and not lhm[field].startswith("https://"):
+                  errors.append(f'lhm.plugin.json: "{field}" must be an https URL')
+          # The identifier `lhm plugin init` derives from the GitHub repository.
+          derived = re.sub(r"[_-]+$", "", re.sub(r"^[^\da-z]+", "", re.sub(r"-{2,}", "-", re.sub(r"[^\d_a-z-]+", "-", repo.lower().replace("/", "-")))))
+          if lhm.get("identifier") != derived:
+              errors.append(f'lhm.plugin.json: identifier should be "{derived}", as `lhm plugin init` derives it')
+          raw = f"https://raw.githubusercontent.com/{repo}/main/"
+          if isinstance(lhm.get("icon"), str) and lhm["icon"].startswith(raw):
+              if not Path(lhm["icon"][len(raw):]).is_file():
+                  errors.append(f"lhm.plugin.json: icon {lhm['icon']} is not a file in this repository")
+
+          # .mcp.json: every server needs a command (with string args) or a URL.
+          servers = load(".mcp.json").get("mcpServers")
+          if not isinstance(servers, dict) or not servers:
+              errors.append('.mcp.json: "mcpServers" must be a non-empty object')
+          else:
+              for name, server in servers.items():
+                  has_command = isinstance(server.get("command"), str) and server["command"].strip()
+                  has_url = isinstance(server.get("url"), str) and server["url"].strip()
+                  if not (has_command or has_url):
+                      errors.append(f'.mcp.json: server "{name}" needs a "command" or a "url"')
+                  args = server.get("args", [])
+                  if not isinstance(args, list) or not all(isinstance(a, str) for a in args):
+                      errors.append(f'.mcp.json: server "{name}" "args" must be a list of strings')
+
+          # Versions.
+          for name in ("gemini-extension.json", "lhm.plugin.json"):
+              if load(name).get("version") != version:
+                  errors.append(f"{name}: version must be {version}, as in pyproject.toml")
+
+          for error in errors:
+              print(error, file=sys.stderr)
+          if errors:
+              sys.exit(1)
+          print(f"lhm.plugin.json, .mcp.json, glama.json and versions ({version}) OK.")
+          EOF
+
+  gemini-extension:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install uv and the MCP client used by the check
+        run: python -m pip install uv -r requirements.txt
+      - name: Validate gemini-extension.json with Gemini CLI
+        run: npx --yes "$GEMINI_CLI" extensions validate .
+      - name: Check the validator fails on a broken manifest
+        run: |
+          bad="$RUNNER_TEMP/bad-extension"
+          mkdir -p "$bad"
+          for manifest in \
+            '{"name": "whoop mcp", "version": "0.2.0"}' \
+            '{"name": "whoop-mcp", "version": "0.2.0", "mcpServers": {"whoop": {"args": ["x"]}}}'; do
+            echo "$manifest" > "$bad/gemini-extension.json"
+            if npx --yes "$GEMINI_CLI" extensions validate "$bad"; then
+              echo "gemini extensions validate accepted: $manifest"
+              exit 1
+            fi
+          done
+      - name: Start the server the way Gemini CLI does, list its tools and call one
+        run: |
+          python - <<'EOF'
+          import asyncio
+          import json
+          import os
+          import sys
+          import tempfile
+          from pathlib import Path
+
+          from mcp import ClientSession, StdioServerParameters
+          from mcp.client.stdio import stdio_client
+
+          root = Path.cwd()
+          extension = json.loads(Path("gemini-extension.json").read_text(encoding="utf-8"))
+          expected = {t["name"] for t in json.loads(Path("manifest.json").read_text(encoding="utf-8"))["tools"]}
+          # The variables Gemini CLI fills in gemini-extension.json, for an extension installed here.
+          variables = {"extensionPath": str(root), "workspacePath": str(root), "/": os.sep, "pathSeparator": os.sep}
+
+          def fill(value):
+              for name, replacement in variables.items():
+                  value = value.replace("${" + name + "}", replacement)
+              return value
+
+          async def launch(config, home):
+              # Gemini CLI passes an extension's MCP servers only a few safe variables such as
+              # HOME and PATH. A new, empty HOME also means no WHOOP account is connected.
+              params = StdioServerParameters(
+                  command=fill(config["command"]),
+                  args=[fill(arg) for arg in config.get("args", [])],
+                  env={"HOME": home, "PATH": os.environ["PATH"]},
+                  cwd=fill(config.get("cwd", home)),
+              )
+              async with stdio_client(params) as (read, write):
+                  async with ClientSession(read, write) as session:
+                      await session.initialize()
+                      tools = await session.list_tools()
+                      result = await session.call_tool("get_profile", {})
+                      return {t.name for t in tools.tools}, result
+
+          failed = False
+          for name, config in extension["mcpServers"].items():
+              with tempfile.TemporaryDirectory() as home:
+                  tools, result = asyncio.run(asyncio.wait_for(launch(config, home), 600))
+              text = result.content[0].text if result.content else ""
+              if tools != expected:
+                  print(f"{name}: tools differ from manifest.json: {sorted(tools ^ expected)}", file=sys.stderr)
+                  failed = True
+              elif not result.isError or "whoop-mcp auth" not in text:
+                  print(f"{name}: expected the sign-in hint, got: {text!r}", file=sys.stderr)
+                  failed = True
+              else:
+                  print(f"{name}: started with {config['command']} and listed {len(tools)} tools.")
+          sys.exit(1 if failed else 0)
+          EOF
