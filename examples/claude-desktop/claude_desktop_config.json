@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "whoop": {
+      "command": "uvx",
+      "args": ["--from", "git+https://github.com/workblock100/whoop-mcp", "whoop-mcp"]
+    }
+  }
+}

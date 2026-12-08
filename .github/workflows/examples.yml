@@ -1,0 +1,91 @@
+name: Examples
+
+# Checks the copy-ready files in examples/: every JSON and TOML file parses, every client
+# config starts the server with the same command, and the Python client compiles and runs
+# against a server that has no WHOOP sign-in. Nothing here calls WHOOP's API.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  configs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"  # the oldest Python the project supports
+      - name: Parse every JSON and TOML file and compare the server commands
+        shell: python
+        run: |
+          import json
+          import pathlib
+          import sys
+          import tomllib
+
+          failures = []
+          commands = {}
+          files = sorted(pathlib.Path("examples").rglob("*.json")) + sorted(
+              pathlib.Path("examples").rglob("*.toml")
+          )
+          if not files:
+              sys.exit("No JSON or TOML files found in examples/")
+          for path in files:
+              try:
+                  if path.suffix == ".json":
+                      data = json.loads(path.read_text(encoding="utf-8"))
+                      servers = data.get("mcpServers") or data.get("servers") or {}
+                  else:
+                      data = tomllib.loads(path.read_text(encoding="utf-8"))
+                      servers = data.get("mcp_servers", {})
+              except ValueError as exc:  # JSONDecodeError and TOMLDecodeError
+                  failures.append(f"{path}: does not parse: {exc}")
+                  continue
+              print(f"parsed {path}")
+              if "whoop" in servers:
+                  entry = servers["whoop"]
+                  commands[str(path)] = [entry.get("command"), *entry.get("args", [])]
+
+          if not commands:
+              failures.append("No client config in examples/ defines a 'whoop' server")
+          if len({tuple(c) for c in commands.values()}) > 1:
+              failures.append(
+                  "Client configs start the server with different commands:\n"
+                  + "\n".join(f"  {p}: {' '.join(c)}" for p, c in commands.items())
+              )
+          if failures:
+              sys.exit("\n".join(failures))
+          print(f"{len(commands)} client configs all run: {' '.join(next(iter(commands.values())))}")
+      - name: Byte-compile the Python example
+        run: python -m compileall -q examples
+
+  python-client:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - name: Run the Python example against a server with no WHOOP sign-in
+        # With no tokens the server lists its tools, then the tool call fails before any
+        # request to WHOOP. The example must report that and exit 1.
+        run: |
+          export WHOOP_MCP_HOME="$RUNNER_TEMP/whoop-mcp-home"
+          mkdir -p "$WHOOP_MCP_HOME"
+          set +e
+          python examples/python_client.py -- python -m whoop_mcp > out.txt 2>&1
+          status=$?
+          set -e
+          cat out.txt
+          test "$status" -eq 1
+          grep -q "tools: .*get_weekly_summary" out.txt
+          grep -q "get_weekly_summary failed: .*whoop-mcp auth" out.txt
