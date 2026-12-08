@@ -90,8 +90,11 @@ class TokenRotationTests(unittest.TestCase):
         async def run():
             client = self.client(server)
             call = asyncio.create_task(client.request(RECOVERY))
-            while not server.token_calls:
+            for _ in range(500):  # wait up to about 5 s for the refresh to start
+                if server.token_calls:
+                    break
                 await asyncio.sleep(0.01)
+            self.assertTrue(server.token_calls, "the refresh never started")
             call.cancel()  # e.g. the MCP client stops the tool call mid-refresh
             with self.assertRaises(asyncio.CancelledError):
                 await call
