@@ -49,7 +49,7 @@ def print_table(rows: list[dict]) -> None:
     widths = [max(len(line[i]) for line in lines) for i in range(len(COLUMNS))]
     for n, line in enumerate(lines):
         # Left-align the week, right-align the numbers.
-        cells = [line[0].ljust(widths[0])] + [c.rjust(w) for c, w in zip(line[1:], widths[1:])]
+        cells = [line[0].ljust(widths[0])] + [c.rjust(w) for c, w in zip(line[1:], widths[1:], strict=False)]
         print("  ".join(cells))
         if n == 0:
             print("  ".join("-" * w for w in widths))
