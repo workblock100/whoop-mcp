@@ -603,7 +603,7 @@ class WeekProperties(PropertyTestCase):
         self.assertEqual(len(starts), max(weeks, 0))
         for monday in starts:
             self.assertEqual(monday.weekday(), 0)
-        for older, newer in zip(starts, starts[1:]):
+        for older, newer in zip(starts, starts[1:], strict=False):
             self.assertEqual(newer - older, timedelta(weeks=1))
         if starts:
             self.assertEqual(starts[-1], iso_week_start(today))
