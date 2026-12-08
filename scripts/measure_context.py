@@ -174,6 +174,7 @@ def workout_record(rng: random.Random, start: datetime) -> dict[str, Any]:
             ("zone_zero_milli", "zone_one_milli", "zone_two_milli",
              "zone_three_milli", "zone_four_milli", "zone_five_milli"),
             zones,
+            strict=False,
         )
     )
     created = end + timedelta(minutes=between(rng, 1, 20))
