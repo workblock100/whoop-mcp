@@ -179,7 +179,7 @@ Treat that full URL as a password: anyone holding it can read the linked account
 | `whoop-mcp` | Runs the MCP server over stdio (what your client launches) |
 | `whoop-mcp demo` | Runs the same server on built-in sample data, with no WHOOP account |
 | `whoop-mcp auth` | One-time WHOOP sign-in. `--reset` asks for new app credentials |
-| `whoop-mcp doctor` | Checks credentials, tokens and one live API call |
+| `whoop-mcp doctor` | Checks credentials, tokens and one live API call. Add `--json` for the result as JSON on stdout |
 | `whoop-mcp config` | Prints setup snippets for Codex, Claude and Cursor |
 | `whoop-mcp logout` | Deletes tokens. `--all` also deletes saved credentials |
 | `whoop-mcp hosted` | Runs hosted mode from environment variables |

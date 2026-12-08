@@ -1,4 +1,5 @@
 import io
+import json
 import os
 import tempfile
 import unittest
@@ -64,6 +65,37 @@ class ConfigTests(unittest.TestCase):
         with redirect_stderr(err):
             self.assertEqual(cli.main(["doctor"]), 1)
         self.assertIn("missing", err.getvalue())
+
+    def test_doctor_json_reports_missing_setup(self):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            self.assertEqual(cli.main(["doctor", "--json"]), 1)
+        data = json.loads(out.getvalue())
+        self.assertEqual(data["credentials"], "missing")
+        self.assertEqual(data["tokens"], "missing")
+        self.assertEqual(data["api"], "skipped")
+        self.assertIsNone(data["api_error"])
+        for key in ("version", "python", "platform", "config_dir"):
+            self.assertTrue(data[key], key)
+        self.assertEqual(err.getvalue(), "")
+
+    def test_doctor_json_never_contains_the_saved_secrets(self):
+        config.save_credentials("synthetic-client-id-4821", "synthetic-client-secret-9137")
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            self.assertEqual(cli.main(["doctor", "--json"]), 1)  # no tokens saved, so no API call
+        data = json.loads(out.getvalue())
+        self.assertEqual(data["credentials"], "found")
+        self.assertEqual(data["api"], "skipped")
+        for text in (out.getvalue(), err.getvalue()):
+            self.assertNotIn("synthetic-client-id-4821", text)
+            self.assertNotIn("synthetic-client-secret-9137", text)
+
+    def test_doctor_without_the_flag_prints_nothing_on_stdout(self):
+        out = io.StringIO()
+        with redirect_stdout(out), redirect_stderr(io.StringIO()):
+            cli.main(["doctor"])
+        self.assertEqual(out.getvalue(), "")
 
     def test_config_prints_client_snippets(self):
         out = io.StringIO()
