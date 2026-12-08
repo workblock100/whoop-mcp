@@ -30,6 +30,7 @@ dependencies = [
     "uvicorn[standard]>=0.31.1",
     "python-dotenv>=1.0",
     "python-multipart>=0.0.26",
+    "typing_extensions>=4.12.2",
 ]
 
 [project.optional-dependencies]

@@ -1,0 +1,9 @@
+{
+  "baseline_days": 30,
+  "latest": null,
+  "metrics": {},
+  "outside_usual_range": [],
+  "caveat": null,
+  "message": "No scored recovery in this window, so there is nothing to compare.",
+  "how_to_read": "Compares the newest scored recovery with your own scored recoveries from the 30 days before it. The usual range is your baseline average plus or minus 1.5 times sd_used. sd_used is the baseline standard deviation (baseline_sd), but never less than a small minimum for each metric (min_sd: recovery_score 3 (percent), hrv_rmssd_milli 2 (milliseconds), resting_heart_rate 1 (beats per minute), spo2_percentage 0.5 (percent), skin_temp_celsius 0.1 (degrees Celsius)), so a tiny change after a run of near-identical days is not flagged. sd_from_baseline is how many of sd_used the latest value is from your average (negative means lower). A metric needs at least 7 baseline days to be compared. When WHOOP marks the latest recovery as calibrating, caveat says so. This is a comparison with your own history, not a medical alert or diagnosis: one day outside your usual range is common and can follow travel, alcohol, a hard workout or a short night."
+}

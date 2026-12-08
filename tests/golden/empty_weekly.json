@@ -1,0 +1,110 @@
+{
+  "weeks": 8,
+  "how_to_read": "One row per ISO week (Monday to Sunday, UTC), oldest first. The newest row can be a week in progress. Each record counts in the week of its own UTC start time (created_at for recovery). 'days_with_data' counts days with any scored recovery, sleep or cycle. Unscored records and naps are left out; empty weeks show nulls.",
+  "rows": [
+    {
+      "week_start": "2026-01-26",
+      "iso_week": "2026-W05",
+      "days_with_data": 0,
+      "avg_recovery_score": null,
+      "avg_hrv_rmssd_milli": null,
+      "avg_resting_heart_rate": null,
+      "avg_hours_asleep": null,
+      "avg_sleep_performance_percentage": null,
+      "avg_day_strain": null,
+      "total_day_strain": null,
+      "workout_count": 0
+    },
+    {
+      "week_start": "2026-02-02",
+      "iso_week": "2026-W06",
+      "days_with_data": 0,
+      "avg_recovery_score": null,
+      "avg_hrv_rmssd_milli": null,
+      "avg_resting_heart_rate": null,
+      "avg_hours_asleep": null,
+      "avg_sleep_performance_percentage": null,
+      "avg_day_strain": null,
+      "total_day_strain": null,
+      "workout_count": 0
+    },
+    {
+      "week_start": "2026-02-09",
+      "iso_week": "2026-W07",
+      "days_with_data": 0,
+      "avg_recovery_score": null,
+      "avg_hrv_rmssd_milli": null,
+      "avg_resting_heart_rate": null,
+      "avg_hours_asleep": null,
+      "avg_sleep_performance_percentage": null,
+      "avg_day_strain": null,
+      "total_day_strain": null,
+      "workout_count": 0
+    },
+    {
+      "week_start": "2026-02-16",
+      "iso_week": "2026-W08",
+      "days_with_data": 0,
+      "avg_recovery_score": null,
+      "avg_hrv_rmssd_milli": null,
+      "avg_resting_heart_rate": null,
+      "avg_hours_asleep": null,
+      "avg_sleep_performance_percentage": null,
+      "avg_day_strain": null,
+      "total_day_strain": null,
+      "workout_count": 0
+    },
+    {
+      "week_start": "2026-02-23",
+      "iso_week": "2026-W09",
+      "days_with_data": 0,
+      "avg_recovery_score": null,
+      "avg_hrv_rmssd_milli": null,
+      "avg_resting_heart_rate": null,
+      "avg_hours_asleep": null,
+      "avg_sleep_performance_percentage": null,
+      "avg_day_strain": null,
+      "total_day_strain": null,
+      "workout_count": 0
+    },
+    {
+      "week_start": "2026-03-02",
+      "iso_week": "2026-W10",
+      "days_with_data": 0,
+      "avg_recovery_score": null,
+      "avg_hrv_rmssd_milli": null,
+      "avg_resting_heart_rate": null,
+      "avg_hours_asleep": null,
+      "avg_sleep_performance_percentage": null,
+      "avg_day_strain": null,
+      "total_day_strain": null,
+      "workout_count": 0
+    },
+    {
+      "week_start": "2026-03-09",
+      "iso_week": "2026-W11",
+      "days_with_data": 0,
+      "avg_recovery_score": null,
+      "avg_hrv_rmssd_milli": null,
+      "avg_resting_heart_rate": null,
+      "avg_hours_asleep": null,
+      "avg_sleep_performance_percentage": null,
+      "avg_day_strain": null,
+      "total_day_strain": null,
+      "workout_count": 0
+    },
+    {
+      "week_start": "2026-03-16",
+      "iso_week": "2026-W12",
+      "days_with_data": 0,
+      "avg_recovery_score": null,
+      "avg_hrv_rmssd_milli": null,
+      "avg_resting_heart_rate": null,
+      "avg_hours_asleep": null,
+      "avg_sleep_performance_percentage": null,
+      "avg_day_strain": null,
+      "total_day_strain": null,
+      "workout_count": 0
+    }
+  ]
+}

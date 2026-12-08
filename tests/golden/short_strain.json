@@ -1,0 +1,15 @@
+{
+  "window_days": 60,
+  "paired_days": 2,
+  "split_rule": "Fewer than 6 paired days, so high strain means a day strain of 14.0 or more. Lower strain is every other paired day.",
+  "high_strain_cutoff": 14.0,
+  "high_strain": {
+    "days": 0
+  },
+  "lower_strain": {
+    "days": 2
+  },
+  "difference_high_minus_lower": null,
+  "message": "Not enough data to compare: each group needs at least 4 paired days, and this window has 0 high-strain and 2 lower-strain days. Try a longer window.",
+  "how_to_read": "Each day's strain is paired with the main sleep that followed it and the next morning's recovery and HRV. 'difference_high_minus_lower' is the high-strain average minus the lower-strain average, so a negative number means it was lower after hard days. This is a correlation over your own data, not proof that strain caused the difference, and it is not medical advice. Unscored records and naps are left out."
+}

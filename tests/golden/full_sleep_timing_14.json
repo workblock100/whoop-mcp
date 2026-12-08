@@ -1,0 +1,107 @@
+{
+  "nights_requested": 14,
+  "nights_with_data": 14,
+  "nights_in_utc": 1,
+  "sleep_start": {
+    "avg": "22:30",
+    "spread_minutes": 74,
+    "earliest": "22:00",
+    "latest": "03:00",
+    "range_minutes": 300
+  },
+  "sleep_end": {
+    "avg": "05:51",
+    "spread_minutes": 99,
+    "earliest": "04:38",
+    "latest": "11:26",
+    "range_minutes": 408
+  },
+  "nights": [
+    {
+      "woke_on": "2026-03-04",
+      "sleep_start": "22:00",
+      "sleep_end": "06:20",
+      "timezone_offset": "-05:00"
+    },
+    {
+      "woke_on": "2026-03-05",
+      "sleep_start": "22:10",
+      "sleep_end": "04:38",
+      "timezone_offset": "-05:00"
+    },
+    {
+      "woke_on": "2026-03-06",
+      "sleep_start": "22:20",
+      "sleep_end": "05:26",
+      "timezone_offset": "-05:00"
+    },
+    {
+      "woke_on": "2026-03-07",
+      "sleep_start": "22:30",
+      "sleep_end": "06:14",
+      "timezone_offset": "-05:00"
+    },
+    {
+      "woke_on": "2026-03-08",
+      "sleep_start": "22:00",
+      "sleep_end": "06:22",
+      "timezone_offset": "-05:00"
+    },
+    {
+      "woke_on": "2026-03-09",
+      "sleep_start": "22:10",
+      "sleep_end": "04:40",
+      "timezone_offset": "-05:00"
+    },
+    {
+      "woke_on": "2026-03-10",
+      "sleep_start": "22:20",
+      "sleep_end": "05:28",
+      "timezone_offset": "-05:00"
+    },
+    {
+      "woke_on": "2026-03-11",
+      "sleep_start": "22:30",
+      "sleep_end": "06:16",
+      "timezone_offset": "-05:00"
+    },
+    {
+      "woke_on": "2026-03-12",
+      "sleep_start": "22:00",
+      "sleep_end": "06:24",
+      "timezone_offset": "-05:00"
+    },
+    {
+      "woke_on": "2026-03-13",
+      "sleep_start": "22:10",
+      "sleep_end": "04:42",
+      "timezone_offset": "-05:00"
+    },
+    {
+      "woke_on": "2026-03-14",
+      "sleep_start": "22:20",
+      "sleep_end": "05:30",
+      "timezone_offset": "-05:00"
+    },
+    {
+      "woke_on": "2026-03-16",
+      "sleep_start": "03:00",
+      "sleep_end": "11:26",
+      "timezone_offset": "UTC (no usable offset)"
+    },
+    {
+      "woke_on": "2026-03-17",
+      "sleep_start": "22:10",
+      "sleep_end": "04:44",
+      "timezone_offset": "-05:00"
+    },
+    {
+      "woke_on": "2026-03-18",
+      "sleep_start": "22:20",
+      "sleep_end": "05:32",
+      "timezone_offset": "-05:00"
+    }
+  ],
+  "message": null,
+  "how_to_read": "Times are local clock times (24-hour HH:MM) at each sleep, from the record's timezone_offset; nights without one use UTC and are counted in nights_in_utc. sleep_start and sleep_end are the start and end bounds of each main sleep, so they include time awake in bed. avg is the average clock time, treating the clock as a circle so times either side of midnight average correctly. spread_minutes is the standard deviation of each night's distance from that average: smaller means more regular. Naps and unscored sleeps are left out."
+}

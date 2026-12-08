@@ -1,0 +1,28 @@
+{
+  "window_days": 30,
+  "how_to_read": "avg/min/max cover the window. 'change' is the newer half's average minus the older half's average (positive means it went up). Unscored records and naps are left out.",
+  "recovery": {
+    "recovery_score": null,
+    "hrv_rmssd_milli": null,
+    "resting_heart_rate": null,
+    "green_days": 0,
+    "yellow_days": 0,
+    "red_days": 0
+  },
+  "sleep": {
+    "hours_asleep": null,
+    "sleep_performance_percentage": null,
+    "sleep_efficiency_percentage": null,
+    "sleep_consistency_percentage": null,
+    "respiratory_rate": null
+  },
+  "cycles": {
+    "day_strain": null,
+    "kilojoule": null
+  },
+  "workouts": {
+    "count": 0,
+    "strain": null,
+    "by_sport": {}
+  }
+}

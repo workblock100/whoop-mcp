@@ -1,0 +1,99 @@
+{
+  "window_days": 7,
+  "how_to_read": "avg/min/max cover the window. 'change' is the newer half's average minus the older half's average (positive means it went up). Unscored records and naps are left out.",
+  "recovery": {
+    "recovery_score": {
+      "avg": 49,
+      "min": 28,
+      "max": 70,
+      "days_with_data": 6,
+      "change": -8
+    },
+    "hrv_rmssd_milli": {
+      "avg": 51.1,
+      "min": 21.8,
+      "max": 66.5,
+      "days_with_data": 6,
+      "change": -13.0
+    },
+    "resting_heart_rate": {
+      "avg": 54.7,
+      "min": 50,
+      "max": 66,
+      "days_with_data": 6,
+      "change": 3.3
+    },
+    "green_days": 1,
+    "yellow_days": 4,
+    "red_days": 1
+  },
+  "sleep": {
+    "hours_asleep": {
+      "avg": 6.9,
+      "min": 6.0,
+      "max": 7.9,
+      "days_with_data": 6,
+      "change": -0.0
+    },
+    "sleep_performance_percentage": {
+      "avg": 80,
+      "min": 71,
+      "max": 89,
+      "days_with_data": 6,
+      "change": 12
+    },
+    "sleep_efficiency_percentage": {
+      "avg": 91.0,
+      "min": 88.5,
+      "max": 93.5,
+      "days_with_data": 6,
+      "change": -2.5
+    },
+    "sleep_consistency_percentage": {
+      "avg": 76.7,
+      "min": 60,
+      "max": 90,
+      "days_with_data": 6,
+      "change": -3.3
+    },
+    "respiratory_rate": {
+      "avg": 15.2,
+      "min": 14.2,
+      "max": 16.1,
+      "days_with_data": 6,
+      "change": -0.2
+    }
+  },
+  "cycles": {
+    "day_strain": {
+      "avg": 13.5,
+      "min": 7.5,
+      "max": 17.7,
+      "days_with_data": 6,
+      "change": 2.3
+    },
+    "kilojoule": {
+      "avg": 8658.6,
+      "min": 7149,
+      "max": 10910,
+      "days_with_data": 6,
+      "change": -2094.3
+    }
+  },
+  "workouts": {
+    "count": 4,
+    "strain": {
+      "avg": 9.3,
+      "min": 6.0,
+      "max": 12.5,
+      "days_with_data": 4,
+      "change": -4.7
+    },
+    "by_sport": {
+      "weightlifting": 1,
+      "yoga": 1,
+      "running": 1,
+      "unknown": 1
+    }
+  }
+}

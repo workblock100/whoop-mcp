@@ -1,0 +1,97 @@
+{
+  "window_days": 30,
+  "how_to_read": "avg/min/max cover the window. 'change' is the newer half's average minus the older half's average (positive means it went up). Unscored records and naps are left out.",
+  "recovery": {
+    "recovery_score": {
+      "avg": 37,
+      "min": 20,
+      "max": 54,
+      "days_with_data": 3,
+      "change": null
+    },
+    "hrv_rmssd_milli": {
+      "avg": 36.6,
+      "min": 21.8,
+      "max": 49.6,
+      "days_with_data": 3,
+      "change": null
+    },
+    "resting_heart_rate": {
+      "avg": 56.3,
+      "min": 50,
+      "max": 66,
+      "days_with_data": 3,
+      "change": null
+    },
+    "green_days": 0,
+    "yellow_days": 2,
+    "red_days": 1
+  },
+  "sleep": {
+    "hours_asleep": {
+      "avg": 6.6,
+      "min": 6.0,
+      "max": 7.2,
+      "days_with_data": 3,
+      "change": null
+    },
+    "sleep_performance_percentage": {
+      "avg": 73,
+      "min": 70,
+      "max": 76,
+      "days_with_data": 3,
+      "change": null
+    },
+    "sleep_efficiency_percentage": {
+      "avg": 89.8,
+      "min": 88.5,
+      "max": 91.0,
+      "days_with_data": 3,
+      "change": null
+    },
+    "sleep_consistency_percentage": {
+      "avg": 65,
+      "min": 60,
+      "max": 70,
+      "days_with_data": 3,
+      "change": null
+    },
+    "respiratory_rate": {
+      "avg": 14.5,
+      "min": 14.2,
+      "max": 14.8,
+      "days_with_data": 3,
+      "change": null
+    }
+  },
+  "cycles": {
+    "day_strain": {
+      "avg": 8.2,
+      "min": 5.2,
+      "max": 13.2,
+      "days_with_data": 3,
+      "change": null
+    },
+    "kilojoule": {
+      "avg": 7787.4,
+      "min": 7413,
+      "max": 8123.2,
+      "days_with_data": 3,
+      "change": null
+    }
+  },
+  "workouts": {
+    "count": 2,
+    "strain": {
+      "avg": 6.9,
+      "min": 6.0,
+      "max": 7.9,
+      "days_with_data": 2,
+      "change": null
+    },
+    "by_sport": {
+      "running": 1,
+      "cycling": 1
+    }
+  }
+}
