@@ -1,0 +1,4 @@
+# Builds the documentation site (mkdocs.yml). CI installs these on the GitHub runner only;
+# the server itself doesn't need them.
+mkdocs==1.6.1
+mkdocs-material==9.8.2

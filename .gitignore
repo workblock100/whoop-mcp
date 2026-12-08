@@ -10,3 +10,7 @@ dist/
 build/
 *.egg-info/
 .pytest_cache/
+site/
+.coverage
+.coverage.*
+.mypy_cache/
