@@ -76,12 +76,12 @@ class CallbackListenerTests(unittest.TestCase):
     def test_requests_after_the_reply_cannot_change_its_result(self):
         release = threading.Event()
 
-        class SlowStopServer(local_auth.HTTPServer):
+        class SlowStopServer(local_auth._CallbackServer):
             def shutdown(self):
                 release.wait(10)  # keep serving until the test has sent its late request
                 super().shutdown()
 
-        with patch.object(local_auth, "HTTPServer", SlowStopServer):
+        with patch.object(local_auth, "_CallbackServer", SlowStopServer):
             listener = Listener()
             self.assertEqual(get(f"{listener.base}?code=real&state={STATE}")[0], 200)
             late = get(f"{listener.base}?error=access_denied&state={STATE}")
