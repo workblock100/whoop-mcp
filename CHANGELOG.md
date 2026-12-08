@@ -21,6 +21,11 @@ All notable changes to this project are listed here. The format follows
   request and attaches it to the GitHub Release of each version tag.
 - One-click install links for Cursor and VS Code in their client guides, and a root `.mcp.json`
   for directories that read one.
+- Documentation site (MkDocs with Material for MkDocs): install steps and client guides,
+  example questions, example output generated from made-up data by
+  `scripts/gen_example_output.py`, a comparison with other WHOOP MCP servers, security notes and
+  this changelog. A new workflow builds it with `--strict` on every pull request and publishes it
+  to GitHub Pages from `main` once Pages is turned on.
 
 ### Changed
 - An unfilled `${...}` placeholder or blank value in `WHOOP_CLIENT_ID` or `WHOOP_CLIENT_SECRET` no
