@@ -1,0 +1,10 @@
+# WHOOP MCP for Codex (CLI, IDE extension and the ChatGPT desktop app share this file).
+# Copy the table below into ~/.codex/config.toml, or into .codex/config.toml in a trusted
+# project to use it there only. Run `whoop-mcp auth` once first.
+
+[mcp_servers.whoop]
+command = "uvx"
+args = ["--from", "git+https://github.com/workblock100/whoop-mcp", "whoop-mcp"]
+# The first start downloads and builds the package. Codex waits 10 seconds by default;
+# uncomment this to give it longer.
+# startup_timeout_sec = 30
