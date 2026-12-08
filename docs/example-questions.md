@@ -2,7 +2,7 @@
 
 Questions you can ask once WHOOP MCP is connected, grouped by theme. The right column shows the tool that usually answers each one. Your client picks the tools itself, so it may call a different one or several in a row.
 
-Answers come from your own WHOOP data. This page shows no sample output.
+Answers come from your own WHOOP data. This page shows no sample output; [Example output](example-output.md) shows what three of the summary tools return for a made-up account.
 
 ## Today
 
