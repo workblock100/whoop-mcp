@@ -17,6 +17,7 @@ import tempfile
 import threading
 import time
 import unittest
+from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import parse_qs, parse_qsl, urlsplit
@@ -225,6 +226,14 @@ def read_message(reply, request_id):
 
 def tool_text(result):
     return " ".join(item.get("text", "") for item in result.get("content", []))
+
+
+class _LaterClock(datetime):
+    """hosted.py's clock, moved just past the OAuth state's time limit."""
+
+    @classmethod
+    def now(cls, tz=None):
+        return datetime.now(tz) + timedelta(seconds=hosted.OAUTH_STATE_TTL + 1)
 
 
 class _ListHandler(logging.Handler):
@@ -458,10 +467,13 @@ class OAuthFlowTests(HostedTestCase):
         reply = client.get("/auth/callback", params={"code": self.fake.issue_code(), "state": state})
         self.assertEqual(reply.status_code, 400)
 
-        # A state older than its time limit is refused.
-        with patch.object(hosted, "OAUTH_STATE_TTL", 0):
-            state = self.begin_sign_in(client)
-        reply = client.get("/auth/callback", params={"code": self.fake.issue_code(), "state": state})
+        # A state older than its time limit is refused. The state cookie (added on purpose in
+        # #36) has the same limit as its Max-Age, so shortening the limit would drop the cookie
+        # and refuse the callback for that reason instead. Move the server's clock past it.
+        state = self.begin_sign_in(client)
+        self.assertTrue(client.cookies.get(f"__Host-{hosted.STATE_COOKIE}"))
+        with patch.object(hosted, "datetime", _LaterClock):
+            reply = client.get("/auth/callback", params={"code": self.fake.issue_code(), "state": state})
         self.assertEqual(reply.status_code, 400)
 
         self.assertEqual(self.fake.token_requests, [])
@@ -477,19 +489,19 @@ class OAuthFlowTests(HostedTestCase):
         self.assertEqual(len(self.fake.grants("authorization_code")), 1)
         self.assertFalse(self.token_path.exists())
 
-    # Bug: auth_callback in hosted.py catches only WhoopAuthError, and WhoopClient.exchange_code
-    # lets httpx errors (and a non-JSON reply) through. So if WHOOP's token endpoint times out or
-    # can't be reached during sign-in, the owner gets a bare 500 and the server an unhandled
-    # exception, instead of the "WHOOP authorization failed" page. Remove expectedFailure once fixed.
-    @unittest.expectedFailure
     def test_unreachable_token_endpoint_during_sign_in_shows_an_error_page(self):
+        # This used to be a bare 500: exchange_code let httpx's network errors through.
         client = self.start(raise_server_exceptions=False)
         state = self.begin_sign_in(client)
         self.fake.unreachable = True
         reply = client.get("/auth/callback", params={"code": self.fake.issue_code(), "state": state})
-        self.assertNotEqual(reply.status_code, 500)
-        self.assertIn("WHOOP", reply.text)
+        self.assertEqual(reply.status_code, 400)
+        self.assertIn("WHOOP authorization failed", reply.text)
+        self.assertNotIn("unreachable", reply.text)  # no detail of the network error
         self.assertFalse(self.token_path.exists())
+        # Once WHOOP answers again, signing in again works.
+        self.fake.unreachable = False
+        self.assertEqual(self.sign_in(client)["access_token"], self.fake.access_issued[0])
 
 
 class StreamableHttpTests(HostedTestCase):

@@ -122,22 +122,27 @@ def build_app(
         )
         return response
 
-    def callback_page(content: str, status_code: int = 200) -> HTMLResponse:
-        response = HTMLResponse(content, status_code=status_code, headers=SETUP_HEADERS)
-        response.delete_cookie(
-            state_cookie, path="/", secure=secure_cookie, httponly=True, samesite="lax"
-        )
-        return response
-
     async def auth_callback(request: Request) -> HTMLResponse:
         code = request.query_params.get("code")
         state = request.query_params.get("state", "")
         expires_at = oauth_states.pop(state, 0)
-        same_browser = secrets.compare_digest(
+        same_browser = bool(state) and secrets.compare_digest(
             request.cookies.get(state_cookie, "").encode(), state.encode()
         )
+
+        def page(content: str, status_code: int = 200) -> HTMLResponse:
+            response = HTMLResponse(content, status_code=status_code, headers=SETUP_HEADERS)
+            if same_browser:
+                # This callback used up the browser's state, so its cookie has done its job.
+                # A stray or forged callback leaves the cookie alone: it must not cancel a
+                # sign-in that is still running in this browser.
+                response.delete_cookie(
+                    state_cookie, path="/", secure=secure_cookie, httponly=True, samesite="lax"
+                )
+            return response
+
         if not code or not same_browser or expires_at <= datetime.now(timezone.utc).timestamp():
-            return callback_page(
+            return page(
                 "<h1>Authorization expired or was declined.</h1>"
                 "<p><a href='/auth'>Try again</a> in the browser where you enter the "
                 "connector secret.</p>",
@@ -146,11 +151,12 @@ def build_app(
         try:
             await whoop.exchange_code(code, redirect_uri)
         except WhoopAuthError:
-            return callback_page(
+            # Also covers a token endpoint that timed out or could not be reached.
+            return page(
                 "<h1>WHOOP authorization failed.</h1><p>Check the app credentials and callback URL.</p>",
                 status_code=400,
             )
-        return callback_page(
+        return page(
             "<h1>Connected.</h1><p>WHOOP is now linked to this MCP server. "
             "You can close this tab and return to your MCP client.</p>"
         )

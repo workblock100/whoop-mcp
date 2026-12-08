@@ -214,22 +214,41 @@ class WhoopClient:
         await self._http.aclose()
 
     async def exchange_code(self, code: str, redirect_uri: str) -> dict[str, Any]:
-        """Exchange an authorization code for tokens (initial OAuth completion)."""
-        resp = await self._http.post(
-            TOKEN_URL,
-            data={
-                "grant_type": "authorization_code",
-                "code": code,
-                "redirect_uri": redirect_uri,
-                "client_id": self.client_id,
-                "client_secret": self.client_secret,
-            },
-            headers={"Content-Type": "application/x-www-form-urlencoded"},
-        )
+        """Exchange an authorization code for tokens (initial OAuth completion).
+
+        Every failure, a network one included, raises WhoopAuthError, so a sign-in page can
+        show its error instead of failing with a server error.
+        """
+        try:
+            resp = await self._http.post(
+                TOKEN_URL,
+                data={
+                    "grant_type": "authorization_code",
+                    "code": code,
+                    "redirect_uri": redirect_uri,
+                    "client_id": self.client_id,
+                    "client_secret": self.client_secret,
+                },
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+            )
+        except httpx.HTTPError as exc:
+            # A timeout or network failure. Name only its kind: the exception carries the
+            # request, whose body holds the code and the client secret.
+            raise WhoopAuthError(
+                f"Token exchange failed: could not reach WHOOP ({type(exc).__name__})."
+            ) from None
         if resp.status_code >= 400:
             detail = _error_detail(resp, code, self.client_secret)
             raise WhoopAuthError(f"Token exchange failed: {resp.status_code} {detail}")
-        data = resp.json()
+        try:
+            data = resp.json()
+        except ValueError:
+            data = None
+        if not isinstance(data, dict) or not data.get("access_token"):
+            # A proxy or captive portal page, or a reply in a shape WHOOP doesn't send.
+            raise WhoopAuthError(
+                f"Token exchange failed: WHOOP's {resp.status_code} reply held no access token."
+            )
         await self._persist_tokens(data)
         return data
 

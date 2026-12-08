@@ -188,6 +188,24 @@ class TokenRotationTests(unittest.TestCase):
         self.assertNotIn("at-1", str(api.exception))
         self.assertIn("500", str(api.exception))
 
+    def test_sign_in_failures_without_a_usable_reply_raise_whoop_auth_error(self):
+        # Callers (the hosted callback page, the CLI) handle WhoopAuthError; a network error or a
+        # page that is not WHOOP's JSON must arrive as one, naming neither the code nor the secret.
+        def unreachable(request):
+            raise httpx.ConnectError(f"refused: {request.content.decode()}", request=request)
+
+        def portal(_request):
+            return httpx.Response(200, text="<html>Sign in to the Wi-Fi</html>")
+
+        for name, server in (("network error", unreachable), ("not JSON", portal)):
+            with self.subTest(name):
+                with self.assertRaises(WhoopAuthError) as caught:
+                    asyncio.run(self.client(server).exchange_code("auth-code-1", "http://localhost/cb"))
+                for leaked in ("auth-code-1", CLIENT_SECRET):
+                    self.assertNotIn(leaked, str(caught.exception))
+                self.assertIsNone(caught.exception.__cause__)
+                self.assertFalse(self.path.exists())
+
     def test_bearer_token_only_goes_to_the_whoop_api_host(self):
         self.seed(expires_in=3600)
         hosts = []
