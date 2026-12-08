@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import contextlib
 import secrets
+from collections.abc import AsyncIterator
 from datetime import datetime, timezone
 
 from mcp.server.fastmcp import FastMCP
@@ -23,7 +24,13 @@ from .client import TokenStore, WhoopAuthError, WhoopClient
 from .tools import INSTRUCTIONS, register_tools
 
 OAUTH_STATE_TTL = 600
-SETUP_HEADERS = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
+STATE_COOKIE = "whoop_mcp_oauth_state"
+SETUP_HEADERS = {
+    "Cache-Control": "no-store",
+    "Referrer-Policy": "no-referrer",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+}
 
 SETUP_HTML = """<!doctype html>
 <html><head><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -51,9 +58,18 @@ def build_app(
     token_store_path: str,
     bootstrap_refresh_token: str | None = None,
 ) -> Starlette:
+    if not mcp_secret or "{" in mcp_secret or "}" in mcp_secret:
+        # Starlette reads {name} in a route path as a parameter, which would turn that part
+        # of the secret path into a wildcard.
+        raise ValueError("MCP_SECRET must be a long random string without { or }.")
     public_url = public_url.rstrip("/")
     redirect_uri = f"{public_url}/auth/callback"
     oauth_states: dict[str, float] = {}
+    # The sign-in is tied to the browser that entered the secret (RFC 9700, section 2.1):
+    # the callback must carry the same state in this cookie. __Host- makes browsers keep it
+    # only when it is Secure, host-only and Path=/; plain-http test setups get a plain name.
+    secure_cookie = public_url.startswith("https://")
+    state_cookie = ("__Host-" if secure_cookie else "") + STATE_COOKIE
 
     whoop = WhoopClient(
         client_id=client_id,
@@ -91,34 +107,59 @@ def build_app(
                 del oauth_states[old_state]
         state = secrets.token_urlsafe(16)
         oauth_states[state] = now + OAUTH_STATE_TTL
-        return RedirectResponse(
+        response = RedirectResponse(
             whoop.authorize_url(redirect_uri, state),
             status_code=303,
             headers=SETUP_HEADERS,
         )
+        response.set_cookie(
+            state_cookie,
+            state,
+            max_age=OAUTH_STATE_TTL,
+            path="/",
+            secure=secure_cookie,
+            httponly=True,
+            samesite="lax",
+        )
+        return response
 
     async def auth_callback(request: Request) -> HTMLResponse:
         code = request.query_params.get("code")
         state = request.query_params.get("state", "")
         expires_at = oauth_states.pop(state, 0)
-        if not code or expires_at <= datetime.now(timezone.utc).timestamp():
-            return HTMLResponse(
-                "<h1>Authorization expired or was declined.</h1><p><a href='/auth'>Try again</a></p>",
+        same_browser = bool(state) and secrets.compare_digest(
+            request.cookies.get(state_cookie, "").encode(), state.encode()
+        )
+
+        def page(content: str, status_code: int = 200) -> HTMLResponse:
+            response = HTMLResponse(content, status_code=status_code, headers=SETUP_HEADERS)
+            if same_browser:
+                # This callback used up the browser's state, so its cookie has done its job.
+                # A stray or forged callback leaves the cookie alone: it must not cancel a
+                # sign-in that is still running in this browser.
+                response.delete_cookie(
+                    state_cookie, path="/", secure=secure_cookie, httponly=True, samesite="lax"
+                )
+            return response
+
+        if not code or not same_browser or expires_at <= datetime.now(timezone.utc).timestamp():
+            return page(
+                "<h1>Authorization expired or was declined.</h1>"
+                "<p><a href='/auth'>Try again</a> in the browser where you enter the "
+                "connector secret.</p>",
                 status_code=400,
-                headers=SETUP_HEADERS,
             )
         try:
             await whoop.exchange_code(code, redirect_uri)
         except WhoopAuthError:
-            return HTMLResponse(
+            # Also covers a token endpoint that timed out or could not be reached.
+            return page(
                 "<h1>WHOOP authorization failed.</h1><p>Check the app credentials and callback URL.</p>",
                 status_code=400,
-                headers=SETUP_HEADERS,
             )
-        return HTMLResponse(
+        return page(
             "<h1>Connected.</h1><p>WHOOP is now linked to this MCP server. "
-            "You can close this tab and return to your MCP client.</p>",
-            headers=SETUP_HEADERS,
+            "You can close this tab and return to your MCP client.</p>"
         )
 
     async def health(_request: Request) -> JSONResponse:
@@ -127,7 +168,7 @@ def build_app(
     mcp_app = mcp.streamable_http_app()
 
     @contextlib.asynccontextmanager
-    async def lifespan(app):
+    async def lifespan(app: Starlette) -> AsyncIterator[None]:
         async with mcp_app.router.lifespan_context(app):
             try:
                 yield
@@ -148,7 +189,7 @@ def build_app(
     )
 
 
-def app_from_env():
+def app_from_env() -> Starlette:
     """Build the hosted app from environment variables, or exit with a clear message."""
     import os
 
@@ -164,9 +205,9 @@ def app_from_env():
         raise SystemExit("WHOOP_CLIENT_ID and WHOOP_CLIENT_SECRET are required.")
     if not public_url:
         raise SystemExit("PUBLIC_URL is required (your deployed https URL, no trailing slash).")
-    if not mcp_secret or len(mcp_secret) < 24:
+    if not mcp_secret or len(mcp_secret) < 24 or "{" in mcp_secret or "}" in mcp_secret:
         raise SystemExit(
-            "MCP_SECRET must be set to a long random string (>=24 chars). "
+            "MCP_SECRET must be set to a long random string (>=24 chars, no { or }). "
             'Generate with: python -c "import secrets; print(secrets.token_urlsafe(32))"'
         )
     return build_app(
