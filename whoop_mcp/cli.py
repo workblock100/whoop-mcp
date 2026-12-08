@@ -20,6 +20,7 @@ import os
 import secrets
 import sys
 import webbrowser
+from typing import TYPE_CHECKING
 
 from . import __version__
 from .config import (
@@ -31,6 +32,9 @@ from .config import (
     token_path,
 )
 
+if TYPE_CHECKING:
+    from .client import WhoopClient
+
 REPO_SPEC = "git+https://github.com/workblock100/whoop-mcp"
 LOCAL_HINT = "Run `whoop-mcp auth` in a terminal to connect WHOOP."
 
@@ -39,7 +43,7 @@ def _say(message: str = "") -> None:
     print(message, file=sys.stderr)
 
 
-def _client(client_id: str, client_secret: str):
+def _client(client_id: str, client_secret: str) -> WhoopClient:
     from .client import TokenStore, WhoopClient
 
     return WhoopClient(
