@@ -1,0 +1,100 @@
+{
+  "window_days": 30,
+  "how_to_read": "avg/min/max cover the window. 'change' is the newer half's average minus the older half's average (positive means it went up). Unscored records and naps are left out.",
+  "recovery": {
+    "recovery_score": {
+      "avg": 57.6,
+      "min": 26,
+      "max": 95,
+      "days_with_data": 27,
+      "change": 0.4
+    },
+    "hrv_rmssd_milli": {
+      "avg": 53.1,
+      "min": 21.8,
+      "max": 67.6,
+      "days_with_data": 27,
+      "change": -3.4
+    },
+    "resting_heart_rate": {
+      "avg": 53.4,
+      "min": 50,
+      "max": 66,
+      "days_with_data": 27,
+      "change": 0.5
+    },
+    "green_days": 10,
+    "yellow_days": 14,
+    "red_days": 3
+  },
+  "sleep": {
+    "hours_asleep": {
+      "avg": 7.1,
+      "min": 6.0,
+      "max": 8.1,
+      "days_with_data": 27,
+      "change": -0.3
+    },
+    "sleep_performance_percentage": {
+      "avg": 84.7,
+      "min": 71,
+      "max": 98,
+      "days_with_data": 27,
+      "change": -1.4
+    },
+    "sleep_efficiency_percentage": {
+      "avg": 91.4,
+      "min": 88.5,
+      "max": 94.8,
+      "days_with_data": 27,
+      "change": -0.7
+    },
+    "sleep_consistency_percentage": {
+      "avg": 75.7,
+      "min": 60,
+      "max": 90,
+      "days_with_data": 27,
+      "change": 0.4
+    },
+    "respiratory_rate": {
+      "avg": 15.2,
+      "min": 14.2,
+      "max": 16.1,
+      "days_with_data": 27,
+      "change": 0.0
+    }
+  },
+  "cycles": {
+    "day_strain": {
+      "avg": 12.4,
+      "min": 5.2,
+      "max": 18.8,
+      "days_with_data": 27,
+      "change": 0.9
+    },
+    "kilojoule": {
+      "avg": 8894.4,
+      "min": 7149,
+      "max": 11411,
+      "days_with_data": 27,
+      "change": -684.0
+    }
+  },
+  "workouts": {
+    "count": 15,
+    "strain": {
+      "avg": 9.3,
+      "min": 6.0,
+      "max": 13.4,
+      "days_with_data": 15,
+      "change": 0.5
+    },
+    "by_sport": {
+      "yoga": 3,
+      "running": 3,
+      "cycling": 3,
+      "weightlifting": 3,
+      "unknown": 3
+    }
+  }
+}

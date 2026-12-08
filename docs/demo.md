@@ -1,0 +1,114 @@
+# Demo mode
+
+Try WHOOP MCP without a WHOOP account or a WHOOP developer app. `whoop-mcp demo` runs the same stdio server, with the same tools, as `whoop-mcp`. The only difference is where the data comes from: demo mode answers from built-in sample data for a fictional person. There is no sign-in, nothing is read from or sent to WHOOP, and the server makes no network connections.
+
+This is an independent project, not affiliated with or endorsed by WHOOP, Inc.
+
+## What you get
+
+- About 120 days of made-up data that always ends today: daily cycles with day strain, morning recoveries (recovery score, HRV, resting heart rate, SpO2, skin temperature), nights of sleep with sleep stages and sleep need, a few naps, and workouts (running, cycling, weightlifting, yoga and walking), plus a profile and body measurements.
+- Records with the same fields as WHOOP API v2 records, so every tool behaves as it does with a real account, including paging with `next_token`, 25 records at a time.
+- The same numbers for the same date, every time. The window moves with the calendar, so "the last 7 days" always has data.
+- A clear label on everything. The server tells your client that all data is made up, every tool result ends with a note saying it is sample data, and the profile name is "Demo User (sample data)".
+
+The numbers are invented. They describe no real person and say nothing about anyone's health.
+
+## Add it to your client
+
+Each snippet adds a server named `whoop-demo`, so it can sit next to a real `whoop` entry. The first launch downloads the package, which can take a few seconds. For each client's menus, logs and troubleshooting, see the [client guides](clients/README.md). You can skip their "Before you start" steps: demo mode needs no WHOOP app and no `whoop-mcp auth`.
+
+### Codex
+
+One command:
+
+```bash
+codex mcp add whoop-demo -- uvx mcp-whoop demo
+```
+
+Or add this table to `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.whoop-demo]
+command = "uvx"
+args = ["mcp-whoop", "demo"]
+```
+
+If Codex gives up while the first launch is still installing, add `startup_timeout_sec = 30` under `[mcp_servers.whoop-demo]`.
+
+### Claude Code
+
+```bash
+claude mcp add --transport stdio whoop-demo -- uvx mcp-whoop demo
+```
+
+Remove it later with `claude mcp remove whoop-demo`.
+
+### Claude Desktop
+
+Add this to `claude_desktop_config.json` (Settings > Developer > Edit Config). If the file already has an `mcpServers` object, add only the `whoop-demo` entry inside it. Then quit and reopen Claude Desktop.
+
+```json
+{
+  "mcpServers": {
+    "whoop-demo": {
+      "command": "uvx",
+      "args": ["mcp-whoop", "demo"]
+    }
+  }
+}
+```
+
+### Cursor
+
+Add this to `~/.cursor/mcp.json` (every project) or `.cursor/mcp.json` (one project). If the file already has an `mcpServers` object, add only the `whoop-demo` entry inside it.
+
+```json
+{
+  "mcpServers": {
+    "whoop-demo": {
+      "type": "stdio",
+      "command": "uvx",
+      "args": ["mcp-whoop", "demo"]
+    }
+  }
+}
+```
+
+## Things to ask
+
+- "Give me a week-by-week table of my recovery, sleep and strain for the last two months."
+- "How has my HRV moved over the last 30 days?"
+- "On nights after my hardest days, do I sleep less and wake up with lower recovery?"
+- "Did I take any naps this month?"
+
+The answers describe Demo User, not you. More in the [example questions](example-questions.md).
+
+## For contributors
+
+From a clone, start the demo server with:
+
+```bash
+python -m whoop_mcp demo
+```
+
+Like `whoop-mcp`, it waits for an MCP client on stdin, so a terminal shows nothing but one line on stderr. Point an MCP client at that command to try a change against realistic data.
+
+In tests, give the tools the demo client instead of a mocked HTTP transport:
+
+```python
+from datetime import datetime, timezone
+
+from mcp.server.fastmcp import FastMCP
+
+from whoop_mcp.demo import DemoWhoopClient
+from whoop_mcp.tools import register_tools
+
+mcp = FastMCP("whoop-test")
+register_tools(mcp, DemoWhoopClient(now=datetime(2026, 3, 18, 15, 30, tzinfo=timezone.utc)))
+```
+
+`DemoWhoopClient` answers the same API paths and query parameters as WHOOP (`start`, `end`, `limit` up to 25, `nextToken`), so any tool that uses the client works with it. Passing `now` fixes the clock, so results don't change between runs. Without it, the data follows the real clock. [tests/test_demo.py](../tests/test_demo.py) has examples.
+
+## Switch to your own data
+
+Remove the `whoop-demo` entry from your client, then follow the [Quickstart](../README.md#quickstart-about-5-minutes) to create your WHOOP developer app, run `whoop-mcp auth` and add the real `whoop` server.

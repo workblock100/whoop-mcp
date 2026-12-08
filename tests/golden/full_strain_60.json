@@ -1,0 +1,31 @@
+{
+  "window_days": 60,
+  "paired_days": 48,
+  "split_rule": "High strain means the top third of your paired days by day strain: 14.3 or more in this window. Lower strain is every other paired day.",
+  "high_strain_cutoff": 14.3,
+  "high_strain": {
+    "days": 17,
+    "avg_strain": 16.8,
+    "next_night_hours_asleep": 7.1,
+    "next_night_sleep_performance_percentage": 83.3,
+    "next_morning_recovery_score": 58.9,
+    "next_morning_hrv_rmssd_milli": 53.4
+  },
+  "lower_strain": {
+    "days": 31,
+    "avg_strain": 8.8,
+    "next_night_hours_asleep": 7.2,
+    "next_night_sleep_performance_percentage": 84.9,
+    "next_morning_recovery_score": 59.5,
+    "next_morning_hrv_rmssd_milli": 53.2
+  },
+  "difference_high_minus_lower": {
+    "avg_strain": 8.1,
+    "next_night_hours_asleep": -0.1,
+    "next_night_sleep_performance_percentage": -1.6,
+    "next_morning_recovery_score": -0.7,
+    "next_morning_hrv_rmssd_milli": 0.2
+  },
+  "message": null,
+  "how_to_read": "Each day's strain is paired with the main sleep that followed it and the next morning's recovery and HRV. 'difference_high_minus_lower' is the high-strain average minus the lower-strain average, so a negative number means it was lower after hard days. This is a correlation over your own data, not proof that strain caused the difference, and it is not medical advice. Unscored records and naps are left out."
+}

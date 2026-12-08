@@ -5,19 +5,6 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
-### Added
-- Claude Desktop extension: `manifest.json` (MCPB manifest 0.4, `uv` server type) with optional
-  Client ID and Client Secret settings. A new workflow packs and checks the `.mcpb` on every pull
-  request and attaches it to the GitHub Release of each version tag.
-- One-click install links for Cursor and VS Code in their client guides, and a root `.mcp.json`
-  for directories that read one.
-
-### Changed
-- Install instructions use the PyPI package: `uvx mcp-whoop` and `pipx install mcp-whoop` in the
-  README, client guides, one-click links, `.mcp.json` and `whoop-mcp config`.
-- An unfilled `${...}` placeholder or blank value in `WHOOP_CLIENT_ID` or `WHOOP_CLIENT_SECRET` no
-  longer hides the credentials saved by `whoop-mcp auth`.
-
 ## [0.2.0] - 2026-12-07
 
 ### Added
@@ -25,6 +12,8 @@ All notable changes to this project are listed here. The format follows
   MCP clients, with no server or tunnel to run.
 - `whoop-mcp auth`: one-time WHOOP sign-in through a short-lived localhost listener.
 - `whoop-mcp doctor`, `config`, `logout` and `hosted` commands.
+- `whoop-mcp demo`: the same stdio server and tools on about 120 days of made-up sample data, with
+  no WHOOP account, sign-in or network. Every result is labelled as sample data. See `docs/demo.md`.
 - `get_trends` tool: averages, ranges and direction of change over up to 90 days.
 - `get_strain_vs_next_night` tool: pairs each day's strain with the following night's sleep and
   the next morning's recovery and HRV, then compares high-strain days (top third) with the rest.
@@ -32,21 +21,103 @@ All notable changes to this project are listed here. The format follows
 - `get_weekly_summary` tool: one row per ISO week (Monday start, UTC) with average recovery, HRV,
   resting heart rate, hours asleep, sleep performance, average and total day strain, and workout
   count, for up to 26 weeks.
+- `get_sleep_debt` tool: WHOOP's sleep need (baseline plus sleep debt and recent strain, minus
+  recent naps) against hours asleep for each of the last 1 to 90 main sleeps, with hours short per
+  night, averages, total hours short, nights that met the need, and the newest need by part.
+- `get_baseline_check` tool: the newest scored recovery's recovery score, HRV, resting heart rate,
+  SpO2 and skin temperature compared with the user's own previous 7 to 90 days (average, standard
+  deviation, usual range of average ± 1.5 SD, and above, below or within). Each metric needs 7
+  baseline days. A comparison with the user's own history, not a medical alert.
+- `get_sleep_timing` tool: average, spread (standard deviation in minutes), earliest and latest
+  local sleep start and end times over the last 5 to 90 main sleeps, using each record's
+  `timezone_offset` and averaging times either side of midnight correctly.
 - `next_token` paging on every list tool.
 - Read-only annotations on every tool.
 - Installable package (`pyproject.toml`) with `whoop-mcp` and `mcp-whoop` commands.
+- Claude Desktop extension: `manifest.json` (MCPB manifest 0.4, `uv` server type) with optional
+  Client ID and Client Secret settings. A new workflow packs and checks the `.mcpb` on every pull
+  request and attaches it to the GitHub Release of each version tag.
+- One-click install links for Cursor and VS Code in their client guides, and a root `.mcp.json`
+  for directories that read one.
+- Listing files for the Gemini CLI extensions gallery (`gemini-extension.json`) and the LobeHub MCP
+  marketplace (`lhm.plugin.json`), and a workflow that checks all four directory files.
+- Hosted-mode Docker image for linux/amd64 and linux/arm64, published to
+  `ghcr.io/workblock100/whoop-mcp` on each version tag, and `docs/hosted-docker.md` on running it.
+- `examples/`: copy-ready configs for each client and a Python MCP client, checked in CI.
+- Documentation site (MkDocs with Material for MkDocs): install steps and client guides,
+  example questions, example output generated from made-up data by
+  `scripts/gen_example_output.py`, a comparison with other WHOOP MCP servers, security notes and
+  this changelog. A new workflow builds it with `--strict` on every pull request and publishes it
+  to GitHub Pages from `main` once Pages is turned on.
+- `docs/cookbook.md`: 20 questions with the tool calls and fields that answer them, and what the
+  WHOOP API can't answer.
+- `docs/troubleshooting.md` and `docs/faq.md`: each message whoop-mcp shows with its cause and fix,
+  and short answers to common questions.
+- `docs/architecture.md`: how the server is put together, for contributors.
+- `docs/why-summaries.md` and `scripts/measure_context.py`: how much less a client reads with the
+  summary tools than with the raw list tools, measured on invented data and rechecked in CI.
 - Tests for local sign-in, config, CLI, paging, trends and a full stdio launch. CI on Python 3.11 to
   3.13, plus package, Docker and `pip-audit` jobs, and Dependabot.
+- CI on Windows and macOS, and end-to-end tests of hosted mode.
+- mypy type check and branch coverage (fails below 75%) in CI.
+- ruff lint check in CI, and a pre-commit hook for it.
+- Hypothesis property tests for the summary math.
+- Release checks on every pull request: all versions must match, the built files must carry the
+  `mcp-name:` line, and `server.json` must validate. `mcp-publisher` is pinned and its signature
+  is verified.
 - SECURITY.md, CONTRIBUTING.md, AGENTS.md, CODE_OF_CONDUCT.md, issue and pull request templates,
   including a setup-question form.
 - Setup guides for Codex, Claude Code, Claude Desktop, Cursor, VS Code and claude.ai in
   `docs/clients/`, and a list of example questions.
 - `twine check --strict` on every build, so the PyPI page renders.
+- Typed output schemas for the seven summary tools (`whoop_mcp/schemas.py`), so MCP clients get an
+  `outputSchema` and `structuredContent`. The text content is unchanged.
+- `docs/sample-session.md`: a real demo-mode session made by `scripts/gen_sample_session.py` and
+  rechecked in CI. `WHOOP_MCP_DEMO_NOW` pins demo mode's clock.
+- `docs/recipes/weekly-report.md` and `examples/weekly-report/`: a weekly report written on a
+  schedule by Codex or Claude Code, with a demo-mode version.
+- CodeQL and OpenSSF Scorecard scanning, and third-party actions in the release and publish
+  workflows pinned by commit.
+- Every build installs the wheel and the sdist in a clean environment and runs them in demo mode
+  before anything is published.
 
 ### Changed
+- Install instructions use the PyPI package: `uvx mcp-whoop` and `pipx install mcp-whoop` in the
+  README, client guides, one-click links, `.mcp.json` and `whoop-mcp config`.
 - Code moved into the `whoop_mcp` package. `server.py` and `whoop_client.py` remain as entry points
   for existing hosted deployments.
 - Dependencies pinned in `requirements.txt` for Docker and CI.
+- An unfilled `${...}` placeholder or blank value in `WHOOP_CLIENT_ID` or `WHOOP_CLIENT_SECRET` no
+  longer hides the credentials saved by `whoop-mcp auth`.
+- The README leads with demo mode and links every docs page.
+- `whoop-mcp auth` saves a Client ID and Secret that came only from environment variables, so later
+  launches without them can still refresh.
+- `whoop-mcp logout` also removes the refresh lock file.
+- `typing_extensions` is a declared dependency.
+
+### Fixed
+- `whoop-mcp auth` opens the browser only once its callback listener is ready.
+- A 0% recovery now counts as a red day in `get_trends`; before, it counted toward the average but
+  in no colour.
+- Hosted mode shows the "WHOOP authorization failed" page instead of a bare error 500 when WHOOP's
+  token endpoint can't be reached during sign-in or answers with something that isn't JSON.
+- Local sign-in no longer looks up a host name before it starts listening, which could stall it
+  for about half a minute on macOS, and it says plainly when its port is busy.
+
+### Security
+- The token file is the source of truth: each process re-reads it when it changes, a refresh holds
+  a lock file on macOS and Linux, a cancelled tool call can't lose a new refresh token, and a
+  refresh reply without a refresh token keeps the current one.
+- On Windows, `tokens.json` and `credentials.json` get an access list that lets only your account
+  and SYSTEM open them.
+- Token and credential files reach the disk before they replace the old file, and an existing
+  folder is made owner-only only if it is whoop-mcp's own config folder.
+- Local sign-in ignores requests with a missing or wrong `state` and keeps waiting, and on Windows
+  it claims its port so no other program can share it.
+- Hosted sign-in must finish in the browser that started it (a `__Host-` state cookie). Setup
+  pages can't be framed, and an `MCP_SECRET` containing `{` or `}` is refused.
+- Error messages quote at most 300 printable characters of WHOOP's reply, with tokens, the code
+  and the client secret blanked out.
 
 ## [0.1.0] - 2026-06-05
 

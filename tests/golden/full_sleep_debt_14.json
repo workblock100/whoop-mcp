@@ -1,0 +1,164 @@
+{
+  "nights_requested": 14,
+  "nights_with_data": 14,
+  "summary": {
+    "total_hours_short": 11.75,
+    "avg_hours_short": 0.84,
+    "avg_hours_needed_without_debt": 7.8,
+    "avg_hours_asleep": 6.96,
+    "nights_meeting_whoop_need": 3,
+    "sleep_debt_before_window_hours": 0.0
+  },
+  "latest_need_breakdown_hours": {
+    "woke_on": "2026-03-18",
+    "baseline": 7.53,
+    "from_sleep_debt": 0.83,
+    "from_recent_strain": 0.0,
+    "from_recent_nap": 0.0,
+    "total": 8.37
+  },
+  "nights": [
+    {
+      "sleep_id": "00005e1d-0000-4000-8000-000000000060",
+      "woke_on": "2026-03-04",
+      "hours_needed_whoop": 8.0,
+      "hours_asleep": 8.0,
+      "hours_short_of_whoop_need": 0.0,
+      "hours_needed_without_debt": 8.0,
+      "hours_short_without_debt": 0.0,
+      "sleep_performance_percentage": 76
+    },
+    {
+      "sleep_id": "00005e1d-0000-4000-8000-000000000061",
+      "woke_on": "2026-03-05",
+      "hours_needed_whoop": 8.23,
+      "hours_asleep": 6.12,
+      "hours_short_of_whoop_need": 2.12,
+      "hours_needed_without_debt": 7.82,
+      "hours_short_without_debt": 1.7,
+      "sleep_performance_percentage": 79
+    },
+    {
+      "sleep_id": "00005e1d-0000-4000-8000-000000000062",
+      "woke_on": "2026-03-06",
+      "hours_needed_whoop": 8.6,
+      "hours_asleep": 6.73,
+      "hours_short_of_whoop_need": 1.87,
+      "hours_needed_without_debt": 7.77,
+      "hours_short_without_debt": 1.03,
+      "sleep_performance_percentage": 82
+    },
+    {
+      "sleep_id": "00005e1d-0000-4000-8000-000000000063",
+      "woke_on": "2026-03-07",
+      "hours_needed_whoop": 7.83,
+      "hours_asleep": 7.35,
+      "hours_short_of_whoop_need": 0.48,
+      "hours_needed_without_debt": 7.83,
+      "hours_short_without_debt": 0.48,
+      "sleep_performance_percentage": 85
+    },
+    {
+      "sleep_id": "00005e1d-0000-4000-8000-000000000064",
+      "woke_on": "2026-03-08",
+      "hours_needed_whoop": 7.95,
+      "hours_asleep": 7.97,
+      "hours_short_of_whoop_need": -0.02,
+      "hours_needed_without_debt": 7.53,
+      "hours_short_without_debt": -0.43,
+      "sleep_performance_percentage": 88
+    },
+    {
+      "sleep_id": "00005e1d-0000-4000-8000-000000000065",
+      "woke_on": "2026-03-09",
+      "hours_needed_whoop": 9.02,
+      "hours_asleep": 6.08,
+      "hours_short_of_whoop_need": 2.93,
+      "hours_needed_without_debt": 8.18,
+      "hours_short_without_debt": 2.1,
+      "sleep_performance_percentage": 91
+    },
+    {
+      "sleep_id": "00005e1d-0000-4000-8000-000000000066",
+      "woke_on": "2026-03-10",
+      "hours_needed_whoop": 7.63,
+      "hours_asleep": 6.7,
+      "hours_short_of_whoop_need": 0.93,
+      "hours_needed_without_debt": 7.63,
+      "hours_short_without_debt": 0.93,
+      "sleep_performance_percentage": 94
+    },
+    {
+      "sleep_id": "00005e1d-0000-4000-8000-000000000067",
+      "woke_on": "2026-03-11",
+      "hours_needed_whoop": 8.37,
+      "hours_asleep": 7.32,
+      "hours_short_of_whoop_need": 1.05,
+      "hours_needed_without_debt": 7.95,
+      "hours_short_without_debt": 0.63,
+      "sleep_performance_percentage": 97
+    },
+    {
+      "sleep_id": "00005e1d-0000-4000-8000-000000000068",
+      "woke_on": "2026-03-12",
+      "hours_needed_whoop": 8.48,
+      "hours_asleep": 7.93,
+      "hours_short_of_whoop_need": 0.55,
+      "hours_needed_without_debt": 7.65,
+      "hours_short_without_debt": -0.28,
+      "sleep_performance_percentage": 71
+    },
+    {
+      "sleep_id": "00005e1d-0000-4000-8000-000000000069",
+      "woke_on": "2026-03-13",
+      "hours_needed_whoop": 7.72,
+      "hours_asleep": 6.05,
+      "hours_short_of_whoop_need": 1.67,
+      "hours_needed_without_debt": 7.72,
+      "hours_short_without_debt": 1.67,
+      "sleep_performance_percentage": 74
+    },
+    {
+      "sleep_id": "00005e1d-0000-4000-8000-000000000070",
+      "woke_on": "2026-03-14",
+      "hours_needed_whoop": 8.42,
+      "hours_asleep": 6.67,
+      "hours_short_of_whoop_need": 1.75,
+      "hours_needed_without_debt": 8.0,
+      "hours_short_without_debt": 1.33,
+      "sleep_performance_percentage": 77
+    },
+    {
+      "sleep_id": "00005e1d-0000-4000-8000-000000000072",
+      "woke_on": "2026-03-16",
+      "hours_needed_whoop": 7.77,
+      "hours_asleep": 7.9,
+      "hours_short_of_whoop_need": -0.13,
+      "hours_needed_without_debt": 7.77,
+      "hours_short_without_debt": -0.13,
+      "sleep_performance_percentage": 83
+    },
+    {
+      "sleep_id": "00005e1d-0000-4000-8000-000000000073",
+      "woke_on": "2026-03-17",
+      "hours_needed_whoop": 8.25,
+      "hours_asleep": 6.02,
+      "hours_short_of_whoop_need": 2.23,
+      "hours_needed_without_debt": 7.83,
+      "hours_short_without_debt": 1.82,
+      "sleep_performance_percentage": 86
+    },
+    {
+      "sleep_id": "00005e1d-0000-4000-8000-000000000074",
+      "woke_on": "2026-03-18",
+      "hours_needed_whoop": 8.37,
+      "hours_asleep": 6.63,
+      "hours_short_of_whoop_need": 1.73,
+      "hours_needed_without_debt": 7.53,
+      "hours_short_without_debt": 0.9,
+      "sleep_performance_percentage": 89
+    }
+  ],
+  "message": null,
+  "how_to_read": "Each night shows two needs. hours_needed_whoop is WHOOP's full sleep need for that night: your baseline, plus extra for recent strain, minus credit for recent naps, plus sleep debt, which is WHOOP's carry-over of sleep missed on earlier nights. hours_short_of_whoop_need is that need minus hours asleep, for that night only; do not add it up across nights, because each night's debt part repeats shortfalls already counted on earlier nights. hours_needed_without_debt is the same need without the sleep-debt part, and hours_short_without_debt is that need minus hours asleep: the night's own shortfall. In summary, total_hours_short adds up hours_short_without_debt over the nights, so each missed hour counts once and nights with extra sleep offset short ones; avg_hours_short is its average per night, and avg_hours_needed_without_debt is the average of that need. nights_meeting_whoop_need counts nights with hours asleep at or above WHOOP's full need. sleep_debt_before_window_hours is the sleep debt WHOOP carried into the first night from before these nights, which total_hours_short leaves out. latest_need_breakdown_hours splits the newest night's WHOOP need into its parts; its from_sleep_debt is WHOOP's sleep debt going into that sleep. hours_asleep is light + deep (SWS) + REM sleep; time awake in bed is left out. Naps are not added to hours asleep, because WHOOP already takes recent naps off the next night's need. woke_on is the local date the sleep ended. Unscored sleeps are left out. Positive shortfalls mean less sleep than the need. All values are in hours."
+}

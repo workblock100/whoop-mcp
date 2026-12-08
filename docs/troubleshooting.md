@@ -1,0 +1,373 @@
+# Troubleshooting
+
+Each entry gives the symptom, the cause and the fix. Messages in quotes are the exact text whoop-mcp shows, unless the entry names another source. Parts in `<angle brackets>` change from case to case.
+
+Commands below are written as `whoop-mcp <command>`. If you use uvx, as in the Quickstart, run the full form:
+
+```bash
+uvx mcp-whoop doctor
+```
+
+If you installed with pipx, `whoop-mcp doctor` works as written.
+
+Start with `whoop-mcp doctor`. It checks your credentials, your tokens and one live WHOOP call, and it prints no secrets, so its output is safe to share in an issue.
+
+- [Reading `whoop-mcp doctor`](#reading-whoop-mcp-doctor)
+- [Setting up the WHOOP developer app](#setting-up-the-whoop-developer-app)
+- [Signing in with `whoop-mcp auth`](#signing-in-with-whoop-mcp-auth)
+- [Errors from tools in your client](#errors-from-tools-in-your-client)
+- [Installing and starting: uv, uvx, git](#installing-and-starting-uv-uvx-git)
+- [Your client doesn't show the tools](#your-client-doesnt-show-the-tools)
+- [Windows](#windows)
+- [Hosted mode and claude.ai custom connectors](#hosted-mode-and-claudeai-custom-connectors)
+- [Still stuck](#still-stuck)
+
+## Reading `whoop-mcp doctor`
+
+When everything works, `doctor` prints this and exits with status 0:
+
+```text
+whoop-mcp 0.2.0
+Config folder: /Users/you/.config/whoop-mcp
+Credentials:   found
+Tokens:        found
+WHOOP API:     OK, read-only access works
+```
+
+| Line | What it says | What it means |
+|---|---|---|
+| `Config folder:` | a path | Where whoop-mcp looks for `credentials.json` and `tokens.json`. See [Doctor works in a terminal, but the client says WHOOP isn't connected](#doctor-works-in-a-terminal-but-the-client-says-whoop-isnt-connected). |
+| `Credentials:` | `missing (run whoop-mcp auth)` | No Client ID and Secret in `WHOOP_CLIENT_ID` and `WHOOP_CLIENT_SECRET`, and none saved in `credentials.json`. Run `whoop-mcp auth`. |
+| `Tokens:` | `missing (run whoop-mcp auth)` | No `tokens.json` in the config folder (or at `TOKEN_STORE_PATH`, if you set it). Run `whoop-mcp auth`. |
+| `WHOOP API:` | `failed (No refresh token. ...)` | See [No refresh token](#no-refresh-token). |
+| `WHOOP API:` | `failed (Refresh failed: <status> <WHOOP's reply>. ...)` | See [Refresh failed](#refresh-failed). |
+| `WHOOP API:` | `failed (WHOOP API <status> on /developer/v2/user/measurement/body: <WHOOP's reply>)` | WHOOP answered but refused the call. `429` is the [rate limit](#whoop-api-429). `401` means WHOOP rejected the token even after a refresh: run `whoop-mcp auth` again. |
+
+If either `Credentials` or `Tokens` is missing, `doctor` stops there and doesn't call WHOOP.
+
+### Doctor works in a terminal, but the client says WHOOP isn't connected
+
+**Symptom:** `doctor` in your terminal is all OK, but tools in your client fail with [No refresh token](#no-refresh-token), or the client's log shows "whoop-mcp: no WHOOP credentials found. Run `whoop-mcp auth` in a terminal to connect WHOOP."
+
+**Cause:** your client starts whoop-mcp with its own environment, which can differ from your terminal's. whoop-mcp picks its config folder in this order:
+
+1. `WHOOP_MCP_HOME`, if set.
+2. Windows: `%APPDATA%\whoop-mcp`.
+3. Elsewhere: `$XDG_CONFIG_HOME/whoop-mcp`, else `~/.config/whoop-mcp` (macOS included).
+
+If your terminal sets one of these variables and the client doesn't, the client looks in another folder and finds nothing. The same happens if you set `WHOOP_CLIENT_ID` and `WHOOP_CLIENT_SECRET` in your terminal: see [Credentials set as environment variables weren't saved](#credentials-set-as-environment-variables-werent-saved).
+
+**Fix:** tell the client where the folder is. Copy the `Config folder:` path that `doctor` prints and add it as `WHOOP_MCP_HOME` in the server's environment settings.
+
+Claude Desktop, Cursor and other clients that use `mcpServers` JSON (keep any extra field your client's guide shows, such as Cursor's `"type": "stdio"`):
+
+```json
+{
+  "mcpServers": {
+    "whoop": {
+      "command": "uvx",
+      "args": ["mcp-whoop"],
+      "env": { "WHOOP_MCP_HOME": "/Users/you/.config/whoop-mcp" }
+    }
+  }
+}
+```
+
+Codex (`~/.codex/config.toml`):
+
+```toml
+[mcp_servers.whoop]
+command = "uvx"
+args = ["mcp-whoop"]
+env = { WHOOP_MCP_HOME = "/Users/you/.config/whoop-mcp" }
+```
+
+Restart the client afterwards. Other clients have a similar setting; check their docs.
+
+## Setting up the WHOOP developer app
+
+These steps follow WHOOP's developer docs (links at the bottom of this section).
+
+- **Where:** sign in at <https://developer.whoop.com> with your WHOOP account. The dashboard asks you to create a Team before your first app.
+- **Limit:** you can create up to 5 apps.
+- **Redirect URL:** each app needs at least one, and WHOOP says "The redirect URI on your OAuth authorization request must match the value in the Developer Dashboard." For local mode, add exactly `http://localhost:8765/callback`. You can add more than one, for example a hosted-mode URL as well.
+- **Scopes:** tick all six read scopes: profile, body measurement, cycles, recovery, sleep, workout. whoop-mcp asks for every one of them (`read:profile`, `read:body_measurement`, `read:cycles`, `read:sleep`, `read:recovery`, `read:workout`) plus `offline`, which WHOOP requires before it issues a refresh token.
+- **Client ID and Secret:** shown after you create the app. You can see them again later by opening the app from the Apps section.
+- **Editing:** open the app and click the pencil icon. Changes to the redirect URL or scopes apply the next time you run `whoop-mcp auth`.
+- **Member limit:** new apps start on WHOOP's Sandbox tier, which allows up to 10 WHOOP members and needs no request. A personal app only ever has you.
+
+Sources: <https://developer.whoop.com/docs/developing/getting-started>, <https://developer.whoop.com/docs/developing/oauth>, <https://developer.whoop.com/api/> (scopes), <https://developer.whoop.com/docs/developing/app-approval> (checked Dec 2026).
+
+## Signing in with `whoop-mcp auth`
+
+`auth` asks for your Client ID and Secret (unless it already has them), prints the redirect URL it uses, opens WHOOP's consent page and waits up to 5 minutes on a local listener for WHOOP to send your browser back.
+
+The Client Secret prompt is hidden: nothing appears as you type or paste. That's expected.
+
+### "Not connected: Timed out waiting for WHOOP. Run auth again."
+
+**Cause:** your browser never came back to the local listener. Usually the redirect URL in your WHOOP app doesn't match the one `auth` uses. WHOOP won't send your browser to a redirect URL that isn't registered, so you see an error page instead. `auth` prints the URL it uses on the line "Your WHOOP app's Redirect URL must be exactly: `<url>`". Other causes: a wrong Client ID, or not finishing within 5 minutes.
+
+**Fix:**
+
+1. In the Developer Dashboard, open your app and check its redirect URLs. One must be exactly `http://localhost:8765/callback`: `http`, not `https`; `localhost`; port `8765`; path `/callback`; no trailing slash.
+2. If you registered a different local URL, such as `http://127.0.0.1:8765/callback`, pass it: `whoop-mcp auth --redirect-uri http://127.0.0.1:8765/callback`, or set `WHOOP_REDIRECT_URI`.
+3. If you suspect the Client ID, run `whoop-mcp auth --reset` to enter both values again.
+4. If no browser opened, copy the link `auth` prints into your browser. `--no-browser` prints the link without trying to open one.
+
+### "Not connected: WHOOP did not grant access (`<code>`)."
+
+**Cause:** WHOOP sent your browser back with an error instead of an authorization code. The code in brackets is a standard OAuth 2.0 error code ([RFC 6749, section 4.1.2.1](https://www.rfc-editor.org/rfc/rfc6749#section-4.1.2.1)):
+
+| Code | Usual cause | Fix |
+|---|---|---|
+| `access_denied` | You declined on WHOOP's consent page. | Run `whoop-mcp auth` again and approve. |
+| `invalid_scope` | Your app doesn't allow every scope whoop-mcp asks for. | Tick all six read scopes on your app ([list above](#setting-up-the-whoop-developer-app)). If your app's scope list also offers `offline`, tick it too. Then run `auth` again. |
+| `unauthorized_client`, `invalid_request` | The Client ID or redirect URL doesn't fit the app. | Check both, then `whoop-mcp auth --reset`. |
+| `no code returned` | WHOOP came back with neither a code nor an error. | Run `auth` again. |
+
+### "Not connected: The sign-in reply did not match this request. Run auth again."
+
+**Cause:** the reply carried the security code (OAuth `state`) of a different sign-in attempt, for example from an old WHOOP tab or an earlier `auth` run.
+
+**Fix:** close any old WHOOP consent tabs and run `whoop-mcp auth` once.
+
+### "Not connected: Token exchange failed: `<status>` `<WHOOP's reply>`"
+
+**Cause:** you approved, but WHOOP refused to swap the authorization code for tokens. A wrong Client Secret is the usual reason: a stray character from pasting, or the secret of a different app.
+
+**Fix:** run `whoop-mcp auth --reset` and paste the Client ID and Secret again, copied from the app in the Developer Dashboard.
+
+### "Not connected: Local sign-in needs a redirect URI like http://localhost:8765/callback (got '`<url>`')."
+
+**Cause:** `--redirect-uri` or `WHOOP_REDIRECT_URI` is set to something the local listener can't serve. It must be `http` on `localhost` or `127.0.0.1`. An `https://YOUR-HOST/auth/callback` URL belongs to [hosted mode](#hosted-mode-and-claudeai-custom-connectors).
+
+**Fix:** pass a local URL that is also registered on your app, or unset `WHOOP_REDIRECT_URI` to use the default.
+
+### Port 8765 is already in use
+
+**Symptom:** after the browser opens, `auth` stops with a Python traceback ending in `OSError: [Errno 98] Address already in use` (Linux), `[Errno 48]` (macOS) or `[WinError 10048]` (Windows).
+
+**Cause:** something else already listens on port 8765: often another `whoop-mcp auth` that is still waiting, or an unrelated program.
+
+**Fix:**
+
+1. Stop the other `auth` (Ctrl+C in its terminal), or wait up to 5 minutes for it to time out.
+2. To see what holds the port: `lsof -i :8765` (macOS, Linux) or `netstat -ano | findstr :8765` (Windows).
+3. Or use another port: add `http://localhost:8766/callback` as an extra redirect URL on your WHOOP app, then run `whoop-mcp auth --redirect-uri http://localhost:8766/callback`.
+
+Only sign-in uses a port. The MCP server itself talks to your client over stdio and doesn't listen on any port.
+
+### Credentials set as environment variables weren't saved
+
+**Symptom:** `doctor` in your terminal says `Credentials:   found`, but the client's log says "whoop-mcp: no WHOOP credentials found. Run `whoop-mcp auth` in a terminal to connect WHOOP."
+
+**Cause:** when `WHOOP_CLIENT_ID` and `WHOOP_CLIENT_SECRET` are both set, `auth` uses them and doesn't write `credentials.json`. Your client doesn't have those variables.
+
+**Fix:** run `whoop-mcp auth --reset` in the same terminal. With `--reset`, `auth` saves the values (from the variables, or from what you type). Or add both variables to the client's environment settings, the same way as `WHOOP_MCP_HOME` [above](#doctor-works-in-a-terminal-but-the-client-says-whoop-isnt-connected).
+
+The Claude Desktop extension's optional Client ID and Client Secret settings may be left empty: an empty setting doesn't hide the saved file.
+
+## Errors from tools in your client
+
+Clients usually show a failed tool as "Error executing tool `<tool>`: `<message>`". `get_today` instead returns the message under `current_cycle_error`, `latest_recovery_error` or `last_sleep_error`.
+
+<a id="no-refresh-token"></a>
+
+### "No refresh token. Run `whoop-mcp auth` in a terminal to connect WHOOP."
+
+**Cause:** there's no usable refresh token in `tokens.json`. Either you never signed in, you ran `whoop-mcp logout`, or the client is [looking in a different config folder](#doctor-works-in-a-terminal-but-the-client-says-whoop-isnt-connected). If it worked for about an hour after signing in and then stopped, WHOOP didn't issue a refresh token: it only does when the `offline` scope is granted.
+
+**Fix:** run `whoop-mcp auth`, then `whoop-mcp doctor`. If `doctor` passes but the client still fails, it's the config folder. If it keeps stopping after an hour, check your app's scopes for an `offline` option and run `auth` again.
+
+<a id="refresh-failed"></a>
+
+### "Refresh failed: `<status>` `<WHOOP's reply>`. Run `whoop-mcp auth` in a terminal to connect WHOOP."
+
+**Cause:** WHOOP refused the stored refresh token. WHOOP replaces the refresh token every time it's used. Its docs say "the refresh token from the refresh response is now the valid refresh token", and a second request with the old one fails. whoop-mcp saves each new token to `tokens.json`, and every running copy re-reads that file when it changes. On macOS and Linux a refresh also holds a lock file, so two copies don't refresh with the same token. On Windows there is no such lock, so two copies that refresh at the same moment can still collide, and one of them fails. Two copies means two MCP clients, two sessions of a client that starts its own copy per session (such as two Claude Code terminals), or `whoop-mcp doctor` refreshing while a client is open. It also happens if you deleted the WHOOP app or switched to another app's credentials.
+
+**Fix:**
+
+1. Quit the client that shows the error completely and start it again, so whoop-mcp reloads `tokens.json`. Then ask again.
+2. If it still fails, or `doctor` shows `Refresh failed` too, run `whoop-mcp auth`.
+3. On Windows, to avoid repeats, keep one client using WHOOP at a time.
+
+Source for token rotation: <https://developer.whoop.com/docs/developing/oauth> (checked Dec 2026).
+
+<a id="whoop-api-429"></a>
+
+### "WHOOP API 429 on `<path>`: `<WHOOP's reply>`"
+
+**Cause:** WHOOP's rate limit. By default WHOOP allows 100 requests per minute and 10,000 per day, and answers `429 - Too Many Requests` past that. whoop-mcp doesn't retry. Tools that cover long windows page through WHOOP 25 records at a time for several record types, For someone who wears WHOOP daily, one 90-day `get_trends` call makes about 15 requests and one 26-week `get_weekly_summary` about 30, so a few in a row can reach the per-minute limit.
+
+**Fix:** wait a minute and ask again, or ask about a shorter window. The limits apply to your developer app, so a hosted and a local setup that share one app also share the limit. WHOOP can raise them: open your app in the Developer Dashboard, click **Open Request** and choose **Rate limit increase**.
+
+Source: <https://developer.whoop.com/docs/developing/rate-limiting> (checked Dec 2026).
+
+### "WHOOP API 401 on `<path>`: `<WHOOP's reply>`"
+
+**Cause:** on a 401, whoop-mcp refreshes the access token once and retries. This error means WHOOP refused the new token too.
+
+**Fix:** run `whoop-mcp doctor`, then `whoop-mcp auth` if it fails.
+
+### "WHOOP API 404 on `<path>`"
+
+**Cause:** usually from `get_workout`, `get_sleep`, `get_cycle` or `get_recovery_for_cycle` with an id WHOOP doesn't have for you. Workout and sleep ids are UUIDs, cycle ids are numbers.
+
+**Fix:** ask for the recent list first (`get_recent_workouts`, `get_recent_sleep`, `get_recent_cycles`) and use an id from it.
+
+### Dates look a day off
+
+**Cause:** every tool works in UTC. `days` windows count back from now in UTC, and `get_weekly_summary` weeks start on Monday, UTC.
+
+**Fix:** depending on your time zone, UTC is on a different date from yours for part of each day. Keep that in mind, or ask your client to convert times to your time zone.
+
+### `get_strain_vs_next_night` returns a message instead of numbers
+
+**Symptom:** "Not enough data to compare: each group needs at least 4 paired days, and this window has `<n>` high-strain and `<n>` lower-strain days. Try a longer window."
+
+**Fix:** ask for a longer window, up to 90 days.
+
+## Installing and starting: uv, uvx, git
+
+### `uvx: command not found` (or "not recognized" on Windows)
+
+**Cause:** uv isn't installed, or your shell can't find it yet.
+
+**Fix:** install uv from <https://docs.astral.sh/uv/getting-started/installation/>, then open a new terminal. The standalone installer puts `uv` and `uvx` in `~/.local/bin` (Windows: `%USERPROFILE%\.local\bin`) and can add that folder to your shell's `PATH`. Homebrew, WinGet and pipx put it elsewhere; `which uvx` (macOS, Linux) or `where uvx` (Windows) shows where.
+
+If you prefer pipx: `pipx install mcp-whoop`, then use `whoop-mcp` (or its full path) as the client's `command` with no `args`.
+
+### Your client can't find `uvx`, though your terminal can
+
+**Cause:** apps started from the Dock, Start menu or a launcher often get a shorter `PATH` than your terminal, so they don't see `~/.local/bin` or Homebrew's folder.
+
+**Fix:** replace `"uvx"` in the client config with the full path that `which uvx` or `where uvx` prints, for example `"/Users/you/.local/bin/uvx"`. On Windows, see [Windows](#windows) for how to write the path in JSON.
+
+### "Git executable not found. Ensure that Git is installed and available."
+
+**Cause:** this is uv's message. Installing from source (`--from git+https://github.com/workblock100/whoop-mcp`) needs Git to fetch the code. The PyPI form, `uvx mcp-whoop`, does not.
+
+**Fix:** use `uvx mcp-whoop`, or install Git (<https://git-scm.com/install/>) and open a new terminal.
+
+### The first start is slow or times out
+
+**Cause:** on first run, uv downloads the source, builds it and installs the dependencies (and Python, if needed). Some clients stop waiting before that's done. Codex, for example, waits 10 seconds by default.
+
+**Fix:** run the server once in a terminal so uv caches it: `uvx mcp-whoop --version` should print `whoop-mcp <version>`. Then restart the client. For Codex you can also add `startup_timeout_sec = 30` under `[mcp_servers.whoop]` ([Codex guide](clients/codex.md)).
+
+### Running `whoop-mcp` in a terminal seems to hang
+
+**Cause:** with no command, `whoop-mcp` is the MCP server. It waits silently for an MCP client on stdin. That's what your client launches.
+
+**Fix:** press Ctrl+C. To check your setup by hand, use `whoop-mcp doctor`.
+
+## Your client doesn't show the tools
+
+Work through these in order:
+
+1. **Restart the client completely.** Quit it, then open it again. In Claude Desktop, closing the window is not enough.
+2. **Check the config file is valid.** A missing comma or brace in JSON, or a quoting mistake in TOML, is the usual cause. VS Code uses a different shape from the other JSON clients; see its guide.
+3. **Check the scope or project.** Claude Code's default `local` scope only applies to the current project, so add it with `--scope user` to use it everywhere. Codex reads a project's `.codex/config.toml` only for trusted projects.
+4. **Warm the uv cache** as in [The first start is slow](#the-first-start-is-slow-or-times-out).
+5. **Read the client's log** for the server's own output. whoop-mcp writes its messages to stderr, which most clients log.
+6. **Run `whoop-mcp doctor`.** If the tools appear but every call fails, the server started without credentials or tokens: see [Doctor works in a terminal, but the client says WHOOP isn't connected](#doctor-works-in-a-terminal-but-the-client-says-whoop-isnt-connected).
+
+Where to look, per client. Each guide lists the official docs it follows, and those docs are the source for client menus, file locations and logs:
+
+| Client | Our guide | Where to check | Official docs |
+|---|---|---|---|
+| Codex CLI and IDE extension | [codex.md](clients/codex.md) | `codex mcp list`; `/mcp` in the Codex TUI | <https://learn.chatgpt.com/docs/extend/mcp> |
+| Claude Code | [claude-code.md](clients/claude-code.md) | `claude mcp list`, `claude mcp get whoop`; `/mcp` inside Claude Code | <https://code.claude.com/docs/en/mcp> |
+| Claude Desktop | [claude-desktop.md](clients/claude-desktop.md) | Logs in `~/Library/Logs/Claude` (macOS): `mcp.log` and `mcp-server-whoop.log`. Windows locations are in the guide | <https://modelcontextprotocol.io/docs/develop/connect-local-servers>, <https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop> |
+| Cursor | [cursor.md](clients/cursor.md) | The `whoop` toggle under **Customize**; Output panel, **MCP Logs** | <https://docs.grok.com/build/agents-window/mcp> (where `cursor.com/docs/mcp` now redirects) |
+| VS Code | [vscode.md](clients/vscode.md) | Accept trust and startup prompts; expand a tool call in chat; the server's output | <https://code.visualstudio.com/docs/agent-customization/mcp-servers> |
+| claude.ai web and mobile | [claude-ai.md](clients/claude-ai.md) | See [Hosted mode](#hosted-mode-and-claudeai-custom-connectors) | <https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp> |
+
+## Windows
+
+- **Config folder:** `%APPDATA%\whoop-mcp`, usually `C:\Users\you\AppData\Roaming\whoop-mcp`. It holds `credentials.json` and `tokens.json`. As on macOS and Linux, they are owner-only: whoop-mcp gives each file an access list that lets only your account and SYSTEM open it.
+- **Backslashes in JSON:** write each `\` in a path as `\\`, for example `"C:\\Users\\you\\.local\\bin\\uvx.exe"`. Forward slashes also work in most Windows paths.
+- **`${APPDATA}` in an error or path:** the MCP docs note that a server's logs can show an unexpanded `${APPDATA}` on Windows. If whoop-mcp gets that value, it looks for its files in the wrong place. Set `WHOOP_MCP_HOME` in the server's `env` to the full folder path, for example `"WHOOP_MCP_HOME": "C:\\Users\\you\\AppData\\Roaming\\whoop-mcp"` (see [the example above](#doctor-works-in-a-terminal-but-the-client-says-whoop-isnt-connected)).
+- **WSL:** whoop-mcp run inside WSL uses the Linux folder (`~/.config/whoop-mcp`), not `%APPDATA%`. Run `whoop-mcp auth` on the same side, Windows or WSL, as the client that starts the server.
+- **Claude Desktop logs:** see the [Claude Desktop guide](clients/claude-desktop.md#if-it-does-not-show-up), which lists both Windows log folders.
+- **Port in use:** the Windows message is `[WinError 10048]`. See [Port 8765 is already in use](#port-8765-is-already-in-use).
+
+Source for `${APPDATA}`: <https://modelcontextprotocol.io/docs/develop/connect-local-servers> (checked Dec 2026).
+
+## Hosted mode and claude.ai custom connectors
+
+Hosted mode is set up in the README's [Hosted mode](../README.md#hosted-mode-claudeai-web-and-mobile) section, and the claude.ai side in the [claude.ai guide](clients/claude-ai.md).
+
+### The server exits on start
+
+It prints one of these messages and stops:
+
+| Message | Fix |
+|---|---|
+| `WHOOP_CLIENT_ID and WHOOP_CLIENT_SECRET are required.` | Set both, for example with `fly secrets set`. |
+| `PUBLIC_URL is required (your deployed https URL, no trailing slash).` | Set `PUBLIC_URL` to the address people reach, such as `https://whoop-mcp-yourname.fly.dev`. |
+| `MCP_SECRET must be set to a long random string (>=24 chars). Generate with: python -c "import secrets; print(secrets.token_urlsafe(32))"` | Generate one with that command and set it. |
+
+### "Incorrect connector secret" on `/auth`
+
+**Fix:** enter the exact value of `MCP_SECRET`, not the whole connector URL.
+
+### WHOOP shows an error instead of the consent page
+
+**Cause:** the redirect URL on your WHOOP app must be exactly `PUBLIC_URL` plus `/auth/callback`, for example `https://whoop-mcp-yourname.fly.dev/auth/callback`.
+
+**Fix:** add that URL to your app in the Developer Dashboard. If `PUBLIC_URL` changes, update it in both places.
+
+### "Authorization expired or was declined."
+
+**Cause:** one of these:
+
+- You declined on WHOOP's page.
+- More than 10 minutes passed between entering the secret and approving.
+- The server restarted in between, or a second instance received the callback. Pending sign-ins live in the server's memory, so the callback must reach the same running instance.
+
+**Fix:** open `/auth` and try again. Run a single instance: the README's Fly.io steps use `fly deploy --ha=false` for this reason.
+
+### "WHOOP authorization failed. Check the app credentials and callback URL."
+
+**Cause:** WHOOP refused to swap the code for tokens. Usually `WHOOP_CLIENT_SECRET` or `WHOOP_CLIENT_ID` is wrong.
+
+**Fix:** copy both again from the Developer Dashboard, update the secrets, redeploy and visit `/auth`.
+
+### claude.ai can't connect, or shows no tools
+
+1. **Check the URL.** It must be `https://YOUR-HOST/<MCP_SECRET>/mcp`, with your real secret and `/mcp` at the end. A wrong secret or a missing `/mcp` gets a 404.
+2. **Check the server is up:** `https://YOUR-HOST/health` should return `{"ok":true}`.
+3. **HTTPS on port 443.** Anthropic's docs say claude.ai only reaches servers on the public internet over HTTPS on port 443.
+4. **Sign-in method.** When adding the connector, choose **No sign-in**. The secret in the URL is what protects it.
+5. **Turn it on in the chat:** **+**, **Connectors**, then the WHOOP connector.
+6. **Plan limits:** on Team and Enterprise plans only Owners and Primary Owners can add custom connectors. See the [claude.ai guide](clients/claude-ai.md).
+
+### Tools say "No refresh token. Visit /auth on your server to reconnect WHOOP."
+
+**Cause:** the server has no tokens. Either you haven't finished `/auth` yet, or the tokens were lost on restart because the token file isn't on persistent storage. The Docker image keeps them at `/data/tokens.json` (its `TOKEN_STORE_PATH`). `python server.py` without that variable uses `./tokens.json`.
+
+**Fix:** visit `/auth`. If it happens after every restart or deploy, put the tokens on a volume. The Docker image and `fly.toml` use `/data/tokens.json`, with the Fly volume `whoop_data` mounted at `/data`. With plain Docker, mount a volume at `/data`.
+
+### Tools say "Refresh failed: `<status>` `<WHOOP's reply>`. Visit /auth on your server to reconnect WHOOP."
+
+**Cause:** WHOOP refused the stored refresh token (see [Refresh failed](#refresh-failed) for how rotation works). In hosted mode, check `WHOOP_REFRESH_TOKEN` too: the server falls back to it whenever no token is stored, but it stops working after the first refresh. If the token file is lost, that old value fails.
+
+**Fix:** remove `WHOOP_REFRESH_TOKEN` if you set it (`fly secrets unset WHOOP_REFRESH_TOKEN` on Fly.io), make sure tokens are on a volume, and visit `/auth`.
+
+### Testing with `start.sh` and a cloudflared tunnel
+
+The tunnel's address changes every time it restarts. `start.sh` updates `PUBLIC_URL` in `.env` for you, but you have to update the redirect URL on your WHOOP app and the connector URL in claude.ai yourself.
+
+### The connector URL leaked
+
+Anyone holding the full URL can read the linked account's data. Set a new `MCP_SECRET`, redeploy, then remove the connector in claude.ai and add it again with the new URL.
+
+## Still stuck
+
+Open a [setup question](https://github.com/workblock100/whoop-mcp/issues/new/choose). Include the output of `whoop-mcp doctor`, your client and its version, and your OS. Don't include tokens, your Client Secret, connector URLs or real health data.
+
+For security problems, follow [SECURITY.md](../SECURITY.md) instead of opening an issue.
+
+See also the [FAQ](faq.md).

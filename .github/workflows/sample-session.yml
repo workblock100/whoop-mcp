@@ -1,0 +1,31 @@
+name: Sample session
+
+# Regenerates docs/sample-session.md with scripts/gen_sample_session.py and fails if the
+# committed page differs. The script starts `python -m whoop_mcp demo` (made-up sample data,
+# clock fixed with WHOOP_MCP_DEMO_NOW) over stdio with the MCP Python SDK client and records
+# what the tools return. Nothing here signs in to WHOOP or calls its API.
+#
+# If this fails after a change to the tools, run `python scripts/gen_sample_session.py` and
+# commit the updated page.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - name: Check docs/sample-session.md matches a fresh run of the demo server
+        run: python scripts/gen_sample_session.py --check

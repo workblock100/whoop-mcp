@@ -1,12 +1,12 @@
 import io
 import os
-import stat
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
+from private_files import assert_owner_only
 from whoop_mcp import cli, config
 
 
@@ -26,8 +26,11 @@ class ConfigTests(unittest.TestCase):
         self.assertIsNone(config.load_credentials())
         path = config.save_credentials("id-1", "secret-1")
         self.assertEqual(config.load_credentials(), ("id-1", "secret-1"))
-        if os.name == "posix":
-            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+        assert_owner_only(self, path)
+        # Saving again replaces the file; the copy that takes its place must be private too.
+        config.save_credentials("id-2", "secret-2")
+        self.assertEqual(config.load_credentials(), ("id-2", "secret-2"))
+        assert_owner_only(self, path)
 
     def test_environment_wins_over_saved_file(self):
         config.save_credentials("file-id", "file-secret")

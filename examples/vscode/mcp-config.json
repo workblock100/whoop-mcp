@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "whoop": {
+      "type": "stdio",
+      "command": "uvx",
+      "args": ["mcp-whoop"],
+      "tools": ["*"]
+    }
+  }
+}
