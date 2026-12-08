@@ -1,14 +1,22 @@
 """WHOOP API v2 client with OAuth refresh-token rotation.
 
 WHOOP rotates refresh tokens on every refresh: each call to /oauth/oauth2/token
-returns a NEW refresh_token that invalidates the old one. The latest token is
-persisted to disk so restarts don't lose auth.
+returns a NEW refresh_token that invalidates the old one (and the old access
+token). The latest token is persisted to disk so restarts don't lose auth.
+
+Several processes can share one token file (each MCP client starts its own
+local server), so the file, not memory, is the source of truth: the store
+re-reads it when it changes, and refreshes hold a lock on a sibling `.lock`
+file (POSIX) so two processes never spend the same refresh token.
 """
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
+import os
 import time
+from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
@@ -17,12 +25,24 @@ import httpx
 
 from .config import write_private_json
 
+try:  # POSIX only; on Windows the in-process lock and file re-reads still apply.
+    import fcntl
+except ImportError:  # pragma: no cover - Windows
+    fcntl = None  # type: ignore[assignment]
+
 WHOOP_API_BASE = "https://api.prod.whoop.com"
 TOKEN_URL = f"{WHOOP_API_BASE}/oauth/oauth2/token"
 AUTH_URL = f"{WHOOP_API_BASE}/oauth/oauth2/auth"
 
 # WHOOP caps collection pages at 25 records.
 MAX_PAGE_SIZE = 25
+
+# Longest piece of a WHOOP error reply quoted in an exception message.
+MAX_ERROR_DETAIL = 300
+
+# How long to wait for another process's refresh before going ahead anyway. Longer than the
+# HTTP timeout, so a healthy refresh always finishes first; a hung process can't block forever.
+REFRESH_LOCK_TIMEOUT = 45.0
 
 DEFAULT_SCOPES = [
     "read:profile",
@@ -39,6 +59,38 @@ class WhoopAuthError(Exception):
     pass
 
 
+def _error_detail(resp: httpx.Response, *secrets: str | None) -> str:
+    """A short description of a failed WHOOP reply that is safe to show and log.
+
+    Prefers the OAuth `error`/`error_description` fields, drops control characters, caps the
+    length and blanks out any of `secrets` (tokens, client secret) the reply echoes back.
+    """
+    try:
+        body = resp.json()
+    except ValueError:
+        body = None
+    if isinstance(body, dict) and (body.get("error") or body.get("message")):
+        parts = [str(body.get("error") or body.get("message"))]
+        if body.get("error_description"):
+            parts.append(str(body["error_description"]))
+        text = ": ".join(parts)
+    else:
+        text = resp.text
+    for secret in secrets:
+        if secret:
+            text = text.replace(secret, "[redacted]")
+    text = " ".join("".join(ch if ch.isprintable() else " " for ch in text).split())
+    if len(text) > MAX_ERROR_DETAIL:
+        text = text[:MAX_ERROR_DETAIL] + "..."
+    return text
+
+
+def _consume_exception(task: asyncio.Task) -> None:
+    """Mark a refresh task's exception as seen; its callers already got it, if any were left."""
+    if not task.cancelled():
+        task.exception()
+
+
 class TokenStore:
     """JSON-file-backed store for the rotating WHOOP refresh token and cached access token."""
 
@@ -46,35 +98,99 @@ class TokenStore:
         self.path = Path(path)
         self._lock = asyncio.Lock()
         self._cache: dict[str, Any] = {}
+        self._stamp: tuple[int, int, int] | None = None
         self._load()
 
+    def _file_stamp(self) -> tuple[int, int, int] | None:
+        try:
+            info = self.path.stat()
+        except OSError:
+            return None
+        return (info.st_mtime_ns, info.st_size, info.st_ino)
+
     def _load(self) -> None:
-        if self.path.exists():
-            try:
-                self._cache = json.loads(self.path.read_text(encoding="utf-8"))
-            except json.JSONDecodeError:
-                self._cache = {}
+        self._stamp = self._file_stamp()
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            data = {}
+        self._cache = data if isinstance(data, dict) else {}
+
+    def _reload_if_changed(self) -> None:
+        """Pick up tokens another process wrote since this one last read or wrote the file.
+
+        Only a change on disk triggers a reload, so a write that failed here never makes this
+        process fall back to an older refresh token.
+        """
+        if self._file_stamp() != self._stamp:
+            self._load()
 
     def _save(self) -> None:
         write_private_json(self.path, self._cache)
+        self._stamp = self._file_stamp()
 
     def has_refresh_token(self) -> bool:
         return bool(self._cache.get("refresh_token"))
 
     async def get(self) -> dict[str, Any]:
         async with self._lock:
+            self._reload_if_changed()
             return dict(self._cache)
 
     async def update(self, **fields: Any) -> None:
         async with self._lock:
+            self._reload_if_changed()
             self._cache.update(fields)
             self._save()
+
+    async def discard_access_token(self, rejected: str) -> None:
+        """Forget an access token WHOOP rejected, unless a newer one has already replaced it."""
+        async with self._lock:
+            self._reload_if_changed()
+            if self._cache.get("access_token") == rejected:
+                self._cache.update(access_token=None, expires_at=0)
+                self._save()
 
     async def clear(self) -> None:
         async with self._lock:
             self._cache = {}
             if self.path.exists():
                 self.path.unlink()
+            self._stamp = None
+
+    @contextlib.asynccontextmanager
+    async def refresh_lock(self) -> AsyncIterator[None]:
+        """Hold an exclusive lock on `<token file>.lock` while refreshing (POSIX).
+
+        WHOOP accepts a refresh token once; a second process refreshing with the same token
+        would fail. Polls a non-blocking flock so the event loop stays free and a cancelled
+        wait leaves nothing behind.
+        """
+        fd = None
+        if fcntl is not None:
+            flags = os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)
+            try:
+                fd = os.open(f"{self.path}.lock", flags, 0o600)
+            except OSError:  # folder missing or read-only: no other process can share it
+                fd = None
+        if fd is None:
+            yield
+            return
+        try:
+            deadline = time.monotonic() + REFRESH_LOCK_TIMEOUT
+            while True:
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    if time.monotonic() >= deadline:
+                        break
+                    await asyncio.sleep(0.05)
+                except OSError:  # no flock on this filesystem: go ahead unlocked
+                    break
+            yield
+        finally:
+            os.close(fd)  # closing the descriptor releases the lock
 
 
 class WhoopClient:
@@ -92,47 +208,92 @@ class WhoopClient:
         self.bootstrap_refresh_token = bootstrap_refresh_token
         self.auth_hint = auth_hint
         self._http = httpx.AsyncClient(timeout=30.0)
-        self._refresh_lock = asyncio.Lock()
+        self._refresh_task: asyncio.Task[str] | None = None
 
     async def aclose(self) -> None:
         await self._http.aclose()
 
     async def exchange_code(self, code: str, redirect_uri: str) -> dict[str, Any]:
-        """Exchange an authorization code for tokens (initial OAuth completion)."""
-        resp = await self._http.post(
-            TOKEN_URL,
-            data={
-                "grant_type": "authorization_code",
-                "code": code,
-                "redirect_uri": redirect_uri,
-                "client_id": self.client_id,
-                "client_secret": self.client_secret,
-            },
-            headers={"Content-Type": "application/x-www-form-urlencoded"},
-        )
+        """Exchange an authorization code for tokens (initial OAuth completion).
+
+        Every failure, a network one included, raises WhoopAuthError, so a sign-in page can
+        show its error instead of failing with a server error.
+        """
+        try:
+            resp = await self._http.post(
+                TOKEN_URL,
+                data={
+                    "grant_type": "authorization_code",
+                    "code": code,
+                    "redirect_uri": redirect_uri,
+                    "client_id": self.client_id,
+                    "client_secret": self.client_secret,
+                },
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+            )
+        except httpx.HTTPError as exc:
+            # A timeout or network failure. Name only its kind: the exception carries the
+            # request, whose body holds the code and the client secret.
+            raise WhoopAuthError(
+                f"Token exchange failed: could not reach WHOOP ({type(exc).__name__})."
+            ) from None
         if resp.status_code >= 400:
-            raise WhoopAuthError(f"Token exchange failed: {resp.status_code} {resp.text}")
-        data = resp.json()
+            detail = _error_detail(resp, code, self.client_secret)
+            raise WhoopAuthError(f"Token exchange failed: {resp.status_code} {detail}")
+        try:
+            data = resp.json()
+        except ValueError:
+            data = None
+        if not isinstance(data, dict) or not data.get("access_token"):
+            # A proxy or captive portal page, or a reply in a shape WHOOP doesn't send.
+            raise WhoopAuthError(
+                f"Token exchange failed: WHOOP's {resp.status_code} reply held no access token."
+            )
         await self._persist_tokens(data)
         return data
 
-    async def _persist_tokens(self, data: dict[str, Any]) -> None:
+    async def _persist_tokens(
+        self, data: dict[str, Any], previous_refresh_token: str | None = None
+    ) -> None:
         expires_at = int(time.time()) + int(data.get("expires_in", 3600)) - 60
         await self.store.update(
             access_token=data["access_token"],
-            refresh_token=data.get("refresh_token"),
+            # A refresh reply without a new refresh token leaves the current one valid.
+            refresh_token=data.get("refresh_token") or previous_refresh_token,
             expires_at=expires_at,
             scope=data.get("scope", ""),
         )
 
     async def _refresh(self) -> str:
-        """Use the stored refresh token to get a new access token."""
-        async with self._refresh_lock:
+        """Get a new access token, at most one refresh at a time.
+
+        The refresh runs as its own task that callers wait on through asyncio.shield. WHOOP
+        invalidates the old refresh token as soon as it answers, so if a caller is cancelled
+        (an MCP client stops a tool call) mid-refresh, the new token must still be saved.
+        """
+        task = self._refresh_task
+        if task is None or task.done():
+            task = asyncio.get_running_loop().create_task(self._refresh_once())
+            task.add_done_callback(_consume_exception)
+            self._refresh_task = task
+        return await asyncio.shield(task)
+
+    def _usable_access(self, tokens: dict[str, Any]) -> str | None:
+        access = tokens.get("access_token")
+        if access and int(time.time()) < (tokens.get("expires_at") or 0):
+            return access
+        return None
+
+    async def _refresh_once(self) -> str:
+        tokens = await self.store.get()
+        if not (tokens.get("refresh_token") or self.bootstrap_refresh_token):
+            raise WhoopAuthError(f"No refresh token. {self.auth_hint}")
+
+        async with self.store.refresh_lock():
+            # Another process may have refreshed while this one waited: use its tokens.
             tokens = await self.store.get()
-            now = int(time.time())
-            access = tokens.get("access_token")
-            expires_at = tokens.get("expires_at", 0)
-            if access and now < expires_at:
+            access = self._usable_access(tokens)
+            if access:
                 return access
 
             refresh_token = tokens.get("refresh_token") or self.bootstrap_refresh_token
@@ -151,18 +312,17 @@ class WhoopClient:
                 headers={"Content-Type": "application/x-www-form-urlencoded"},
             )
             if resp.status_code >= 400:
+                detail = _error_detail(resp, refresh_token, self.client_secret)
                 raise WhoopAuthError(
-                    f"Refresh failed: {resp.status_code} {resp.text}. {self.auth_hint}"
+                    f"Refresh failed: {resp.status_code} {detail}. {self.auth_hint}"
                 )
             data = resp.json()
-            await self._persist_tokens(data)
+            await self._persist_tokens(data, previous_refresh_token=refresh_token)
             return data["access_token"]
 
     async def _access_token(self) -> str:
-        tokens = await self.store.get()
-        access = tokens.get("access_token")
-        expires_at = tokens.get("expires_at", 0)
-        if access and int(time.time()) < expires_at:
+        access = self._usable_access(await self.store.get())
+        if access:
             return access
         return await self._refresh()
 
@@ -172,6 +332,10 @@ class WhoopClient:
         params: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Authenticated GET against the WHOOP API. Retries once on 401 by forcing refresh."""
+        if not path.startswith("/"):
+            # Without the slash the path would run into the host part of the URL, and the
+            # bearer token could go to another server.
+            raise ValueError(f"WHOOP API paths start with '/', got {path[:40]!r}")
         url = f"{WHOOP_API_BASE}{path}"
         clean_params = {k: v for k, v in (params or {}).items() if v is not None}
 
@@ -183,10 +347,12 @@ class WhoopClient:
                 headers={"Authorization": f"Bearer {access}"},
             )
             if resp.status_code == 401 and attempt == 0:
-                await self.store.update(access_token=None, expires_at=0)
+                # Another process may already have replaced this token; keep its newer one.
+                await self.store.discard_access_token(access)
                 continue
             if resp.status_code >= 400:
-                raise WhoopAuthError(f"WHOOP API {resp.status_code} on {path}: {resp.text}")
+                detail = _error_detail(resp, access)
+                raise WhoopAuthError(f"WHOOP API {resp.status_code} on {path}: {detail}")
             return resp.json()
         raise WhoopAuthError(f"WHOOP API failed twice on {path}")
 
