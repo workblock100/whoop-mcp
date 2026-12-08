@@ -42,6 +42,25 @@ jobs:
           languages: ${{ matrix.language }}
           build-mode: none
       - name: Perform CodeQL analysis
+        id: analyze
         uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           category: "/language:${{ matrix.language }}"
+      # TEMPORARY, removed before review: print the results so the first run can be read.
+      - name: Print the results
+        env:
+          SARIF_DIR: ${{ steps.analyze.outputs.sarif-output }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib
+          for f in sorted(pathlib.Path(os.environ["SARIF_DIR"]).glob("*.sarif")):
+              doc = json.loads(f.read_text(encoding="utf-8"))
+              for run in doc["runs"]:
+                  results = run.get("results", [])
+                  print(f"{f.name}: {len(results)} results")
+                  for r in results:
+                      loc = r["locations"][0]["physicalLocation"] if r.get("locations") else {}
+                      uri = loc.get("artifactLocation", {}).get("uri")
+                      line = loc.get("region", {}).get("startLine")
+                      print(f'RESULT {r["ruleId"]} {r.get("level")} {uri}:{line} {r["message"]["text"][:300]!r}')
+          PY
