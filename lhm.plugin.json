@@ -1,0 +1,12 @@
+{
+  "identifier": "workblock100-whoop-mcp",
+  "name": "WHOOP MCP",
+  "version": "0.2.0",
+  "description": "Read-only MCP server for your own WHOOP data. Runs locally for Codex, Claude and Cursor.",
+  "category": "health-wellness",
+  "author": "workblock100",
+  "authorUrl": "https://github.com/workblock100",
+  "homepage": "https://github.com/workblock100/whoop-mcp",
+  "icon": "https://raw.githubusercontent.com/workblock100/whoop-mcp/main/icon.png",
+  "tags": ["whoop", "health", "hrv", "sleep", "recovery", "strain", "fitness", "wearable"]
+}

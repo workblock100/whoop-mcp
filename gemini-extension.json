@@ -1,0 +1,11 @@
+{
+  "name": "whoop-mcp",
+  "version": "0.2.0",
+  "description": "Read-only MCP server for your own WHOOP recovery, HRV, sleep, strain and workouts. Runs locally. Not affiliated with WHOOP.",
+  "mcpServers": {
+    "whoop": {
+      "command": "uvx",
+      "args": ["--from", "${extensionPath}", "whoop-mcp"]
+    }
+  }
+}
