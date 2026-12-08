@@ -1,0 +1,74 @@
+{
+  "baseline_days": 30,
+  "latest": {
+    "created_at": "2026-03-18T11:02:00.000Z",
+    "cycle_id": 900002,
+    "user_calibrating": true
+  },
+  "metrics": {
+    "recovery_score": {
+      "unit": "percent",
+      "latest": 54.0,
+      "baseline_days_with_data": 2,
+      "baseline_avg": null,
+      "baseline_sd": null,
+      "min_sd": 3.0,
+      "sd_used": null,
+      "usual_range": null,
+      "sd_from_baseline": null,
+      "status": "not_enough_history"
+    },
+    "hrv_rmssd_milli": {
+      "unit": "milliseconds",
+      "latest": 21.75,
+      "baseline_days_with_data": 2,
+      "baseline_avg": null,
+      "baseline_sd": null,
+      "min_sd": 2.0,
+      "sd_used": null,
+      "usual_range": null,
+      "sd_from_baseline": null,
+      "status": "not_enough_history"
+    },
+    "resting_heart_rate": {
+      "unit": "beats per minute",
+      "latest": 66.0,
+      "baseline_days_with_data": 2,
+      "baseline_avg": null,
+      "baseline_sd": null,
+      "min_sd": 1.0,
+      "sd_used": null,
+      "usual_range": null,
+      "sd_from_baseline": null,
+      "status": "not_enough_history"
+    },
+    "spo2_percentage": {
+      "unit": "percent",
+      "latest": 95.8,
+      "baseline_days_with_data": 1,
+      "baseline_avg": null,
+      "baseline_sd": null,
+      "min_sd": 0.5,
+      "sd_used": null,
+      "usual_range": null,
+      "sd_from_baseline": null,
+      "status": "not_enough_history"
+    },
+    "skin_temp_celsius": {
+      "unit": "degrees Celsius",
+      "latest": 33.24,
+      "baseline_days_with_data": 1,
+      "baseline_avg": null,
+      "baseline_sd": null,
+      "min_sd": 0.1,
+      "sd_used": null,
+      "usual_range": null,
+      "sd_from_baseline": null,
+      "status": "not_enough_history"
+    }
+  },
+  "outside_usual_range": [],
+  "caveat": "WHOOP marks the latest recovery as calibrating: WHOOP says it does not yet have enough data to give an accurate recovery. Treat this comparison as rough until calibration ends.",
+  "message": "Not enough history to compare: each metric needs at least 7 scored days in the 30 days before the latest recovery, and this window has 2. Try a longer baseline.",
+  "how_to_read": "Compares the newest scored recovery with your own scored recoveries from the 30 days before it. The usual range is your baseline average plus or minus 1.5 times sd_used. sd_used is the baseline standard deviation (baseline_sd), but never less than a small minimum for each metric (min_sd: recovery_score 3 (percent), hrv_rmssd_milli 2 (milliseconds), resting_heart_rate 1 (beats per minute), spo2_percentage 0.5 (percent), skin_temp_celsius 0.1 (degrees Celsius)), so a tiny change after a run of near-identical days is not flagged. sd_from_baseline is how many of sd_used the latest value is from your average (negative means lower). A metric needs at least 7 baseline days to be compared. When WHOOP marks the latest recovery as calibrating, caveat says so. This is a comparison with your own history, not a medical alert or diagnosis: one day outside your usual range is common and can follow travel, alcohol, a hard workout or a short night."
+}
