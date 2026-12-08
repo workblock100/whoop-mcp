@@ -136,7 +136,7 @@ def _restrict_to_current_user(path: Path) -> None:
     check(advapi32.ConvertSidToStringSidW(c_void_p.from_buffer(token_user), byref(sid_text)))
     try:
         # Protected (P): nothing inherited; full access (FA) for you and for SYSTEM (SY).
-        sddl = f"D:P(A;;FA;;;{ctypes.wstring_at(sid_text.value)})(A;;FA;;;SY)"
+        sddl = f"D:P(A;;FA;;;{ctypes.wstring_at(sid_text)})(A;;FA;;;SY)"
     finally:
         kernel32.LocalFree(sid_text)
     descriptor, dacl, present, defaulted = c_void_p(), c_void_p(), wintypes.BOOL(), wintypes.BOOL()
