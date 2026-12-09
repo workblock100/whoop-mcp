@@ -12,7 +12,9 @@ import shlex
 import stat
 import sys
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 DEFAULT_REDIRECT_URI = "http://localhost:8765/callback"
 
@@ -87,37 +89,53 @@ def ensure_private(path: Path) -> str | None:
     """Check that other users can't open an existing secrets file; return what was found.
 
     A file that was copied, restored from a backup or unzipped can arrive readable by others,
-    and stays so until whoop-mcp next rewrites it. On POSIX, if group or others have any
-    access, a file you own is set to 0600; one you don't own, or can't change, is left as it
-    is. Either is said once on stderr.
+    and stays so until whoop-mcp next rewrites it. On POSIX that means group or others have
+    any access, and the fix is mode 0600. On Windows it means the file's access list lets in
+    anyone but you and SYSTEM, and the fix is the list _create_private_file gives each file it
+    writes: you and SYSTEM only, nothing inherited from the folder. A file you own is fixed;
+    one you don't own, or can't change, is left as it is. Either is said once on stderr.
 
     Returns None when there is no file, else "private", "tightened" or "exposed"; on Windows
-    "unchecked": it doesn't read access lists there. write_private_json gives each file it
-    writes an owner-only list, but a file put there another way keeps the list it came with.
+    "unchecked" when the access list can't be read.
     """
     if sys.platform == "win32":
-        return "unchecked" if path.exists() else None
-    try:
-        info = path.stat()
-    except OSError:  # no file, or its folder can't be read: nothing to load either
-        return None
-    mode = stat.S_IMODE(info.st_mode)
-    if not mode & 0o077:
-        return "private"
-    if info.st_uid == os.geteuid():
         try:
-            os.chmod(path, 0o600)
+            access = _windows_access(path)
+            if access is None:
+                return None
+            owner, others = access
+            mine = (_windows_token_sid(TOKEN_USER), _windows_token_sid(TOKEN_OWNER))
+        except OSError:
+            return "unchecked"
+        if not others:
+            return "private"
+        found = "access list not limited to you and SYSTEM"
+        yours = owner in mine
+        command = _icacls_command(path, others)
+        result, tighten = "you and SYSTEM only", functools.partial(_make_windows_private, path)
+    else:
+        try:
+            info = path.stat()
+        except OSError:  # no file, or its folder can't be read: nothing to load either
+            return None
+        mode = stat.S_IMODE(info.st_mode)
+        if not mode & 0o077:
+            return "private"
+        found = f"mode {mode:04o}"
+        yours = info.st_uid == os.geteuid()
+        command = f"chmod 600 {shlex.quote(str(path))}"
+        result, tighten = "0600", functools.partial(os.chmod, path, 0o600)
+    if yours:
+        try:
+            tighten()
         except OSError as exc:
             problem, fix = f"changing that failed ({exc.strerror or exc})", "Run"
         else:
-            _notice(f"other users could open {path} (mode {mode:04o}); changed it to 0600.")
+            _notice(f"other users could open {path} ({found}); changed it to {result}.")
             return "tightened"
     else:
         problem, fix = "the file isn't yours, so whoop-mcp can't change that", "Have its owner run"
-    _notice(
-        f"warning: other users can open {path} (mode {mode:04o}), and {problem}. "
-        f"{fix}: chmod 600 {shlex.quote(str(path))}"
-    )
+    _notice(f"warning: other users can open {path} ({found}), and {problem}. {fix}: {command}")
     return "exposed"
 
 
@@ -191,6 +209,171 @@ def save_credentials(client_id: str, client_secret: str) -> Path:
     return path
 
 
+# Windows security identifiers and the constants the calls below use.
+SYSTEM_SID = "S-1-5-18"
+EVERYONE_SID = "S-1-1-0"
+TOKEN_USER, TOKEN_OWNER = 1, 4  # TOKEN_INFORMATION_CLASS: your account; the owner new files get
+SE_FILE_OBJECT = 1
+OWNER_SECURITY_INFORMATION, DACL_SECURITY_INFORMATION = 0x1, 0x4
+PROTECTED_DACL_SECURITY_INFORMATION = 0x80000000  # take nothing from the folder's list
+# Access control entry types that grant access. In ACCESS_ALLOWED (0) and
+# ACCESS_ALLOWED_CALLBACK (9) entries the account's SID follows a 4-byte header and a 4-byte
+# mask; the others (compound, and object entries for directory objects) are laid out otherwise.
+GRANTING_ACE_TYPES = {0, 4, 5, 9, 11}
+INHERIT_ONLY_ACE = 0x08  # an entry for files created inside a folder, not for this one
+
+
+# Each helper below starts with an assert on the platform, so mypy, which runs on Linux, skips
+# the Windows-only ctypes calls after it.
+
+
+@functools.cache
+def _windows_api() -> tuple[Any, Any, Callable[[int], None]]:
+    """advapi32 and kernel32 through ctypes, and a check that raises the last Windows error."""
+    assert sys.platform == "win32"
+    import ctypes
+    from ctypes import c_void_p, wintypes
+
+    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.LocalFree.argtypes = [c_void_p]
+    kernel32.CreateFileW.argtypes = [
+        wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, c_void_p, wintypes.DWORD,
+        wintypes.DWORD, wintypes.HANDLE,
+    ]
+    kernel32.CreateFileW.restype = wintypes.HANDLE
+
+    def check(ok: int) -> None:
+        if not ok:
+            raise ctypes.WinError(ctypes.get_last_error())
+
+    return advapi32, kernel32, check
+
+
+def _windows_sid_text(sid: Any) -> str:
+    """A SID (a pointer to one) as text, such as S-1-5-18."""
+    assert sys.platform == "win32"
+    import ctypes
+    from ctypes import byref, c_void_p
+
+    advapi32, kernel32, check = _windows_api()
+    text = c_void_p()
+    check(advapi32.ConvertSidToStringSidW(sid, byref(text)))
+    try:
+        return ctypes.wstring_at(text)
+    finally:
+        kernel32.LocalFree(text)
+
+
+@functools.cache
+def _windows_token_sid(kind: int) -> str:
+    """A SID from this process's token: TOKEN_USER for your account, TOKEN_OWNER for the
+    owner the files you create get (your account, or Administrators when elevated)."""
+    assert sys.platform == "win32"
+    import ctypes
+    from ctypes import byref, c_void_p, wintypes
+
+    advapi32, kernel32, check = _windows_api()
+    # -1: this process; 8: TOKEN_QUERY.
+    token, size = wintypes.HANDLE(), wintypes.DWORD()
+    check(advapi32.OpenProcessToken(wintypes.HANDLE(-1), 8, byref(token)))
+    try:
+        advapi32.GetTokenInformation(token, kind, None, 0, byref(size))
+        info = ctypes.create_string_buffer(size.value)
+        check(advapi32.GetTokenInformation(token, kind, info, size, byref(size)))
+    finally:
+        kernel32.CloseHandle(token)
+    return _windows_sid_text(c_void_p.from_buffer(info))  # both start with a pointer to the SID
+
+
+def _private_descriptor() -> Any:
+    """A new security descriptor whose access list is _create_private_file's; free it with
+    LocalFree. Protected (P): nothing inherited; full access (FA) for you and SYSTEM (SY)."""
+    assert sys.platform == "win32"
+    from ctypes import byref, c_void_p
+
+    advapi32, _, check = _windows_api()
+    sddl = f"D:P(A;;FA;;;{_windows_token_sid(TOKEN_USER)})(A;;FA;;;SY)"
+    descriptor = c_void_p()
+    convert = advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW
+    check(convert(sddl, 1, byref(descriptor), None))
+    return descriptor
+
+
+def _windows_access(path: Path) -> tuple[str, list[str | None]] | None:
+    """Return the file's owner and who else its access list lets in, or None if there's no file.
+
+    Who else: the SID of each entry that grants an account other than you and SYSTEM any
+    access, or None for a granting entry of another layout, whose account isn't read. With no
+    list at all Windows lets everyone in, which reads as Everyone. Raises OSError when the
+    list can't be read.
+    """
+    assert sys.platform == "win32"
+    import ctypes
+    from ctypes import byref, c_void_p
+
+    advapi32, kernel32, check = _windows_api()
+    owner, dacl, descriptor = c_void_p(), c_void_p(), c_void_p()
+    error = advapi32.GetNamedSecurityInfoW(
+        str(path), SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
+        byref(owner), None, byref(dacl), None, byref(descriptor),
+    )
+    if error in (2, 3):  # ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND
+        return None
+    if error:
+        raise ctypes.WinError(error)
+    try:
+        if not dacl.value:
+            return _windows_sid_text(owner), [EVERYONE_SID]
+        you_and_system = {_windows_token_sid(TOKEN_USER), SYSTEM_SID}
+        others: list[str | None] = []
+        count = int.from_bytes(ctypes.string_at(dacl.value + 4, 2), "little")  # ACL.AceCount
+        for index in range(count):
+            ace = c_void_p()
+            check(advapi32.GetAce(dacl, index, byref(ace)))
+            kind, flags = ctypes.string_at(ace.value, 2)  # ACE_HEADER.AceType, .AceFlags
+            if kind not in GRANTING_ACE_TYPES or flags & INHERIT_ONLY_ACE:
+                continue
+            sid = _windows_sid_text(c_void_p(ace.value + 8)) if kind in (0, 9) else None
+            if sid not in you_and_system:
+                others.append(sid)
+        return _windows_sid_text(owner), others
+    finally:
+        kernel32.LocalFree(descriptor)
+
+
+def _make_windows_private(path: Path) -> None:
+    """Replace an existing file's access list with the one _create_private_file sets."""
+    assert sys.platform == "win32"
+    import ctypes
+    from ctypes import byref, c_void_p, wintypes
+
+    advapi32, kernel32, check = _windows_api()
+    descriptor = _private_descriptor()
+    try:
+        present, dacl, defaulted = wintypes.BOOL(), c_void_p(), wintypes.BOOL()
+        check(advapi32.GetSecurityDescriptorDacl(
+            descriptor, byref(present), byref(dacl), byref(defaulted)
+        ))
+        flags = wintypes.DWORD(DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION)
+        error = advapi32.SetNamedSecurityInfoW(
+            str(path), SE_FILE_OBJECT, flags, None, None, dacl, None
+        )
+        if error:
+            raise ctypes.WinError(error)
+    finally:
+        kernel32.LocalFree(descriptor)
+
+
+def _icacls_command(path: Path, others: list[str | None]) -> str:
+    """The icacls command that cuts `path` off from its folder's list, gives you and SYSTEM
+    full access and takes away what `others` were granted."""
+    me = _windows_token_sid(TOKEN_USER)
+    command = f'icacls "{path}" /inheritance:r /grant:r *{me}:F *{SYSTEM_SID}:F'
+    named = [f"*{sid}" for sid in dict.fromkeys(others) if sid]
+    return f"{command} /remove:g {' '.join(named)}" if named else command
+
+
 def _create_private_file(folder: Path, prefix: str) -> tuple[int, Path]:
     """Create a new, randomly named file that only you can open; return (descriptor, path).
 
@@ -215,38 +398,8 @@ def _create_private_file(folder: Path, prefix: str) -> tuple[int, Path]:
             ("bInheritHandle", wintypes.BOOL),
         ]
 
-    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    kernel32.LocalFree.argtypes = [c_void_p]
-    kernel32.CreateFileW.argtypes = [
-        wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, c_void_p, wintypes.DWORD,
-        wintypes.DWORD, wintypes.HANDLE,
-    ]
-    kernel32.CreateFileW.restype = wintypes.HANDLE
-
-    def check(ok: int) -> None:
-        if not ok:
-            raise ctypes.WinError(ctypes.get_last_error())
-
-    # Your account's SID from this process's token (-1: this process, 8: TOKEN_QUERY, 1: TokenUser).
-    token, size = wintypes.HANDLE(), wintypes.DWORD()
-    check(advapi32.OpenProcessToken(wintypes.HANDLE(-1), 8, byref(token)))
-    try:
-        advapi32.GetTokenInformation(token, 1, None, 0, byref(size))
-        token_user = ctypes.create_string_buffer(size.value)
-        check(advapi32.GetTokenInformation(token, 1, token_user, size, byref(size)))
-    finally:
-        kernel32.CloseHandle(token)
-    sid_text = c_void_p()  # TOKEN_USER starts with a pointer to the SID
-    check(advapi32.ConvertSidToStringSidW(c_void_p.from_buffer(token_user), byref(sid_text)))
-    try:
-        # Protected (P): nothing inherited; full access (FA) for you and for SYSTEM (SY).
-        sddl = f"D:P(A;;FA;;;{ctypes.wstring_at(sid_text)})(A;;FA;;;SY)"
-    finally:
-        kernel32.LocalFree(sid_text)
-    descriptor = c_void_p()
-    convert = advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW
-    check(convert(sddl, 1, byref(descriptor), None))
+    _, kernel32, _ = _windows_api()
+    descriptor = _private_descriptor()
     invalid = wintypes.HANDLE(-1).value
     try:
         attributes = SecurityAttributes(ctypes.sizeof(SecurityAttributes), descriptor.value, False)
