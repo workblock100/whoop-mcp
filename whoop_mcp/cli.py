@@ -61,12 +61,10 @@ def _say(message: str = "") -> None:
 def _client(client_id: str, client_secret: str) -> WhoopClient:
     from .client import TokenStore, WhoopClient
 
-    tokens = token_path()
-    ensure_private(tokens)
     return WhoopClient(
         client_id=client_id,
         client_secret=client_secret,
-        token_store=TokenStore(tokens),
+        token_store=TokenStore(token_path()),  # checks the file with ensure_private
         auth_hint=LOCAL_HINT,
     )
 
@@ -197,7 +195,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         _say(f"Credentials:   {'found' if creds else 'missing (run whoop-mcp auth)'}")
         _say(f"Tokens:        {'found' if tokens.exists() else 'missing (run whoop-mcp auth)'}")
         if "unchecked" in (tokens_file, credentials_file):
-            _say("Permissions:   not checked on Windows (a copied-in file keeps its access list)")
+            _say("Permissions:   not checked (Windows couldn't read a file's access list)")
     if not creds or not tokens.exists():
         return finish(1)
 
