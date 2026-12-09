@@ -272,7 +272,7 @@ class HostedTestCase(unittest.TestCase):
         # Registered before any TestClient, so it runs after their shutdown and sees its logs.
         self.addCleanup(self.assert_nothing_leaked)
 
-    def start(self, bootstrap_refresh_token=None, raise_server_exceptions=True):
+    def start(self, bootstrap_refresh_token=None, raise_server_exceptions=True, extra_hosts=()):
         """Build the hosted app with WHOOP faked and return a running TestClient for it."""
         real_async_client = httpx.AsyncClient
 
@@ -288,6 +288,7 @@ class HostedTestCase(unittest.TestCase):
                 mcp_secret=self.mcp_secret,
                 token_store_path=str(self.token_path),
                 bootstrap_refresh_token=bootstrap_refresh_token,
+                extra_hosts=extra_hosts,
             )
         self.assertTrue(factory.called, "the WHOOP HTTP client was not created with the fake")
         client = TestClient(
@@ -740,6 +741,92 @@ class StreamableHttpTests(HostedTestCase):
         self.assertEqual(self.stored_tokens()["refresh_token"], self.fake.refresh_issued[1])
 
 
+class HostHeaderTests(HostedTestCase):
+    """DNS rebinding: a page whose own domain now resolves to this server sends that domain as
+    Host. The MCP endpoint answers only PUBLIC_URL's host and the listed extra hosts."""
+
+    INITIALIZE = {
+        "protocolVersion": LATEST_PROTOCOL_VERSION,
+        "capabilities": {},
+        "clientInfo": {"name": "host-probe", "version": "1"},
+    }
+
+    def initialize_as(self, client, host):
+        session = McpSession(client, self.endpoint)
+        session.headers["Host"] = host
+        return session.request("initialize", self.INITIALIZE)
+
+    def test_a_wrong_host_is_refused_with_421(self):
+        client = self.start()
+        self.sign_in(client)
+        session = self.mcp_session(client)  # PUBLIC_URL's host
+        for host in (
+            "rebind.attacker.example",
+            "rebind.attacker.example:443",
+            f"{PUBLIC_HOST}.attacker.example",
+            f"x{PUBLIC_HOST}",
+            "127.0.0.1:8080",  # a proxy that sends the upstream address (nginx's default)
+        ):
+            with self.subTest(host=host):
+                reply, message = self.initialize_as(client, host)
+                self.assertEqual((reply.status_code, reply.text), (421, "Invalid Host header"))
+                self.assertIsNone(message)
+                # Inside a live session too.
+                headers = {**session.headers, "Host": host}
+                call = {"jsonrpc": "2.0", "id": 99, "method": "tools/call",
+                        "params": {"name": "get_profile", "arguments": {}}}
+                reply = client.post(self.endpoint, json=call, headers=headers)
+                self.assertEqual(reply.status_code, 421)
+                self.assertEqual(client.get(self.endpoint, headers=headers).status_code, 421)
+        self.assertEqual(self.fake.api_requests, [])
+        # The session the refusals reached is still there for the right host.
+        self.assertEqual(session.call_tool("get_profile")["structuredContent"], PROFILE)
+
+    def test_public_host_on_any_port_and_extra_hosts_are_accepted(self):
+        client = self.start(extra_hosts=["whoop.internal", "10.0.0.5:8080"])
+        accepted = (f"{PUBLIC_HOST}:443", f"{PUBLIC_HOST}:8443", "whoop.internal", "whoop.internal:8080",
+                    "10.0.0.5:8080")
+        for host in accepted:
+            with self.subTest(host=host):
+                reply, message = self.initialize_as(client, host)
+                self.assertEqual(reply.status_code, 200, reply.text)
+                self.assertEqual(message["result"]["serverInfo"]["name"], "whoop")
+        # An extra host given with a port matches only that port.
+        self.assertEqual(self.initialize_as(client, "10.0.0.5:9000")[0].status_code, 421)
+
+    def test_an_origin_header_does_not_change_the_answer(self):
+        # Hosted clients send their own Origin; the Host header decides.
+        client = self.start()
+        self.sign_in(client)
+        for origin in ("https://claude.ai", PUBLIC_URL, "https://rebind.attacker.example", "null"):
+            with self.subTest(origin=origin):
+                session = McpSession(client, self.endpoint)
+                session.headers["Origin"] = origin
+                session.initialize()
+                self.assertEqual(session.call_tool("get_profile")["structuredContent"], PROFILE)
+                session.headers["Host"] = "rebind.attacker.example"
+                reply, _ = session.request("tools/list")
+                self.assertEqual(reply.status_code, 421)
+
+    def test_health_and_sign_in_answer_whatever_host_the_proxy_sends(self):
+        # Docker's health check and start.sh ask 127.0.0.1 or localhost, a platform's checks may
+        # use an internal name, and a proxy may send the upstream address.
+        client = self.start()
+        for host in ("127.0.0.1:8080", "localhost:8080", "whoop-mcp.internal", PUBLIC_HOST):
+            with self.subTest(host=host):
+                reply = client.get("/health", headers={"Host": host})
+                self.assertEqual((reply.status_code, reply.json()), (200, {"ok": True}))
+        upstream = {"Host": "127.0.0.1:8080"}
+        self.assertEqual(client.get("/auth", headers=upstream).status_code, 200)
+        reply = client.post("/auth", data={"secret": self.mcp_secret}, headers=upstream)
+        self.assertEqual(reply.status_code, 303, reply.text)
+        state = parse_qs(urlsplit(reply.headers["location"]).query)["state"][0]
+        callback = {"code": self.fake.issue_code(), "state": state}
+        reply = client.get("/auth/callback", params=callback, headers=upstream)
+        self.assertEqual(reply.status_code, 200, reply.text)
+        self.assertEqual(len(self.fake.grants("authorization_code")), 1)
+
+
 class LeakTests(HostedTestCase):
     def test_no_token_or_secret_reaches_a_response_or_a_log_record(self):
         # setUp's cleanup runs the same check after every test in this file. This test walks
@@ -753,9 +840,12 @@ class LeakTests(HostedTestCase):
         session.call_tool("get_today")
         # WHOOP rejects the access token (a 401, then a refresh and a retry), and every token it
         # issues from now on is already inside the client's margin, so each request refreshes.
+        # get_trends reads its collections at once and they share one refresh; get_today reads
+        # one after another, three refreshes.
         self.fake.valid_access.clear()
         self.fake.expires_in = 30
         session.call_tool("get_trends", {"days": 7})
+        session.call_tool("get_today")
         self.fake.valid_refresh.clear()
         session.call_tool("get_profile")  # a failed refresh, reported to the client
         session.call_tool("get_today")

@@ -33,6 +33,8 @@ from . import __version__
 from .config import (
     config_dir,
     credentials_path,
+    ensure_private,
+    ignored_settings,
     load_credentials,
     redirect_uri,
     save_credentials,
@@ -40,7 +42,7 @@ from .config import (
     token_path,
 )
 
-try:  # POSIX only, like the refresh lock in client.py
+try:  # POSIX: the refresh lock is an flock, as in client.py
     import fcntl
 except ImportError:  # pragma: no cover - Windows
     fcntl = None  # type: ignore[assignment]
@@ -59,10 +61,12 @@ def _say(message: str = "") -> None:
 def _client(client_id: str, client_secret: str) -> WhoopClient:
     from .client import TokenStore, WhoopClient
 
+    tokens = token_path()
+    ensure_private(tokens)
     return WhoopClient(
         client_id=client_id,
         client_secret=client_secret,
-        token_store=TokenStore(token_path()),
+        token_store=TokenStore(tokens),
         auth_hint=LOCAL_HINT,
     )
 
@@ -161,15 +165,24 @@ def cmd_auth(args: argparse.Namespace) -> int:
 
 def cmd_doctor(args: argparse.Namespace) -> int:
     as_json = getattr(args, "json", False)
-    creds = load_credentials()
+    if not as_json:
+        _say(f"whoop-mcp {__version__}")
+    # Each of these says on stderr what it ignores, tightens or can't fix.
+    folder = config_dir()
     tokens = token_path()
+    tokens_file = ensure_private(tokens)
+    credentials_file = ensure_private(credentials_path())
+    creds = load_credentials()
     result: dict[str, object] = {
         "version": __version__,
         "python": platform.python_version(),
         "platform": sys.platform,
-        "config_dir": str(config_dir()),
+        "config_dir": str(folder),
+        "ignored_settings": ignored_settings(),
         "credentials": "found" if creds else "missing",
+        "credentials_file": credentials_file,
         "tokens": "found" if tokens.exists() else "missing",
+        "tokens_file": tokens_file,
         "api": "skipped",
         "api_error": None,
     }
@@ -180,10 +193,11 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         return status
 
     if not as_json:
-        _say(f"whoop-mcp {__version__}")
-        _say(f"Config folder: {config_dir()}")
+        _say(f"Config folder: {folder}")
         _say(f"Credentials:   {'found' if creds else 'missing (run whoop-mcp auth)'}")
         _say(f"Tokens:        {'found' if tokens.exists() else 'missing (run whoop-mcp auth)'}")
+        if "unchecked" in (tokens_file, credentials_file):
+            _say("Permissions:   not checked on Windows (a copied-in file keeps its access list)")
     if not creds or not tokens.exists():
         return finish(1)
 
@@ -233,8 +247,25 @@ Claude Desktop (claude_desktop_config.json) and Cursor (~/.cursor/mcp.json):
 
 
 def _refresh_lock_path(tokens: Path) -> Path:
-    """The lock file token refreshes hold on POSIX (TokenStore.refresh_lock in client.py)."""
+    """The lock file token refreshes hold (TokenStore.refresh_lock in client.py)."""
     return Path(f"{tokens}.lock")
+
+
+def _try_refresh_lock(fd: int) -> bool:
+    """Take the refresh lock on `fd` without waiting: False if another process holds it.
+
+    Raises OSError when the file system can't lock files. POSIX uses this module's `fcntl`;
+    Windows uses client.py's msvcrt.locking, so both sides lock the same byte.
+    """
+    if fcntl is None:
+        from .client import _try_lock
+
+        return _try_lock(fd)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return False
+    return True
 
 
 @contextlib.contextmanager
@@ -246,7 +277,7 @@ def _refresh_lock_free(lock: Path, timeout: float) -> Iterator[bool]:
     when nothing can hold it; False when there is no lock file to open, or a refresh still
     held it at the end of the wait.
     """
-    if fcntl is None:  # Windows: refreshes take no file lock
+    if fcntl is None and sys.platform != "win32":  # no file locks, so no refresh holds it
         yield lock.exists()
         return
     try:
@@ -254,27 +285,29 @@ def _refresh_lock_free(lock: Path, timeout: float) -> Iterator[bool]:
     except OSError:  # no lock file to take
         yield False
         return
+    locked = False
     try:
         deadline = time.monotonic() + timeout
         waiting = False
         while True:
             try:
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                locked = _try_refresh_lock(fd)
+            except OSError:  # no file locks on this file system, so no refresh can hold it either
                 free = True
                 break
-            except BlockingIOError:
-                if time.monotonic() >= deadline:
-                    free = False
-                    break
-                if not waiting:
-                    _say("Waiting for another whoop-mcp process to finish refreshing tokens...")
-                    waiting = True
-                time.sleep(0.05)
-            except OSError:  # no flock on this filesystem, so no refresh can hold it either
-                free = True
+            if locked or time.monotonic() >= deadline:
+                free = locked
                 break
+            if not waiting:
+                _say("Waiting for another whoop-mcp process to finish refreshing tokens...")
+                waiting = True
+            time.sleep(0.05)
         yield free
     finally:
+        if locked:
+            from .client import _unlock
+
+            _unlock(fd)
         os.close(fd)  # closing the descriptor releases the lock
 
 
@@ -289,9 +322,17 @@ def cmd_logout(args: argparse.Namespace) -> int:
             if path.exists():
                 path.unlink()
                 removed.append(str(path))
-        if lock_free:
+        if lock_free and sys.platform != "win32":
             lock.unlink(missing_ok=True)
-            removed.append(str(lock))
+    if lock_free and sys.platform == "win32":
+        # Windows deletes no file that is open, this process's own descriptor included, so the
+        # lock file goes once it is released. A refresh that has opened it since keeps it.
+        try:
+            lock.unlink(missing_ok=True)
+        except PermissionError:
+            lock_free = False
+    if lock_free:
+        removed.append(str(lock))
     _say("Removed: " + ", ".join(removed) if removed else "Nothing to remove.")
     if not lock_free and lock.exists():
         _say(

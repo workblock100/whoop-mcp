@@ -32,7 +32,7 @@ RECOVERY = "/developer/v2/recovery"
 
 try:
     import fcntl
-except ImportError:  # Windows: token refreshes take no file lock there
+except ImportError:  # Windows: refreshes lock with msvcrt instead
     fcntl = None
 
 

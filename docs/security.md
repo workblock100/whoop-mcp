@@ -1,6 +1,34 @@
 <!-- This page is SECURITY.md from the repository root, included when the site is built (scripts/docs_hooks.py), followed by the section below. -->
 <!-- include: SECURITY.md -->
 
+## Sign-in files and the config folder
+
+whoop-mcp writes `tokens.json` and `credentials.json` readable only by you. Two checks cover
+files and settings that whoop-mcp didn't make itself. Both print only to stderr, never to stdout,
+which carries the MCP messages.
+
+- **An existing file that other users can open.** A copy, a restore from a backup or an unzip can
+  leave `tokens.json` or `credentials.json` readable by your group or by everyone. On macOS and
+  Linux, local mode checks each file when it loads it. If group or others have any access and the
+  file is yours, it sets the file to 0600 and says so. If the file belongs to another account, or
+  the change fails, it leaves the file as it is and prints a warning with the `chmod 600` command
+  to run. On Windows it doesn't read the access list of an existing file: a file whoop-mcp writes
+  gets one that lets in only your account and SYSTEM, but a file you copied in keeps the one it
+  came with, so check its Properties > Security tab. Hosted mode doesn't check the file at
+  `TOKEN_STORE_PATH`.
+- **A relative config folder.** A `WHOOP_MCP_HOME`, `XDG_CONFIG_HOME` or `APPDATA` that isn't a
+  full path would put your tokens in whatever folder the MCP client starts whoop-mcp in.
+  whoop-mcp ignores such a value, as the
+  [XDG Base Directory spec](https://specifications.freedesktop.org/basedir/latest/) says to do
+  for its variables, names it once and uses the next folder in line: for `WHOOP_MCP_HOME`, the
+  usual config folder. A `WHOOP_MCP_HOME` that starts with `~/` still counts as a full path.
+
+`whoop-mcp doctor` runs both checks and prints what they find. `whoop-mcp doctor --json` also
+reports them in its JSON: `ignored_settings` lists the variables it ignored, and `tokens_file` and
+`credentials_file` are `private`, `tightened` (it set the file to 0600), `exposed` (other users
+can still open it), `unchecked` (Windows) or `null` (no file). Neither check changes its exit
+status.
+
 ## Verifying a release
 
 For each version tag, the release workflows sign a build provenance attestation with GitHub's
@@ -34,3 +62,38 @@ gh attestation verify oci://ghcr.io/workblock100/whoop-mcp:0.2.0 \
 Verification fails if the file or image was changed, or wasn't built by that workflow from that
 tag. PyPI also keeps a [PEP 740](https://peps.python.org/pep-0740/) attestation for each file,
 made when the release workflow uploads it with Trusted Publishing.
+
+## What the debug logs never contain
+
+The debug logs are off unless `WHOOP_MCP_LOG` is set to `info` or `debug`
+([how to turn them on](troubleshooting.md#turn-on-debug-logs)). Even then they go to stderr
+only, so in stdio mode they can't mix with the MCP messages on stdout.
+
+The logs never contain:
+
+- WHOOP access or refresh tokens, including `WHOOP_REFRESH_TOKEN`
+- the WHOOP Client Secret
+- OAuth authorization codes or the OAuth `state`
+- the hosted connector secret (`MCP_SECRET`), which is also the secret part of the connector URL
+- `Authorization` headers
+- the records WHOOP returns: recovery, sleep, workouts, profile and the rest
+
+whoop-mcp never logs those values in the first place: its log lines name tools, arguments, API
+paths, status codes, record counts and timings. As a second line of defence, every record passes
+through a filter in `whoop_mcp/log.py` before it is written, message, traceback and stack alike.
+The filter replaces with `[redacted]`:
+
+- each value whoop-mcp knows to be secret: the Client Secret, `WHOOP_REFRESH_TOKEN` and the
+  connector secret from the start, and each token and code as it is read, saved or received,
+  in plain and URL-encoded form
+- anything shaped like a credential: the word after `Bearer`, and the value after a name such
+  as `access_token`, `refresh_token`, `client_secret`, `code`, `state`, `password` or
+  `Authorization`
+
+These records also stay out of the handlers other libraries put on the root logger, so they
+appear only where whoop-mcp writes them. `tests/test_logging.py` turns logs on and runs tool
+calls, token refreshes, a refused refresh, hosted sign-in and a stdio launch with random
+secrets shaped like real ones, then checks that none of them appears in what was written.
+
+The logs do contain tool arguments, record ids in API paths, dates, WHOOP's error messages and,
+in hosted mode, your server's public URL. Read a log before you share it.

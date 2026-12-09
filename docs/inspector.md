@@ -114,6 +114,8 @@ npx @modelcontextprotocol/inspector --cli --method tools/call \
 | `get_sleep_debt` | `nights`: 14 | 1 to 90 |
 | `get_baseline_check` | `baseline_days`: 30 | 7 to 90 |
 | `get_sleep_timing` | `nights`: 14 | 5 to 90 |
+| `get_sleep_stages` | `nights`: 14 | 1 to 90 |
+| `get_workout_breakdown` | `days`: 30 | 1 to 90 |
 | `get_recent_recovery`, `get_recent_sleep`, `get_recent_cycles` | `days`: 7, `limit`: 5 | `limit` is 1 to 25. For the next page, call again with the result's `next_token` |
 | `get_recent_workouts` | `days`: 14, `limit`: 5 | As above |
 | `get_cycle`, `get_recovery_for_cycle` | `cycle_id`: an `id` from `get_recent_cycles` | A number |
@@ -127,7 +129,7 @@ An id the account doesn't have gives a tool error, `WHOOP API 404 on <path>`; in
 
 Every tool lists an `outputSchema`, and every result carries `structuredContent` beside its text:
 
-- `get_today` and the summary tools (`get_trends`, `get_weekly_summary`, `get_strain_vs_next_night`, `get_sleep_debt`, `get_baseline_check`, `get_sleep_timing`) list a typed schema from [`whoop_mcp/schemas.py`](../whoop_mcp/schemas.py). Their `structuredContent` is the same object as the JSON in the first text block.
+- `get_today` and the summary tools (`get_trends`, `get_weekly_summary`, `get_strain_vs_next_night`, `get_sleep_debt`, `get_baseline_check`, `get_sleep_timing`, `get_sleep_stages`, `get_workout_breakdown`) list a typed schema from [`whoop_mcp/schemas.py`](../whoop_mcp/schemas.py). Their `structuredContent` is the same object as the JSON in the first text block.
 - The tools that pass WHOOP's records through as they come (`get_recent_*`, the four single-record tools, `get_profile` and `get_body_measurements`) list a generic schema: an object with `"additionalProperties": true` and no properties. Their `structuredContent` is WHOOP's JSON.
 - In demo mode every successful result ends with one more text block, the sample-data notice. `structuredContent` is unchanged.
 

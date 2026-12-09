@@ -1,0 +1,72 @@
+{
+  "nights_requested": 14,
+  "nights_with_data": 3,
+  "unscored_skipped": 0,
+  "naps_left_out": 1,
+  "average": {
+    "in_bed_minutes": 418.0,
+    "light_minutes": 198.5,
+    "deep_minutes": 99.2,
+    "rem_minutes": 99.2,
+    "awake_minutes": 21.0,
+    "light_pct": 47.5,
+    "deep_pct": 23.7,
+    "rem_pct": 23.7,
+    "awake_pct": 5.0,
+    "sleep_cycles": 4.0,
+    "disturbances": 6.0,
+    "sleep_efficiency_percentage": 89.8
+  },
+  "nights": [
+    {
+      "sleep_id": "00005e1d-0000-4000-8000-000000000000",
+      "woke_on": "2026-03-16",
+      "in_bed_minutes": 380.0,
+      "light_minutes": 180.0,
+      "deep_minutes": 90.0,
+      "rem_minutes": 90.0,
+      "awake_minutes": 20.0,
+      "light_pct": 47.4,
+      "deep_pct": 23.7,
+      "rem_pct": 23.7,
+      "awake_pct": 5.3,
+      "sleep_cycles": 3,
+      "disturbances": 5,
+      "sleep_efficiency_percentage": 88.5
+    },
+    {
+      "sleep_id": "00005e1d-0000-4000-8000-000000000001",
+      "woke_on": "2026-03-17",
+      "in_bed_minutes": 418.0,
+      "light_minutes": 198.5,
+      "deep_minutes": 99.2,
+      "rem_minutes": 99.2,
+      "awake_minutes": 21.0,
+      "light_pct": 47.5,
+      "deep_pct": 23.7,
+      "rem_pct": 23.7,
+      "awake_pct": 5.0,
+      "sleep_cycles": 4,
+      "disturbances": 6,
+      "sleep_efficiency_percentage": 89.8
+    },
+    {
+      "sleep_id": "00005e1d-0000-4000-8000-000000000002",
+      "woke_on": "2026-03-18",
+      "in_bed_minutes": 456.0,
+      "light_minutes": 217.0,
+      "deep_minutes": 108.5,
+      "rem_minutes": 108.5,
+      "awake_minutes": 22.0,
+      "light_pct": 47.6,
+      "deep_pct": 23.8,
+      "rem_pct": 23.8,
+      "awake_pct": 4.8,
+      "sleep_cycles": 5,
+      "disturbances": 7,
+      "sleep_efficiency_percentage": 91.0
+    }
+  ],
+  "message": null,
+  "how_to_read": "One row per main sleep, oldest first, from WHOOP's stage totals for that sleep: in_bed_minutes is WHOOP's time in bed, and light_minutes, deep_minutes (WHOOP's slow wave sleep, SWS), rem_minutes and awake_minutes are the time in each stage. light_pct, deep_pct, rem_pct and awake_pct are each stage's share of time in bed, in percent; they need not add up to exactly 100, because WHOOP's time in bed need not equal the four stages added up. sleep_cycles and disturbances are WHOOP's counts for the sleep, and sleep_efficiency_percentage is WHOOP's share of time in bed spent asleep. average covers the nights_with_data nights that have time in bed and every stage: minutes and counts per night, and each stage's share of all their time in bed together. woke_on is the local date the sleep ended. Naps are left out and counted in naps_left_out, and unscored main sleeps in unscored_skipped, over the same span as the nights shown. Minutes, percentages and averages are rounded to one decimal place."
+}
