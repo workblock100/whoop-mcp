@@ -71,14 +71,15 @@ What the code does today:
 
 - Every tool is read-only and annotated so (`tools.py:43`, `test_tools_and_stdio.py:87`). The sign-in asks WHOOP for read scopes plus `offline` only (`client.py:47-55`), so a hijacked model can't change WHOOP data through this server.
 - Every tool's WHOOP call is a GET to `api.prod.whoop.com`. A path that doesn't start with `/` is refused, so the bearer token can't be steered to another host (`client.py:335-339`, `test_token_rotation.py:212`).
-- Numeric arguments are bounded before any WHOOP call. `limit` is clamped to 1..25 (`client.py:391`). A summary tool's `days`, `nights`, `baseline_days` or `weeks` outside its range (up to 90, or 26 weeks), or a list tool's `days` below 1, is refused with an error that names the tool, the argument and the range (`_check_range`, `tools.py:58-72`). `cycle_id` is typed `int` (`tools.py:333`, `360`).
+- Numeric arguments are bounded before any WHOOP call. `limit` is clamped to 1..25 (`client.py:391`). A summary tool's `days`, `nights`, `baseline_days` or `weeks` outside its range (up to 90, or 26 weeks), or a list tool's `days` below 1, is refused with an error that names the tool, the argument and the range (`_check_range`, `tools.py:58-72`).
+- IDs are checked before they go into a URL path. `sleep_id` and `workout_id` must be UUIDs and `cycle_id` a whole number from 1 to 2^63-1, WHOOP's v2 formats; anything else gets an error that names the argument and shows at most 40 characters of what was sent, and no request is made (`_check_uuid` and `_check_cycle_id` in `tools.py`). As a second line, `WhoopClient.request` sends only paths made of `/`-separated segments of letters, digits and `-._~` with no `.` or `..` segment, so `?`, `#`, `%` and traversal can't reach the URL (`client.py`). Tests: `test_id_validation.py`.
 - Tool descriptions and server instructions are fixed strings in the code (`tools.py:30-41`), not text from WHOOP.
 - WHOOP error text that reaches a tool result is cut to 300 printable characters with tokens and the client secret blanked out (`client.py:62-85`, `test_token_rotation.py:171`).
 - In local mode the client already runs as you and could read `tokens.json` itself; the server adds no boundary there and doesn't try to.
 
 Free text in results (profile name and email, `sport_name`, the `by_sport` keys of `get_trends` at `summary.py:117-121`, WHOOP error messages) comes from WHOOP or from the account owner and is returned as data.
 
-Residual risk: the server can't stop a model from passing health data to other tools the same client has (web, mail, files), so the client's tool approvals are the control there; `workout_id` and `sleep_id` reach the URL path unchecked (see [Known gaps](#known-gaps)).
+Residual risk: the server can't stop a model from passing health data to other tools the same client has (web, mail, files), so the client's tool approvals are the control there.
 
 ### 4. CSRF on the OAuth callback
 
@@ -131,7 +132,7 @@ Residual risk: a malicious release of a transitive dependency, of any dependency
 
 Each is a suggestion, not a change made here.
 
-1. **Free-string IDs go into the request path.** `get_workout` and `get_sleep` build `f"{WORKOUT}/{workout_id}"` and `f"{SLEEP}/{sleep_id}"` from the model's argument (`tools.py:294-302`), so a crafted ID can carry `../`, `?` or `#` into the URL. The host can't change and the token is read-only, so at worst the request reaches another read endpoint of WHOOP's API. Suggestion: parse both with `uuid.UUID(...)` and refuse anything else before building the path.
+1. **Fixed: IDs went into the request path unchecked.** `get_workout` and `get_sleep` built the URL path from the model's string (`tools.py:294-302` at `b3a8bbf`), so a crafted ID could carry `../`, `?` or `#` into the URL and reach another read endpoint of WHOOP's API. The four by-id tools now check IDs first and `WhoopClient.request` refuses unsafe paths; see [threat 3](#3-a-malicious-mcp-client-or-prompt-injection-through-tool-results).
 2. **An `http://` PUBLIC_URL is accepted.** `app_from_env` checks only that `PUBLIC_URL` is set (`hosted.py:206-207`). Over plain HTTP the connector secret and the WHOOP code cross the network in clear text and the state cookie loses `Secure` and `__Host-` (`hosted.py:71-72`). Suggestion: refuse `http://` unless the host is `localhost` or `127.0.0.1`.
 3. **The connector secret is checked for length only.** `aaaaaaaaaaaaaaaaaaaaaaaa` passes `hosted.py:208`, and nothing slows down repeated `POST /auth` attempts or path guesses. A `secrets.token_urlsafe(32)` value is out of reach of guessing; a hand-typed one may not be. Suggestion: also require a minimum number of distinct characters, so a typed placeholder fails at start.
 4. **The hosted listener accepts any `Host` on every interface.** DNS-rebinding protection is off (`hosted.py:85`) and `HOST` defaults to `0.0.0.0` (`hosted.py:230`, `.env.example:22`), including for `start.sh`, where cloudflared only needs `127.0.0.1`. The secret path still guards the tools. Suggestion: set `HOST=127.0.0.1` in `.env.example` for the tunnel setup, and turn on the SDK's protection with `PUBLIC_URL`'s host in `allowed_hosts` after checking the `Host` header each supported proxy sends.
