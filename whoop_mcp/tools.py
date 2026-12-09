@@ -55,16 +55,21 @@ def _iso(dt: datetime) -> str:
     return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
 
 
-def _check_days(days: int, maximum: int | None = None) -> int:
-    """Return ``days`` if it is allowed, else raise a message the model can act on."""
-    if days < 1:
-        raise ValueError(f"days must be at least 1; got {days}")
-    if maximum is not None and days > maximum:
-        raise ValueError(
-            f"get_trends covers at most {maximum} days; got {days}. "
-            f"Use {maximum}, or page older records with get_recent_* and next_token."
-        )
-    return days
+def _check_range(
+    tool: str, name: str, value: int, low: int, high: int | None = None, beyond: str = ""
+) -> int:
+    """Return ``value`` if ``tool`` allows it for argument ``name``, else raise a message
+    the model can act on, naming the tool, the argument and its range. Nothing is clamped.
+
+    ``high`` None means no upper limit. ``beyond`` is added when ``value`` is above ``high``.
+    """
+    if high is None:
+        if value < low:
+            raise ValueError(f"{tool} takes {name} of at least {low}; got {value}.")
+    elif not low <= value <= high:
+        message = f"{tool} takes {name} from {low} to {high}; got {value}."
+        raise ValueError(f"{message} {beyond}" if beyond and value > high else message)
+    return value
 
 
 def window(days: int) -> tuple[str, str]:
@@ -100,7 +105,7 @@ def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
             limit: Records per page (WHOOP max is 25). Default 25.
             next_token: Token from a previous call's next_token, to get the next page.
         """
-        start, end = window(_check_days(days))
+        start, end = window(_check_range("get_recent_recovery", "days", days, 1))
         return await whoop.page(RECOVERY, start, end, limit, next_token)
 
     @mcp.tool(annotations=READ_ONLY)
@@ -117,7 +122,7 @@ def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
             limit: Records per page (WHOOP max 25). Default 25.
             next_token: Token from a previous call's next_token, to get the next page.
         """
-        start, end = window(_check_days(days))
+        start, end = window(_check_range("get_recent_sleep", "days", days, 1))
         return await whoop.page(SLEEP, start, end, limit, next_token)
 
     @mcp.tool(annotations=READ_ONLY)
@@ -134,7 +139,7 @@ def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
             limit: Records per page (WHOOP max 25). Default 25.
             next_token: Token from a previous call's next_token, to get the next page.
         """
-        start, end = window(_check_days(days))
+        start, end = window(_check_range("get_recent_workouts", "days", days, 1))
         return await whoop.page(WORKOUT, start, end, limit, next_token)
 
     @mcp.tool(annotations=READ_ONLY)
@@ -151,7 +156,7 @@ def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
             limit: Records per page (WHOOP max 25). Default 25.
             next_token: Token from a previous call's next_token, to get the next page.
         """
-        start, end = window(_check_days(days))
+        start, end = window(_check_range("get_recent_cycles", "days", days, 1))
         return await whoop.page(CYCLE, start, end, limit, next_token)
 
     @mcp.tool(annotations=READ_ONLY)
@@ -166,7 +171,10 @@ def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
         Args:
             days: How many days back, 1 to 90. Default 30.
         """
-        days = _check_days(days, 90)
+        days = _check_range(
+            "get_trends", "days", days, 1, 90,
+            beyond="For longer, page older records with get_recent_* and next_token.",
+        )
         start, end = window(days)
         cap = days * 3 + 10
         return TrendsOutput.model_validate(
@@ -196,7 +204,7 @@ def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
         Args:
             days: How many days back, 1 to 90. Default 60.
         """
-        days = max(1, min(days, 90))
+        days = _check_range("get_strain_vs_next_night", "days", days, 1, 90)
         start, end = window(days)
         cap = days * 3 + 10
         return StrainOutput.model_validate(
@@ -219,7 +227,7 @@ def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
         Args:
             weeks: How many weeks, including the current one, 1 to 26. Default 8.
         """
-        weeks = max(1, min(weeks, 26))
+        weeks = _check_range("get_weekly_summary", "weeks", weeks, 1, 26)
         now = datetime.now(timezone.utc)
         mondays = week_starts(weeks, now.date())
         first = datetime.combine(mondays[0], time.min, tzinfo=timezone.utc)
@@ -252,7 +260,7 @@ def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
         Args:
             nights: How many of the most recent nights, 1 to 90. Default 14.
         """
-        nights = max(1, min(nights, 90))
+        nights = _check_range("get_sleep_debt", "nights", nights, 1, 90)
         start, end = window(nights + 1)
         sleep = await whoop.collect(SLEEP, start, end, nights * 3 + 10)
         return SleepDebtOutput.model_validate(build_sleep_debt(nights, sleep=sleep))
@@ -276,7 +284,7 @@ def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
         Args:
             baseline_days: Days of history before the latest recovery, 7 to 90. Default 30.
         """
-        baseline_days = max(7, min(baseline_days, 90))
+        baseline_days = _check_range("get_baseline_check", "baseline_days", baseline_days, 7, 90)
         # A week of slack so the baseline is still full when the newest recovery is not today's.
         start, end = window(baseline_days + 7)
         recovery = await whoop.collect(RECOVERY, start, end, (baseline_days + 7) * 3 + 10)
@@ -296,7 +304,7 @@ def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
         Args:
             nights: How many of the most recent nights, 5 to 90. Default 14.
         """
-        nights = max(5, min(nights, 90))
+        nights = _check_range("get_sleep_timing", "nights", nights, 5, 90)
         start, end = window(nights + 1)
         sleep = await whoop.collect(SLEEP, start, end, nights * 3 + 10)
         return SleepTimingOutput.model_validate(build_sleep_timing(nights, sleep=sleep))
@@ -314,7 +322,7 @@ def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
         Args:
             days: How many days back, 1 to 90. Default 30.
         """
-        days = max(1, min(days, 90))
+        days = _check_range("get_workout_breakdown", "days", days, 1, 90)
         start, end = window(days)
         workouts = await whoop.collect(WORKOUT, start, end, days * 3 + 10)
         return WorkoutBreakdownOutput.model_validate(

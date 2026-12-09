@@ -11,7 +11,9 @@ record appears), date windows, page sizes and tool arguments:
 - following next_token over any window, with any page size, returns every record that meets
   the window exactly once, newest first, in full pages;
 - every tool, with any argument it allows, answers with structured content that validates
-  against the outputSchema it lists, and its result ends with the sample-data notice.
+  against the outputSchema it lists, and its result ends with the sample-data notice;
+- a days, weeks, nights or baseline_days value outside the tool's range is refused with an
+  error that names the tool, the argument and the range, instead of being clamped.
 
 Like the rest of tests_property/, these need Hypothesis:
 
@@ -433,6 +435,17 @@ def optional(**fields: st.SearchStrategy[Any]) -> st.SearchStrategy[dict[str, An
 
 
 LIST_ARGUMENTS = optional(days=st.integers(1, 3 * DEMO_DAYS), limit=st.integers(1, MAX_PAGE_SIZE))
+# Each summary tool's range argument and the lowest and highest values its description allows.
+# Outside them the tool refuses the call instead of clamping.
+RANGES: dict[str, tuple[str, int, int]] = {
+    "get_trends": ("days", 1, 90),
+    "get_strain_vs_next_night": ("days", 1, 90),
+    "get_workout_breakdown": ("days", 1, 90),
+    "get_weekly_summary": ("weeks", 1, 26),
+    "get_sleep_debt": ("nights", 1, 90),
+    "get_baseline_check": ("baseline_days", 7, 90),
+    "get_sleep_timing": ("nights", 5, 90),
+}
 # Each tool's arguments, in the ranges its description allows. Tools that take a record id
 # get one from the sample data (ID_ARGUMENTS).
 ARGUMENTS: dict[str, st.SearchStrategy[dict[str, Any]]] = {
@@ -443,13 +456,10 @@ ARGUMENTS: dict[str, st.SearchStrategy[dict[str, Any]]] = {
     "get_recent_sleep": LIST_ARGUMENTS,
     "get_recent_workouts": LIST_ARGUMENTS,
     "get_recent_cycles": LIST_ARGUMENTS,
-    "get_trends": optional(days=st.integers(1, 90)),
-    "get_strain_vs_next_night": optional(days=st.integers(1, 90)),
-    "get_workout_breakdown": optional(days=st.integers(1, 90)),
-    "get_weekly_summary": optional(weeks=st.integers(1, 26)),
-    "get_sleep_debt": optional(nights=st.integers(1, 90)),
-    "get_baseline_check": optional(baseline_days=st.integers(7, 90)),
-    "get_sleep_timing": optional(nights=st.integers(5, 90)),
+    **{
+        tool: optional(**{name: st.integers(low, high)})
+        for tool, (name, low, high) in RANGES.items()
+    },
 }
 # Tool -> (argument, collection the id comes from, field holding it).
 ID_ARGUMENTS = {
@@ -470,13 +480,15 @@ def unknown_ids(known: set[Any]) -> st.SearchStrategy[Any]:
 
 
 class DemoToolProperties(unittest.TestCase):
+    server: Any
     tools: dict[str, Any]
     inputs: dict[str, jsonschema.Draft202012Validator]
     outputs: dict[str, jsonschema.Draft202012Validator]
 
     @classmethod
     def setUpClass(cls) -> None:
-        cls.tools = {tool.name: tool for tool in asyncio.run(build_demo_server().list_tools())}
+        cls.server = build_demo_server()
+        cls.tools = {tool.name: tool for tool in asyncio.run(cls.server.list_tools())}
         cls.inputs = {
             name: jsonschema.Draft202012Validator(tool.inputSchema)
             for name, tool in cls.tools.items()
@@ -530,6 +542,24 @@ class DemoToolProperties(unittest.TestCase):
                     missing = data.draw(unknown_ids(known), label=f"{name} unknown")
                     with self.assertRaisesRegex(ToolError, "demo sample data"):
                         asyncio.run(server.call_tool(name, {argument: missing}))
+
+    @given(st.data())
+    def test_a_value_outside_the_range_is_refused_with_the_range(
+        self, data: st.DataObject
+    ) -> None:
+        tool = data.draw(st.sampled_from(sorted(RANGES) + sorted(LIST_TOOLS)), label="tool")
+        if tool in LIST_TOOLS:
+            name, value = "days", data.draw(st.integers(-10_000, 0), label="days")
+            expected = f"{tool} takes days of at least 1; got {value}."
+        else:
+            name, low, high = RANGES[tool]
+            value = data.draw(
+                st.integers(-10_000, low - 1) | st.integers(high + 1, 10_000), label=name
+            )
+            expected = f"{tool} takes {name} from {low} to {high}; got {value}."
+        self.inputs[tool].validate({name: value})
+        with self.assertRaisesRegex(ToolError, re.escape(expected)):
+            asyncio.run(self.server.call_tool(tool, {name: value}))
 
 
 JSON_VALUES = st.recursive(

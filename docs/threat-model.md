@@ -71,7 +71,7 @@ What the code does today:
 
 - Every tool is read-only and annotated so (`tools.py:43`, `test_tools_and_stdio.py:87`). The sign-in asks WHOOP for read scopes plus `offline` only (`client.py:47-55`), so a hijacked model can't change WHOOP data through this server.
 - Every tool's WHOOP call is a GET to `api.prod.whoop.com`. A path that doesn't start with `/` is refused, so the bearer token can't be steered to another host (`client.py:335-339`, `test_token_rotation.py:212`).
-- Numeric arguments are clamped: `limit` to 1..25 (`client.py:373`), the summary tools' `days`, `nights` and `baseline_days` to at most 90 and `weeks` to 26 (`tools.py:154`, `184`, `207`, `240`, `264`, `284`). `cycle_id` is typed `int` (`tools.py:290`, `305`).
+- Numeric arguments are bounded before any WHOOP call. `limit` is clamped to 1..25 (`client.py:391`). A summary tool's `days`, `nights`, `baseline_days` or `weeks` outside its range (up to 90, or 26 weeks), or a list tool's `days` below 1, is refused with an error that names the tool, the argument and the range (`_check_range`, `tools.py:58-72`). `cycle_id` is typed `int` (`tools.py:333`, `360`).
 - Tool descriptions and server instructions are fixed strings in the code (`tools.py:30-41`), not text from WHOOP.
 - WHOOP error text that reaches a tool result is cut to 300 printable characters with tokens and the client secret blanked out (`client.py:62-85`, `test_token_rotation.py:171`).
 - In local mode the client already runs as you and could read `tokens.json` itself; the server adds no boundary there and doesn't try to.
