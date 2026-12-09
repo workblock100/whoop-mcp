@@ -76,6 +76,19 @@ def structured(result):
     return result
 
 
+# Each summary tool's range argument, its lowest and highest allowed values, and the output
+# field that reports the value used.
+RANGES = (
+    ("get_trends", "days", 1, 90, "window_days"),
+    ("get_strain_vs_next_night", "days", 1, 90, "window_days"),
+    ("get_workout_breakdown", "days", 1, 90, "window_days"),
+    ("get_weekly_summary", "weeks", 1, 26, "weeks"),
+    ("get_sleep_debt", "nights", 1, 90, "nights_requested"),
+    ("get_sleep_timing", "nights", 5, 90, "nights_requested"),
+    ("get_baseline_check", "baseline_days", 7, 90, "baseline_days"),
+)
+
+
 class ToolTests(unittest.TestCase):
     def setUp(self):
         self.tmp = self.enterContext(tempfile.TemporaryDirectory())
@@ -115,6 +128,8 @@ class ToolTests(unittest.TestCase):
                     with self.assertRaises(Exception) as ctx:
                         asyncio.run(self.mcp.call_tool(tool, {"days": days}))
                     self.assertIn("at least 1", str(ctx.exception))
+                    expected = f"{tool} takes days of at least 1; got {days}."
+                    self.assertIn(expected, str(ctx.exception))
         self.assertEqual(self.fake.calls, [])
 
     def test_trends_refuses_more_than_90_days_and_accepts_90(self):
@@ -122,7 +137,26 @@ class ToolTests(unittest.TestCase):
             asyncio.run(self.mcp.call_tool("get_trends", {"days": 365}))
         self.assertIn("90", str(ctx.exception))
         self.assertIn("365", str(ctx.exception))
+        self.assertIn("next_token", str(ctx.exception))
         self.assertEqual(self.call("get_trends", {"days": 90})["window_days"], 90)
+
+    def test_summary_tools_refuse_arguments_outside_their_range(self):
+        descriptions = {t.name: t.description for t in asyncio.run(self.mcp.list_tools())}
+        for tool, name, low, high, _ in RANGES:
+            self.assertIn(f"{low} to {high}", descriptions[tool], tool)
+            for value in (low - 1, low - 10, high + 1, high * 10):
+                with self.subTest(tool=tool, value=value):
+                    with self.assertRaises(Exception) as ctx:
+                        asyncio.run(self.mcp.call_tool(tool, {name: value}))
+                    expected = f"{tool} takes {name} from {low} to {high}; got {value}."
+                    self.assertIn(expected, str(ctx.exception))
+        self.assertEqual(self.fake.calls, [])
+
+    def test_summary_tools_accept_both_ends_of_their_range(self):
+        for tool, name, low, high, field in RANGES:
+            for value in (low, high):
+                with self.subTest(tool=tool, value=value):
+                    self.assertEqual(self.call(tool, {name: value})[field], value)
 
     def test_trends_follow_every_page(self):
         out = self.call("get_trends", {"days": 30})
@@ -184,7 +218,7 @@ class SummaryToolTests(unittest.TestCase):
     def test_strain_vs_next_night_compares_groups(self):
         cycles, sleeps, mornings = strain_history([5, 6, 7, 8, 9, 10, 11, 12, 15, 16, 17, 18])
         data = {CYCLE_PATH: cycles, SLEEP_PATH: sleeps, RECOVERY_PATH: mornings}
-        out, fake = self.run_tool(data, "get_strain_vs_next_night", {"days": 500})
+        out, fake = self.run_tool(data, "get_strain_vs_next_night", {"days": 90})
         self.assertEqual(out["window_days"], 90)
         self.assertIsNone(out["message"])
         self.assertEqual(out["paired_days"], 12)
@@ -235,11 +269,11 @@ class SummaryToolTests(unittest.TestCase):
         first_monday = (monday - timedelta(days=7)).isoformat()
         self.assertEqual(fake.calls[0].url.params.get("start"), f"{first_monday}T00:00:00.000Z")
 
-    def test_weekly_summary_caps_weeks(self):
-        out, _ = self.run_tool({}, "get_weekly_summary", {"weeks": 100})
+    def test_weekly_summary_takes_1_to_26_weeks(self):
+        out, _ = self.run_tool({}, "get_weekly_summary", {"weeks": 26})
         self.assertEqual(out["weeks"], 26)
         self.assertEqual(len(out["rows"]), 26)
-        out, _ = self.run_tool({}, "get_weekly_summary", {"weeks": 0})
+        out, _ = self.run_tool({}, "get_weekly_summary", {"weeks": 1})
         self.assertEqual(len(out["rows"]), 1)
 
 
@@ -265,10 +299,10 @@ class AnalysisToolTests(unittest.TestCase):
         mcp, fake = make_server(self.tmp, data)
         return structured(asyncio.run(mcp.call_tool(name, args))), fake
 
-    def test_sleep_debt_reads_sleep_only_and_caps_nights(self):
+    def test_sleep_debt_reads_sleep_only_up_to_90_nights(self):
         nap = {**need_night(3), "id": "nap", "nap": True}
         data = {SLEEP_PATH: [need_night(3), nap, need_night(2), need_night(1)]}
-        out, fake = self.run_tool(data, "get_sleep_debt", {"nights": 500})
+        out, fake = self.run_tool(data, "get_sleep_debt", {"nights": 90})
         self.assertEqual(out["nights_requested"], 90)
         self.assertEqual(out["nights_with_data"], 3)
         self.assertEqual(out["summary"]["avg_hours_short"], 1.0)
@@ -282,7 +316,7 @@ class AnalysisToolTests(unittest.TestCase):
         self.assertEqual(days_back(fake.calls[0]), 15)
         self.assertIsNotNone(out["message"])
 
-    def test_baseline_check_reads_recovery_and_clamps_days(self):
+    def test_baseline_check_reads_recovery_over_7_to_90_days(self):
         records = [
             {"created_at": f"2026-01-{d:02d}T11:00:00.000Z", "cycle_id": d,
              "score_state": "SCORED",
@@ -295,7 +329,7 @@ class AnalysisToolTests(unittest.TestCase):
                         "score": {"recovery_score": 61, "hrv_rmssd_milli": 70.0,
                                   "resting_heart_rate": 55, "user_calibrating": False}})
         out, fake = self.run_tool({RECOVERY_PATH: records[::-1]}, "get_baseline_check",
-                                  {"baseline_days": 2})
+                                  {"baseline_days": 7})
         self.assertEqual(out["baseline_days"], 7)
         self.assertEqual(out["latest"]["cycle_id"], 11)
         self.assertEqual(out["metrics"]["hrv_rmssd_milli"]["baseline_days_with_data"], 7)
@@ -305,14 +339,14 @@ class AnalysisToolTests(unittest.TestCase):
         self.assertEqual({c.url.path for c in fake.calls}, {RECOVERY_PATH})
         self.assertEqual(days_back(fake.calls[0]), 14)
         out, fake = self.run_tool({RECOVERY_PATH: []}, "get_baseline_check",
-                                  {"baseline_days": 500})
+                                  {"baseline_days": 90})
         self.assertEqual(out["baseline_days"], 90)
         self.assertEqual(days_back(fake.calls[0]), 97)
         self.assertIn("No scored recovery", out["message"])
 
     def test_sleep_timing_reads_sleep_and_needs_five_nights(self):
         data = {SLEEP_PATH: [need_night(d) for d in range(5, 0, -1)]}
-        out, fake = self.run_tool(data, "get_sleep_timing", {"nights": 1})
+        out, fake = self.run_tool(data, "get_sleep_timing", {"nights": 5})
         self.assertEqual(out["nights_requested"], 5)
         self.assertIsNone(out["message"])
         self.assertEqual(out["sleep_start"]["avg"], "23:00")
