@@ -75,11 +75,15 @@ command = "uvx"
 args = ["--from", "git+https://github.com/workblock100/whoop-mcp", "whoop-mcp"]
 ```
 
+or as a [Codex plugin](docs/clients/codex.md#option-1-the-plugin), with a weekly review skill: `codex plugin marketplace add workblock100/whoop-mcp`, then `codex plugin add whoop-mcp@whoop-mcp`.
+
 **Claude Code**
 
 ```bash
 claude mcp add whoop -- uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp
 ```
+
+or as a [Claude Code plugin](docs/clients/claude-code.md#or-install-the-plugin), with the same skill: `/plugin marketplace add workblock100/whoop-mcp`, then `/plugin install whoop-mcp@whoop-mcp`.
 
 **Claude Desktop** (`claude_desktop_config.json`) and **Cursor** (`~/.cursor/mcp.json`)
 

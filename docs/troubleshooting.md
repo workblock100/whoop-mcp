@@ -255,7 +255,7 @@ If you prefer pipx: `pipx install git+https://github.com/workblock100/whoop-mcp`
 
 **Cause:** on first run, uv downloads the source, builds it and installs the dependencies (and Python, if needed). Some clients stop waiting before that's done. Codex, for example, waits 10 seconds by default.
 
-**Fix:** run the server once in a terminal so uv caches it: `uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp --version` should print `whoop-mcp <version>`. Then restart the client. For Codex you can also add `startup_timeout_sec = 30` under `[mcp_servers.whoop]` ([Codex guide](clients/codex.md)).
+**Fix:** run the server once in a terminal so uv caches it: `uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp --version` should print `whoop-mcp <version>`. Then restart the client. For Codex you can also add `startup_timeout_sec = 60` under `[mcp_servers.whoop]` ([Codex guide](clients/codex.md)).
 
 ### Running `whoop-mcp` in a terminal seems to hang
 
