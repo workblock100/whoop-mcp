@@ -1,0 +1,20 @@
+{
+  "name": "whoop-mcp",
+  "interface": {
+    "displayName": "WHOOP MCP (unofficial)"
+  },
+  "plugins": [
+    {
+      "name": "whoop-mcp",
+      "source": {
+        "source": "local",
+        "path": "./"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}
