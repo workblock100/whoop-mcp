@@ -112,7 +112,7 @@ sequenceDiagram
     CLI->>W: authorize_url(redirect, state)
     CLI->>B: webbrowser.open(url), link also printed to stderr
     CLI->>L: wait_for_callback(redirect, state, timeout 300 s)
-    Note over L: listens on 127.0.0.1 at the redirect port
+    Note over L: listens on loopback (127.0.0.1, and ::1 for localhost) at the redirect port
     B->>WO: consent page, user approves
     WO-->>B: redirect to the localhost callback with code and state
     B->>L: GET /callback with code and state
@@ -127,8 +127,8 @@ sequenceDiagram
 ```
 
 - **Credentials.** `WHOOP_CLIENT_ID` and `WHOOP_CLIENT_SECRET`, when set, skip the prompts. `--reset` asks again even if a file is saved.
-- **Redirect URL.** `--redirect-uri`, else `WHOOP_REDIRECT_URI`, else `http://localhost:8765/callback` (`DEFAULT_REDIRECT_URI`). It must match the WHOOP app exactly. `_listen_address` refuses anything that is not `http` on `localhost` or `127.0.0.1`, and always binds `127.0.0.1`.
-- **Listener.** `wait_for_callback` runs an `HTTPServer` on a daemon thread. Other paths get a 404. The first request to the callback path ends the wait: a wrong `state`, an `error` or a missing `code` becomes a `CallbackError`. The handler logs nothing (`log_message`), and the server shuts down after that request or after the timeout.
+- **Redirect URL.** `--redirect-uri`, else `WHOOP_REDIRECT_URI`, else `http://localhost:8765/callback` (`DEFAULT_REDIRECT_URI`). It must match the WHOOP app exactly. `_listen_address` refuses anything that is not `http` on `localhost` or `127.0.0.1`. It binds `127.0.0.1`, and for `localhost` also `::1` where the machine has IPv6 loopback, so no other program can catch a browser that tries `::1` first.
+- **Listener.** `wait_for_callback` runs a `ThreadingHTTPServer` per address on daemon threads, so a connection that sends nothing can't hold up the redirect. Other paths get a 404, and requests without this sign-in's `state` get an error page and are ignored. The first request with the right `state` ends the wait: an `error` or a missing `code` becomes a `CallbackError`. The handler logs nothing (`log_message`), and the servers shut down after that request or after the timeout.
 - **Scopes.** `authorize_url` asks for `DEFAULT_SCOPES`: the six `read:` scopes plus `offline`, which WHOOP requires before it issues a refresh token.
 - **Output.** Status messages go to stderr through `_say`. Only `cmd_config` prints its snippets to stdout, and `cmd_serve` writes nothing to stdout but MCP messages.
 
