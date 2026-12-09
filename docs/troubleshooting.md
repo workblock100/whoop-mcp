@@ -366,7 +366,13 @@ Anyone holding the full URL can read the linked account's data. Set a new `MCP_S
 
 ## Still stuck
 
-Open a [setup question](https://github.com/workblock100/whoop-mcp/issues/new/choose). Include the output of `whoop-mcp doctor`, your client and its version, and your OS. Don't include tokens, your Client Secret, connector URLs or real health data.
+Open a [setup question or bug report](https://github.com/workblock100/whoop-mcp/issues/new/choose). The form asks for:
+
+- **Mode:** local, demo or hosted.
+- **Client** and its version, and your **operating system**.
+- **The output of `whoop-mcp doctor --json`.** It holds no secrets and none of your WHOOP data: the whoop-mcp and Python versions, your platform, the config folder path (which may show your username), whether credentials and tokens were found (never their values), and whether a test call to WHOOP worked, with the error if it didn't. With uvx, run `uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp doctor --json`. For a hosted server in Docker, run `docker exec <container> python -m whoop_mcp doctor --json`, since the image has no `whoop-mcp` command.
+
+Never paste OAuth tokens, your Client Secret or a hosted connector URL: its path holds your `MCP_SECRET`, and anyone with the URL can read your WHOOP data. If the URL matters, write it as `https://YOUR-HOST/<MCP_SECRET>/mcp`. Leave out real health data too.
 
 For security problems, follow [SECURITY.md](../SECURITY.md) instead of opening an issue.
 
