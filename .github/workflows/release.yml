@@ -4,6 +4,14 @@ name: Release
 # to PyPI with Trusted Publishing (no API token stored anywhere), then lists the
 # server in the official MCP Registry with GitHub OIDC.
 #
+# Supply-chain records ("Verifying a release" in docs/security.md shows how to check them):
+# - attest: a signed GitHub build provenance attestation (SLSA v1) for the wheel, the sdist
+#   and the SBOM, made before anything is uploaded;
+# - pypi: PEP 740 attestations on PyPI. pypa/gh-action-pypi-publish makes and uploads them by
+#   default when it publishes with Trusted Publishing, so nothing here turns them on;
+# - github-release: a CycloneDX SBOM of the wheel and its dependencies, attached to the tag's
+#   GitHub Release.
+#
 # One-time setup on pypi.org before the first tag: add a pending trusted
 # publisher for project "mcp-whoop", owner "workblock100", repository
 # "whoop-mcp", workflow "release.yml", environment "pypi".
@@ -40,13 +48,55 @@ jobs:
       - uses: ./.github/actions/setup-mcp-publisher
       - name: Validate server.json with the MCP Registry (no login, publishes nothing)
         run: ./mcp-publisher validate
+      # The SBOM lists what installing the wheel brings: the package and each dependency at the
+      # version pip resolves today within pyproject.toml's ranges (a later install may resolve
+      # newer ones). The environment has no pip of its own, so pip isn't listed. The file stays
+      # out of dist/, which goes to PyPI unchanged.
+      - name: Write a CycloneDX SBOM of the wheel and its dependencies
+        run: |
+          python -m pip install cyclonedx-bom==9.0.2
+          python -m venv --without-pip "$RUNNER_TEMP/sbom-env"
+          python -m pip --python "$RUNNER_TEMP/sbom-env/bin/python" install --no-input dist/*.whl
+          mkdir sbom
+          cyclonedx-py environment --pyproject pyproject.toml \
+            --output-file "sbom/mcp-whoop-${GITHUB_REF_NAME#v}.cdx.json" "$RUNNER_TEMP/sbom-env/bin/python"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
           path: dist/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom
+          path: sbom/
+          if-no-files-found: error
+
+  # Signs in a job of its own, so the build's tests, installs and tools never hold the OIDC
+  # token. The attestation records this workflow run, the tag and its commit for each file.
+  attest:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write      # Sigstore signing certificate
+      attestations: write  # store the attestation with the repository
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sbom
+          path: sbom/
+      - name: Attest build provenance for the wheel, sdist and SBOM
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            dist/*
+            sbom/*.cdx.json
 
   pypi:
-    needs: build
+    # A PyPI upload can't be undone, so it waits for the attestation of the same files.
+    needs: [build, attest]
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
@@ -81,3 +131,24 @@ jobs:
             if [ "$i" -lt 5 ]; then sleep 60; fi
           done
           exit 1
+
+  github-release:
+    needs: attest
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write  # create the tag's GitHub Release if needed and upload the SBOM
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sbom
+      # mcpb.yml attaches its bundle to the same release and may create it first, even between
+      # this job's view and create, so a failed create is fine once the release exists.
+      - name: Attach the SBOM to the tag's GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
+            || gh release view "$GITHUB_REF_NAME" >/dev/null
+          gh release upload "$GITHUB_REF_NAME" mcp-whoop-*.cdx.json --clobber
