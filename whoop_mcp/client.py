@@ -7,14 +7,17 @@ token). The latest token is persisted to disk so restarts don't lose auth.
 Several processes can share one token file (each MCP client starts its own
 local server), so the file, not memory, is the source of truth: the store
 re-reads it when it changes, and refreshes hold a lock on a sibling `.lock`
-file (POSIX) so two processes never spend the same refresh token.
+file (flock on POSIX, msvcrt.locking on Windows) so two processes never spend the
+same refresh token.
 """
 from __future__ import annotations
 
 import asyncio
 import contextlib
+import errno
 import json
 import os
+import sys
 import time
 from collections.abc import AsyncIterator
 from pathlib import Path
@@ -25,10 +28,13 @@ import httpx
 
 from .config import write_private_json
 
-try:  # POSIX only; on Windows the in-process lock and file re-reads still apply.
+try:  # POSIX: refreshes lock the `.lock` file with flock
     import fcntl
 except ImportError:  # pragma: no cover - Windows
     fcntl = None  # type: ignore[assignment]
+
+if sys.platform == "win32":  # Windows: refreshes lock its first byte with msvcrt.locking
+    import msvcrt
 
 WHOOP_API_BASE = "https://api.prod.whoop.com"
 TOKEN_URL = f"{WHOOP_API_BASE}/oauth/oauth2/token"
@@ -92,6 +98,38 @@ def _json_object(resp: httpx.Response) -> dict[str, Any] | None:
     except ValueError:
         return None
     return data if isinstance(data, dict) else None
+
+
+def _try_lock(fd: int) -> bool:
+    """Take the exclusive refresh lock on `fd` without waiting: False if another holds it.
+
+    Raises OSError when the file system can't lock files. On Windows the lock covers the
+    file's first byte: msvcrt.locking starts at the file position, and nothing moves it from 0.
+    """
+    if sys.platform == "win32":
+        try:
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+        except OSError as exc:
+            if exc.errno == errno.EACCES:  # a locking violation: another descriptor holds it
+                return False
+            raise
+        return True
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return False
+    return True
+
+
+def _unlock(fd: int) -> None:
+    """Release a lock `_try_lock` took, before `fd` is closed.
+
+    Closing the descriptor releases an flock at once. Windows releases a closed file's locks
+    when it gets round to it, and its docs say to unlock before closing.
+    """
+    if sys.platform == "win32":
+        with contextlib.suppress(OSError):  # closing the descriptor still releases it
+            msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
 
 
 def _consume_exception(task: asyncio.Task) -> None:
@@ -169,14 +207,14 @@ class TokenStore:
 
     @contextlib.asynccontextmanager
     async def refresh_lock(self) -> AsyncIterator[None]:
-        """Hold an exclusive lock on `<token file>.lock` while refreshing (POSIX).
+        """Hold an exclusive lock on `<token file>.lock` while refreshing.
 
         WHOOP accepts a refresh token once; a second process refreshing with the same token
-        would fail. Polls a non-blocking flock so the event loop stays free and a cancelled
-        wait leaves nothing behind.
+        would fail. Polls a non-blocking lock (flock on POSIX, msvcrt.locking on Windows) so
+        the event loop stays free and a cancelled wait leaves nothing behind.
         """
         fd = None
-        if fcntl is not None:
+        if fcntl is not None or sys.platform == "win32":
             flags = os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)
             try:
                 fd = os.open(f"{self.path}.lock", flags, 0o600)
@@ -185,20 +223,21 @@ class TokenStore:
         if fd is None:
             yield
             return
+        locked = False
         try:
             deadline = time.monotonic() + REFRESH_LOCK_TIMEOUT
             while True:
                 try:
-                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    locked = _try_lock(fd)
+                except OSError:  # no file locks on this file system: go ahead unlocked
                     break
-                except BlockingIOError:
-                    if time.monotonic() >= deadline:
-                        break
-                    await asyncio.sleep(0.05)
-                except OSError:  # no flock on this filesystem: go ahead unlocked
+                if locked or time.monotonic() >= deadline:
                     break
+                await asyncio.sleep(0.05)
             yield
         finally:
+            if locked:
+                _unlock(fd)
             os.close(fd)  # closing the descriptor releases the lock
 
 

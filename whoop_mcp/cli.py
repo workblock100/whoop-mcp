@@ -40,7 +40,7 @@ from .config import (
     token_path,
 )
 
-try:  # POSIX only, like the refresh lock in client.py
+try:  # POSIX: the refresh lock is an flock, as in client.py
     import fcntl
 except ImportError:  # pragma: no cover - Windows
     fcntl = None  # type: ignore[assignment]
@@ -233,8 +233,25 @@ Claude Desktop (claude_desktop_config.json) and Cursor (~/.cursor/mcp.json):
 
 
 def _refresh_lock_path(tokens: Path) -> Path:
-    """The lock file token refreshes hold on POSIX (TokenStore.refresh_lock in client.py)."""
+    """The lock file token refreshes hold (TokenStore.refresh_lock in client.py)."""
     return Path(f"{tokens}.lock")
+
+
+def _try_refresh_lock(fd: int) -> bool:
+    """Take the refresh lock on `fd` without waiting: False if another process holds it.
+
+    Raises OSError when the file system can't lock files. POSIX uses this module's `fcntl`;
+    Windows uses client.py's msvcrt.locking, so both sides lock the same byte.
+    """
+    if fcntl is None:
+        from .client import _try_lock
+
+        return _try_lock(fd)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return False
+    return True
 
 
 @contextlib.contextmanager
@@ -246,7 +263,7 @@ def _refresh_lock_free(lock: Path, timeout: float) -> Iterator[bool]:
     when nothing can hold it; False when there is no lock file to open, or a refresh still
     held it at the end of the wait.
     """
-    if fcntl is None:  # Windows: refreshes take no file lock
+    if fcntl is None and sys.platform != "win32":  # no file locks, so no refresh holds it
         yield lock.exists()
         return
     try:
@@ -254,27 +271,29 @@ def _refresh_lock_free(lock: Path, timeout: float) -> Iterator[bool]:
     except OSError:  # no lock file to take
         yield False
         return
+    locked = False
     try:
         deadline = time.monotonic() + timeout
         waiting = False
         while True:
             try:
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                locked = _try_refresh_lock(fd)
+            except OSError:  # no file locks on this file system, so no refresh can hold it either
                 free = True
                 break
-            except BlockingIOError:
-                if time.monotonic() >= deadline:
-                    free = False
-                    break
-                if not waiting:
-                    _say("Waiting for another whoop-mcp process to finish refreshing tokens...")
-                    waiting = True
-                time.sleep(0.05)
-            except OSError:  # no flock on this filesystem, so no refresh can hold it either
-                free = True
+            if locked or time.monotonic() >= deadline:
+                free = locked
                 break
+            if not waiting:
+                _say("Waiting for another whoop-mcp process to finish refreshing tokens...")
+                waiting = True
+            time.sleep(0.05)
         yield free
     finally:
+        if locked:
+            from .client import _unlock
+
+            _unlock(fd)
         os.close(fd)  # closing the descriptor releases the lock
 
 
@@ -289,9 +308,17 @@ def cmd_logout(args: argparse.Namespace) -> int:
             if path.exists():
                 path.unlink()
                 removed.append(str(path))
-        if lock_free:
+        if lock_free and sys.platform != "win32":
             lock.unlink(missing_ok=True)
-            removed.append(str(lock))
+    if lock_free and sys.platform == "win32":
+        # Windows deletes no file that is open, this process's own descriptor included, so the
+        # lock file goes once it is released. A refresh that has opened it since keeps it.
+        try:
+            lock.unlink(missing_ok=True)
+        except PermissionError:
+            lock_free = False
+    if lock_free:
+        removed.append(str(lock))
     _say("Removed: " + ", ".join(removed) if removed else "Nothing to remove.")
     if not lock_free and lock.exists():
         _say(
