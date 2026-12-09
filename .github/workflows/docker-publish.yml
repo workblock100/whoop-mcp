@@ -115,34 +115,3 @@ jobs:
           # Storage records are only for organization-owned repositories, so this job has no
           # artifact-metadata permission.
           create-storage-record: false
-
-  # TEMPORARY: runs release.yml's SBOM step on a pull request to check it. Removed before review.
-  sbom-trial:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12"
-      - run: python -m pip install -r requirements.txt build
-      - run: python -m build
-      - name: Same commands as release.yml, with the tag set by hand
-        run: |
-          GITHUB_REF_NAME=v0.2.0
-          python -m pip --version
-          python -m pip install cyclonedx-bom==9.0.2
-          python -m venv --without-pip "$RUNNER_TEMP/sbom-env"
-          python -m pip --python "$RUNNER_TEMP/sbom-env/bin/python" install --no-input dist/*.whl
-          mkdir sbom
-          cyclonedx-py environment --pyproject pyproject.toml \
-            --output-file "sbom/mcp-whoop-${GITHUB_REF_NAME#v}.cdx.json" "$RUNNER_TEMP/sbom-env/bin/python"
-          ls -la sbom
-          python - <<'PY'
-          import json, glob
-          bom = json.load(open(glob.glob("sbom/*.cdx.json")[0]))
-          print("spec", bom["specVersion"], "root", json.dumps(bom["metadata"].get("component"), indent=1)[:1500])
-          for c in bom["components"]:
-              print(c.get("name"), c.get("version"), c.get("purl"))
-          print("dependencies:", len(bom.get("dependencies", [])))
-          PY
