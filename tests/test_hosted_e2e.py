@@ -753,9 +753,12 @@ class LeakTests(HostedTestCase):
         session.call_tool("get_today")
         # WHOOP rejects the access token (a 401, then a refresh and a retry), and every token it
         # issues from now on is already inside the client's margin, so each request refreshes.
+        # get_trends reads its collections at once and they share one refresh; get_today reads
+        # one after another, three refreshes.
         self.fake.valid_access.clear()
         self.fake.expires_in = 30
         session.call_tool("get_trends", {"days": 7})
+        session.call_tool("get_today")
         self.fake.valid_refresh.clear()
         session.call_tool("get_profile")  # a failed refresh, reported to the client
         session.call_tool("get_today")
