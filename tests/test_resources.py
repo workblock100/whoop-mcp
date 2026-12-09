@@ -92,8 +92,9 @@ class GlossaryTextTests(unittest.TestCase):
             self.assertTrue(link.startswith("https://"), link)
 
     def test_says_it_is_unofficial_and_not_medical_advice(self):
-        self.assertIn("not affiliated with or endorsed by WHOOP", GLOSSARY)
-        self.assertIn("not medical advice", GLOSSARY)
+        text = " ".join(GLOSSARY.split())  # phrases may wrap across lines
+        self.assertIn("not affiliated with or endorsed by WHOOP", text)
+        self.assertIn("It is not medical advice", text)
 
 
 class GlossaryChecks:
