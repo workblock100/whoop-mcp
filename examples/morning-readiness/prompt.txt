@@ -1,0 +1,17 @@
+# The prompt the morning note scripts send to Codex or Claude Code. Edit it to change the
+# note. The scripts drop lines that start with #, join the rest into one line, replace
+# SERVER_NAME with the MCP server's name and TODAY_DATE with today's date. Keep it free of
+# double quotes and of the characters % ^ & | < > ! so it reaches the agent unchanged
+# through the Windows command shims.
+Write a short morning note in Markdown from my WHOOP data, using only the read-only tools of the MCP server named SERVER_NAME.
+Do not run shell commands, read files or edit files.
+Call get_today, then get_baseline_check with baseline_days set to 30.
+Start with the heading Morning note: TODAY_DATE. Keep the note under 120 words.
+1. Recovery: the recovery score, HRV and resting heart rate from the latest recovery, each with its status from get_baseline_check, above, below or within my usual range, and that range.
+2. Last sleep: when it started and ended in its own local time, hours asleep, which is light, slow wave and REM sleep time added up, sleep performance and sleep efficiency. If it was a nap, say so.
+3. Strain so far in the current cycle.
+If the latest recovery belongs to another cycle than the current cycle, or its score_state is not SCORED, say in the first line that this morning's recovery is not scored yet and which morning the numbers are from.
+If get_baseline_check returns a caveat or a message, include it.
+Use only numbers the tools return, and the hours asleep worked out from them. Describe the numbers plainly, and give no advice, medical interpretation or diagnosis.
+If a tool fails, or get_today returns an error field in place of a record, name it and quote the error message in place of that part.
+Reply with the note only, with no preamble.
