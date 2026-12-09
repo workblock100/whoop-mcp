@@ -19,18 +19,22 @@ Both modes call WHOOP's v2 API through the same `WhoopClient`, with the user's o
 |---|---|---|
 | [`whoop_mcp/tools.py`](../whoop_mcp/tools.py) | The MCP tools, shared by both modes. Turns tool arguments into WHOOP calls. | `register_tools`, `READ_ONLY`, `INSTRUCTIONS`, `window`, path constants `RECOVERY`, `SLEEP`, `WORKOUT`, `CYCLE` |
 | [`whoop_mcp/client.py`](../whoop_mcp/client.py) | Everything that talks to WHOOP: authorize URL, code exchange, token refresh, authenticated GET, paging. Also the token file. | `WhoopClient` (`authorize_url`, `exchange_code`, `request`, `page`, `collect`, `collect_all`), `TokenStore`, `WhoopAuthError`, `MAX_PAGE_SIZE`, `MAX_CONCURRENT_REQUESTS`, `DEFAULT_SCOPES` |
-| [`whoop_mcp/summary.py`](../whoop_mcp/summary.py) | Pure functions that turn raw records into the summary tools' output. No I/O. | `build_trends`, `build_strain_vs_next_night`, `build_weekly_summary`, `week_starts`, `stats` |
+| [`whoop_mcp/summary.py`](../whoop_mcp/summary.py) | Pure functions that turn raw records into the summary tools' output. No I/O. | `build_trends`, `build_strain_vs_next_night`, `build_weekly_summary` and the other `build_*` functions, `week_starts`, `stats` |
+| [`whoop_mcp/schemas.py`](../whoop_mcp/schemas.py) | The pydantic models the summary tools and `get_today` return, from which FastMCP builds their `outputSchema`. | `TrendsOutput` and the other `*Output` models |
 | [`whoop_mcp/config.py`](../whoop_mcp/config.py) | Local-mode file locations and credential lookup, plus the private-file writer both modes use. | `config_dir`, `token_path`, `credentials_path`, `redirect_uri`, `load_credentials`, `save_credentials`, `write_private_json` |
 | [`whoop_mcp/local_auth.py`](../whoop_mcp/local_auth.py) | The short-lived localhost listener that catches WHOOP's redirect during `whoop-mcp auth`. | `wait_for_callback`, `CallbackError` |
-| [`whoop_mcp/cli.py`](../whoop_mcp/cli.py) | The `whoop-mcp` command (also installed as `mcp-whoop`): `serve` (the default), `auth`, `doctor`, `config`, `logout`, `hosted`. | `main`, `COMMANDS`, `cmd_serve`, `cmd_auth`, `cmd_doctor`, `cmd_config`, `cmd_logout`, `cmd_hosted` |
+| [`whoop_mcp/cli.py`](../whoop_mcp/cli.py) | The `whoop-mcp` command (also installed as `mcp-whoop`): `serve` (the default), `demo`, `auth`, `doctor`, `config`, `logout`, `hosted`. | `main`, `COMMANDS`, `cmd_serve`, `cmd_demo`, `cmd_auth`, `cmd_doctor`, `cmd_config`, `cmd_logout`, `cmd_hosted` |
 | [`whoop_mcp/hosted.py`](../whoop_mcp/hosted.py) | Hosted mode: a Starlette app with the setup page, OAuth routes, `/health` and the MCP endpoint. | `build_app`, `app_from_env`, `run_hosted` |
+| [`whoop_mcp/demo.py`](../whoop_mcp/demo.py) | Demo mode: the same tools on built-in sample data, with no network. | `DemoWhoopClient`, `build_demo_server`, `run_demo` |
+| [`whoop_mcp/resources.py`](../whoop_mcp/resources.py) | The `whoop://glossary` resource, registered wherever the tools are. | `register_resources`, `GLOSSARY` |
+| [`whoop_mcp/log.py`](../whoop_mcp/log.py) | Opt-in diagnostic logs on stderr (`WHOOP_MCP_LOG`), with secrets scrubbed. | `configure`, `trace_tool_calls`, `RedactSecrets`, `register_secret` |
 | `whoop_mcp/__init__.py`, `whoop_mcp/__main__.py` | `__version__`. `python -m whoop_mcp` runs `cli.main`. | |
 | [`server.py`](../server.py) | Hosted entry point that Docker and Fly.io run: `app = app_from_env()`. | |
 | [`whoop_client.py`](../whoop_client.py) | Re-exports `whoop_mcp.client` for older hosted installs. | |
 | [`mcpb/server.py`](../mcpb/server.py) | Claude Desktop extension entry point: runs `main(["serve"])` from the bundled source. | |
 | [`manifest.json`](../manifest.json), [`server.json`](../server.json), [`.mcp.json`](../.mcp.json) | Claude Desktop extension manifest (with the tools list), MCP Registry entry, and the stdio config the install links use. | |
 
-Imports point one way. `summary.py`, `config.py` and `local_auth.py` use the standard library only. `client.py` adds httpx and imports `write_private_json` from `config.py`. `tools.py` adds the `mcp` SDK and imports `client.py` and `summary.py`. `hosted.py` adds Starlette and imports `client.py` and `tools.py`; it imports uvicorn and python-dotenv inside `run_hosted` and `app_from_env`. `cli.py` imports `config.py` at the top and everything else inside the command that needs it.
+Imports point one way. `summary.py`, `config.py`, `local_auth.py` and `log.py` use the standard library only. `client.py` adds httpx and imports `log.py` and `write_private_json` from `config.py`. `schemas.py` adds pydantic. `tools.py` adds the `mcp` SDK and imports `client.py`, `log.py`, `schemas.py` and `summary.py`. `resources.py` imports only the `mcp` SDK. `hosted.py` adds Starlette and imports `client.py`, `config.py`, `log.py`, `resources.py` and `tools.py`; it imports uvicorn and python-dotenv inside `run_hosted` and `app_from_env`. `demo.py` imports `client.py`, `resources.py` and `tools.py`. `cli.py` imports `config.py` at the top and everything else inside the command that needs it.
 
 ## The request path
 
@@ -65,19 +69,19 @@ sequenceDiagram
     W-->>T: four lists of records, in the order asked for
     T->>Y: build_trends(days, recovery, sleep, cycles, workouts)
     Y-->>T: summary dict
-    T-->>F: dict
+    T-->>F: TrendsOutput (schemas.py), validated from the dict
     F-->>C: tool result (structuredContent)
 ```
 
-1. **Startup.** In local mode, `cmd_serve` gets the app credentials from `load_credentials()`, builds `FastMCP("whoop", instructions=INSTRUCTIONS)`, calls `register_tools(mcp, whoop)` and runs `mcp.run(transport="stdio")`. With no credentials it still starts, so a client can list the tools, and every call fails with the hint to run `whoop-mcp auth` (`StdioLaunchTests` checks this). In hosted mode, `build_app` does the same with `mcp.streamable_http_app()` mounted at `/{MCP_SECRET}`, so the endpoint is `/<MCP_SECRET>/mcp`.
+1. **Startup.** In local mode, `cmd_serve` gets the app credentials from `load_credentials()`, builds `FastMCP("whoop", instructions=INSTRUCTIONS)`, calls `register_tools(mcp, whoop)` and `register_resources(mcp)`, and runs `mcp.run(transport="stdio")`. With no credentials it still starts, so a client can list the tools, and every call fails with the hint to run `whoop-mcp auth` (`StdioLaunchTests` checks this). In hosted mode, `build_app` does the same with `mcp.streamable_http_app()` mounted at `/{MCP_SECRET}`, so the endpoint is `/<MCP_SECRET>/mcp`.
 2. **Dispatch.** FastMCP builds each tool's input schema from the function signature and uses the docstring as its description, then awaits the function. Every tool closes over the one `WhoopClient`.
 3. **Three shapes of tool.**
    - *Single record:* `get_profile`, `get_body_measurements`, `get_recovery_for_cycle`, `get_workout`, `get_sleep` and `get_cycle` call `whoop.request(path)` and return WHOOP's JSON unchanged.
    - *One page:* `get_recent_recovery`, `get_recent_sleep`, `get_recent_workouts` and `get_recent_cycles` refuse a `days` below 1, turn `days` into a UTC window with `window(days)` and call `whoop.page(path, start, end, limit, next_token)`. `page` clamps `limit` to 1..25 (`MAX_PAGE_SIZE`; [WHOOP's API reference](https://developer.whoop.com/api/) caps `limit` at 25 on these collections) and sends the token as `nextToken`. The tool returns WHOOP's page as is, `records` plus `next_token`, and the model passes `next_token` back for older records. The server keeps no paging state. `get_today` is a variant: one page of 5 from cycle, recovery and sleep over the last 2 days, keeping the newest record of each. A part whose call raises `WhoopAuthError` comes back as a `<key>_error` message instead of failing the whole tool.
-   - *Summary:* `get_trends`, `get_strain_vs_next_night` and `get_weekly_summary` refuse an argument outside their range, read their three or four collections at once with `whoop.collect_all`, and pass the lists to a `build_*` function in `summary.py`. `get_sleep_debt`, `get_baseline_check`, `get_sleep_timing` and `get_workout_breakdown` read one collection each with `whoop.collect`. `collect_all` runs one `collect` task per path and returns the lists in path order. It fails as reading them one after another would, with the error of the first path in that order whose `collect` fails; the paths after a failed one are cancelled at once, and no task is left running when it returns or raises. A cancelled tool call cancels every `collect`.
+   - *Summary:* `get_trends`, `get_strain_vs_next_night` and `get_weekly_summary` refuse an argument outside their range, read their three or four collections at once with `whoop.collect_all`, and pass the lists to a `build_*` function in `summary.py`. `get_sleep_debt`, `get_baseline_check`, `get_sleep_timing`, `get_workout_breakdown` and `get_sleep_stages` read one collection each with `whoop.collect`. `collect_all` runs one `collect` task per path and returns the lists in path order. It fails as reading them one after another would, with the error of the first path in that order whose `collect` fails; the paths after a failed one are cancelled at once, and no task is left running when it returns or raises. A cancelled tool call cancels every `collect`.
 4. **HTTP and tokens.** `WhoopClient.request` sends a GET with `Authorization: Bearer` and a token from `_access_token`: the cached one while `expires_at` is in the future, otherwise a new one from `_refresh`. Each GET holds one of `MAX_CONCURRENT_REQUESTS` (4) slots, shared by every tool call on the client, so a burst stays small; a token refresh holds none. Reading collections side by side sends the same requests as one after another, only sooner, so it counts the same against WHOOP's limits of 100 requests a minute and 10,000 a day ([WHOOP's rate limiting docs](https://developer.whoop.com/docs/developing/rate-limiting/)). A 401 on the first try clears the cached token and retries once, which forces a refresh. Any other error status, or a second 401, raises `WhoopAuthError` with the status, the path and WHOOP's response text. `_refresh` runs one shared `_refresh_once` task that callers await through `asyncio.shield`, so calls that arrive together refresh once and a cancelled tool call can't lose the new token. `_refresh_once` holds `TokenStore.refresh_lock` (a lock on `tokens.json.lock`: `flock` on POSIX, `msvcrt.locking` on the file's first byte on Windows) and re-reads the store, so it uses another process's fresh token if there is one, and `_persist_tokens` saves the result with `expires_at` set 60 seconds early. WHOOP issues a new refresh token on each refresh and the next refresh must use it ([WHOOP's OAuth docs](https://developer.whoop.com/docs/developing/oauth/)), so every refresh is written to disk straight away.
 5. **Paging.** `collect` calls `page` with `limit=25`, follows `next_token` until WHOOP returns an empty one ([WHOOP's pagination docs](https://developer.whoop.com/docs/developing/pagination/)), and stops once it holds `max_records`, returning at most that many.
-6. **Back.** The `summary.py` functions return plain dicts. FastMCP sends the returned dict back as the tool result, which the tests read as `structuredContent`. An exception, usually `WhoopAuthError`, comes back as an error result whose text includes the exception message.
+6. **Back.** The `summary.py` functions return plain dicts, and each summary tool returns its dict validated into its model from `schemas.py` (`TrendsOutput` for `get_trends`). FastMCP sends the result back as JSON text and as `structuredContent`, which the tests read. An exception, usually `WhoopAuthError`, comes back as an error result whose text includes the exception message.
 
 ## Why the summary tools exist
 
@@ -131,7 +135,7 @@ sequenceDiagram
 - **Redirect URL.** `--redirect-uri`, else `WHOOP_REDIRECT_URI`, else `http://localhost:8765/callback` (`DEFAULT_REDIRECT_URI`). It must match the WHOOP app exactly. `_listen_address` refuses anything that is not `http` on `localhost` or `127.0.0.1`. It binds `127.0.0.1`, and for `localhost` also `::1` where the machine has IPv6 loopback, so no other program can catch a browser that tries `::1` first.
 - **Listener.** `wait_for_callback` runs a `ThreadingHTTPServer` per address on daemon threads, so a connection that sends nothing can't hold up the redirect. Other paths get a 404, and requests without this sign-in's `state` get an error page and are ignored. The first request with the right `state` ends the wait: an `error` or a missing `code` becomes a `CallbackError`. The handler logs nothing (`log_message`), and the servers shut down after that request or after the timeout.
 - **Scopes.** `authorize_url` asks for `DEFAULT_SCOPES`: the six `read:` scopes plus `offline`, which WHOOP requires before it issues a refresh token.
-- **Output.** Status messages go to stderr through `_say`. Only `cmd_config` prints its snippets to stdout, and `cmd_serve` writes nothing to stdout but MCP messages.
+- **Output.** Status messages go to stderr through `_say`. Only `cmd_config` (its snippets), `doctor --json` (its result), `--help` and `--version` print to stdout, and `cmd_serve` and `cmd_demo` write nothing to stdout but MCP messages.
 
 ## Sign-in, hosted mode
 
@@ -159,12 +163,12 @@ sequenceDiagram
         H-->>O: 403
     else match (secrets.compare_digest)
         H->>H: new state, kept in memory for 10 minutes
-        H-->>O: 303 to the WHOOP authorize URL
+        H-->>O: 303 to the WHOOP authorize URL, state also set in a cookie
     end
     O->>WO: consent page, owner approves
     WO-->>O: redirect to PUBLIC_URL/auth/callback with code and state
     O->>H: GET /auth/callback
-    H->>H: pop state, 400 if unknown or expired
+    H->>H: pop state, 400 if unknown, expired or not the cookie's
     H->>W: exchange_code(code, redirect_uri)
     W->>WO: POST /oauth/oauth2/token
     WO-->>W: tokens
@@ -174,10 +178,10 @@ sequenceDiagram
     H->>W: tool calls, as in the request path
 ```
 
-- **Settings.** `app_from_env` reads the environment (and a `.env` file through `load_dotenv`). It exits unless `WHOOP_CLIENT_ID`, `WHOOP_CLIENT_SECRET` and `PUBLIC_URL` are set and `MCP_SECRET` is at least 24 characters. `TOKEN_STORE_PATH` defaults to `./tokens.json`; the Dockerfile and `fly.toml` set `/data/tokens.json` on a volume. `WHOOP_REFRESH_TOKEN` is optional and only used while the token file has no refresh token. `run_hosted` reads `HOST` (default `0.0.0.0`) and `PORT` (default `8080`).
+- **Settings.** `app_from_env` reads the environment (and a `.env` file through `load_dotenv`). It exits unless `WHOOP_CLIENT_ID`, `WHOOP_CLIENT_SECRET` and `PUBLIC_URL` (a full `https://` or `http://` address) are set and `MCP_SECRET` is at least 24 characters, with no `{` or `}` and at least 8 different characters (`MIN_SECRET_CHARACTERS`). `TOKEN_STORE_PATH` defaults to `./tokens.json`; the Dockerfile and `fly.toml` set `/data/tokens.json` on a volume, and `_check_token_store` exits at start if a token file can't be written there. `WHOOP_REFRESH_TOKEN` is optional and only used while the token file has no refresh token. `EXTRA_ALLOWED_HOSTS` is optional: host names, separated by commas, that the MCP endpoint accepts besides `PUBLIC_URL`'s. `WHOOP_MCP_LOG` turns on the diagnostic logs (`log.py`). `run_hosted` reads `HOST` (default `0.0.0.0`) and `PORT` (default `8080`).
 - **Access control.** The secret path is the only gate on the MCP endpoint. Starting OAuth needs the same secret, compared with `secrets.compare_digest`.
-- **OAuth state.** `oauth_states` is a dict inside `build_app`: single use, 10 minutes (`OAUTH_STATE_TTL = 600`), memory only. A restart between `/auth` and the callback, or a second instance, makes the callback fail with 400.
-- **Hardening.** Every setup response sends `Cache-Control: no-store` and `Referrer-Policy: no-referrer` (`SETUP_HEADERS`). uvicorn runs with `access_log=False`; with it on, each MCP request line would include the secret path. `TransportSecuritySettings(enable_dns_rebinding_protection=False)` turns off the SDK's DNS-rebinding check. The lifespan closes the `WhoopClient` on shutdown.
+- **OAuth state.** `oauth_states` is a dict inside `build_app`: single use, 10 minutes (`OAUTH_STATE_TTL = 600`), in memory. `auth_start` also sets the state in an HttpOnly cookie (`__Host-whoop_mcp_oauth_state` when `PUBLIC_URL` is https), and the callback needs the same state in that cookie, so the sign-in finishes only in the browser that entered the secret. A restart between `/auth` and the callback, or a second instance, makes the callback fail with 400.
+- **Hardening.** Every setup response sends the `SETUP_HEADERS`: `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff` and `X-Frame-Options: DENY`. uvicorn runs with `access_log=False`; with it on, each MCP request line would include the secret path. `TransportSecuritySettings` turns on the SDK's DNS-rebinding check on the MCP endpoint, allowing only `PUBLIC_URL`'s host and `EXTRA_ALLOWED_HOSTS` (`host_patterns`), so a request for another host gets 421; `_without_origin` hides the `Origin` header from that check, because hosted clients send their own. The lifespan closes the `WhoopClient` on shutdown.
 
 ## Where secrets live
 
@@ -187,17 +191,17 @@ sequenceDiagram
 | Access and refresh tokens | `token_path()`: `TOKEN_STORE_PATH`, else `tokens.json` in `config_dir()` | `TOKEN_STORE_PATH`, default `./tokens.json` |
 | Connector secret | none | `MCP_SECRET` in the environment, and part of every connector URL |
 | Bootstrap refresh token | none | `WHOOP_REFRESH_TOKEN`, optional |
-| OAuth `state` | a local variable in `cmd_auth` | `oauth_states`, in memory, 10 minutes |
+| OAuth `state` | a local variable in `cmd_auth` | `oauth_states` in memory, and a cookie in the owner's browser, 10 minutes |
 
 - **`config_dir()`**: `$WHOOP_MCP_HOME`, else `%APPDATA%\whoop-mcp` on Windows, else `$XDG_CONFIG_HOME/whoop-mcp` or `~/.config/whoop-mcp`.
 - **Token file.** `TokenStore` holds `access_token`, `refresh_token`, `expires_at` and `scope` in memory behind an `asyncio.Lock`, re-reads the file when its mtime, size or inode has changed, and rewrites the whole file on each `update`. A file that is not valid JSON is treated as empty, so the next call asks the user to sign in again.
 - **Permissions.** Both files go through `write_private_json`: on POSIX it sets a folder it creates, and whoop-mcp's own config folder, to `0700` (another existing folder is left alone), writes a `tempfile` in the same folder (created `0600`, flushed and fsynced) and renames it over the target, so a reader never sees half a file. `tests/test_config_and_cli.py` and `tests/test_server.py` check for `0600`. On Windows, `_create_private_file` creates the temporary file with `CreateFileW`, an access list that lets only the current account and SYSTEM open it and inherits nothing from the folder, and no sharing, so no other handle on it can exist when the secrets go in.
-- **Removal.** `whoop-mcp logout` deletes the token file; `--all` also deletes `credentials.json`. Neither revokes access at WHOOP.
+- **Removal.** `whoop-mcp logout` deletes the token file and its lock file; `--all` also deletes `credentials.json`. Neither revokes access at WHOOP.
 
 ## What is deliberately not stored
 
 - **No WHOOP records, anywhere.** Tools return WHOOP's JSON or a summary dict straight to the client. There is no cache, and `TokenStore` writes token fields only.
-- **No logs of requests or data.** Local mode prints status to stderr and keeps stdout for MCP messages. The local listener's `log_message` is silenced. Hosted mode turns off uvicorn's access log.
+- **No logs of data.** Local mode prints status to stderr and keeps stdout for MCP messages. The diagnostic logs are off unless `WHOOP_MCP_LOG` is `info` or `debug`; then `log.py` writes tool names and arguments, API paths, status codes, record counts and timings to stderr, never WHOOP's records, and `RedactSecrets` blanks out secrets. The local listener's `log_message` is silenced. Hosted mode turns off uvicorn's access log.
 - **No other network calls.** The only outbound HTTP client is `WhoopClient._http`, and every URL it builds starts with `WHOOP_API_BASE`. There is no telemetry.
 - **No secrets in hosted pages or the repo.** The setup page never contains `MCP_SECRET` (`test_public_pages`), and the hosted Client Secret stays in the environment. `.gitignore` lists `tokens.json`, `credentials.json` and `.env`. `.mcpbignore` packs an allowlist of files, so a local `tokens.json` or `credentials.json` never ends up in a `.mcpb`, and `.github/scripts/check_mcpb.py` checks the packed file list.
 
@@ -216,19 +220,22 @@ All tests use synthetic data. None calls the real WHOOP API.
 
 ## CI and releases
 
-Three workflows in `.github/workflows/`:
+Four workflows in `.github/workflows/` test, bundle and publish the package:
 
 | Workflow | Runs on | Jobs |
 |---|---|---|
-| [`tests.yml`](../.github/workflows/tests.yml) | Pull requests, pushes to `main`, and weekly (Monday 06:17 UTC) to catch new dependency releases | `tests`: the unittest suite on Python 3.11, 3.12 and 3.13. `package`: build, `twine check --strict`, `check_release_metadata.py`, then install the wheel and run `whoop-mcp --version`, `whoop-mcp config` and `mcp-whoop --help`. `server-json`: `mcp-publisher validate`. `docker`: `docker build`. `audit`: `pip-audit -r requirements.txt` |
+| [`tests.yml`](../.github/workflows/tests.yml) | Pull requests, pushes to `main`, and weekly (Monday 06:17 UTC) to catch new dependency releases | `tests`: the unittest suite on Python 3.11, 3.12 and 3.13, under coverage.py on 3.12. `typecheck`: mypy. `package`: build, `twine check --strict`, `check_readme_links.py`, `check_release_metadata.py`, `smoke_installed_package.py` (installs the wheel and the sdist into new virtual environments and runs the demo server from each), then install the wheel and run `whoop-mcp --version`, `whoop-mcp config` and `mcp-whoop --help`. `server-json`: `mcp-publisher validate`. `docker`: `docker build`. `audit`: `pip-audit -r requirements.txt` |
 | [`mcpb.yml`](../.github/workflows/mcpb.yml) | Pull requests, pushes to `main`, and `v*` tags | `bundle`: validate `manifest.json` and pack the `.mcpb` with the pinned MCPB CLI, then `check_mcpb.py` checks the packed files, starts the bundle with the manifest's own `uv` command and compares its tools with the manifest. On a tag it first checks the tag equals the manifest version. `release` (tags only): attaches the `.mcpb` to the tag's GitHub Release |
-| [`release.yml`](../.github/workflows/release.yml) | `v*` tags only | `build`: tests, build, `twine check`, `check_release_metadata.py --tag`, `mcp-publisher validate`. `pypi`: publishes `mcp-whoop` with Trusted Publishing (no stored token). `mcp-registry`: logs in with GitHub OIDC and publishes `server.json`, retrying up to 5 times while PyPI catches up |
+| [`release.yml`](../.github/workflows/release.yml) | `v*` tags only | `build`: tests, build, `twine check`, `check_readme_links.py`, `check_release_metadata.py --tag`, `smoke_installed_package.py`, `mcp-publisher validate`, and a CycloneDX SBOM of the wheel. `attest`: a signed build provenance attestation for the wheel, the sdist and the SBOM. `pypi` (after `attest`): publishes `mcp-whoop` with Trusted Publishing (no stored token). `mcp-registry`: logs in with GitHub OIDC and publishes `server.json`, retrying up to 5 times while PyPI catches up. `github-release`: attaches the SBOM to the tag's GitHub Release |
+| [`docker-publish.yml`](../.github/workflows/docker-publish.yml) | Pull requests and `v*` tags | `build` (pull requests): builds the hosted-mode image for linux/amd64 and linux/arm64 without pushing it. `publish` (tags only): checks the tag with `check_release_metadata.py`, pushes the image to `ghcr.io/workblock100/whoop-mcp` with the version tag (and `latest`, except for a pre-release) and attests it |
+
+The others run further checks and build the documentation site: `lint.yml`, `os-matrix.yml`, `property-tests.yml`, `docs.yml`, `examples.yml`, `measure-context.yml`, `sample-session.yml`, `directory-files.yml`, `codeql.yml` and `scorecard.yml`.
 
 How they fit together:
 
-- A pull request runs `tests.yml` and `mcpb.yml`. Nothing is published; the `.mcpb` is kept as a workflow artifact.
-- Pushing a tag such as `v0.2.0` starts `release.yml` (build and checks, then PyPI, then the MCP Registry) and `mcpb.yml` (bundle, then the GitHub Release) side by side. Neither waits for the other.
-- One version number lives in several places, and the checks hold them together. `check_release_metadata.py` compares `pyproject.toml`, `whoop_mcp/__init__.py`, both versions in `server.json` and (in `release.yml`) the tag, and checks the README's `mcp-name:` line. `test_install_bundle.py` compares `manifest.json` with `pyproject.toml` and `__version__`, and `mcpb.yml` compares it with the tag.
+- A pull request runs every workflow except `release.yml` and `scorecard.yml`. Nothing is published: the `.mcpb` is kept as a workflow artifact, and `docker-publish.yml` only builds the image.
+- Pushing a tag such as `v0.2.0` starts `release.yml` (build and checks, then the attestation, then PyPI and the MCP Registry, and the SBOM on the GitHub Release), `mcpb.yml` (bundle, then the GitHub Release) and `docker-publish.yml` (the image on GHCR) side by side. None waits for the others.
+- One version number lives in several places, and the checks hold them together. `check_release_metadata.py` compares `pyproject.toml`, `whoop_mcp/__init__.py`, both versions in `server.json` and (in `release.yml` and `docker-publish.yml`) the tag, and checks the README's `mcp-name:` line. `test_install_bundle.py` compares `manifest.json` with `pyproject.toml` and `__version__`, and `mcpb.yml` compares it with the tag.
 - `requirements.txt` pins exact versions for CI, Docker and hosted deploys; `pyproject.toml` keeps the looser ranges for installs. Dependabot bumps the pins (never to a new major `mcp`). `tests.yml` and `release.yml` get `mcp-publisher` from the same `setup-mcp-publisher` action, pinned and signature-checked.
 
 ## How to add a tool
@@ -236,7 +243,7 @@ How they fit together:
 Work through this list in order. Each item matches what the existing tools do.
 
 - [ ] **Pick the shape.** A single record (`whoop.request`), one page (`window` plus `whoop.page`, with `days`, `limit` and `next_token` arguments) or a summary (`whoop.collect`, or `whoop.collect_all` for several collections at once, plus a pure function in `summary.py`). If the answer spans weeks, make it a summary.
-- [ ] **Register it inside `register_tools`** in `whoop_mcp/tools.py` as an `async def` returning `dict[str, Any]`, decorated with `@mcp.tool(annotations=READ_ONLY)`. `test_all_tools_are_read_only` fails without it. Read only through `request`, `page` and `collect`, which send GET requests: the server has no write path and must not gain one.
+- [ ] **Register it inside `register_tools`** in `whoop_mcp/tools.py` as an `async def`, decorated with `@mcp.tool(annotations=READ_ONLY)`. `test_all_tools_are_read_only` fails without it. A tool that passes WHOOP's JSON through returns `dict[str, Any]`; a summary returns a model from `schemas.py` that matches its `build_*` dict key for key, as `get_trends` returns `TrendsOutput`. Read only through `request`, `page` and `collect`, which send GET requests: the server has no write path and must not gain one.
 - [ ] **Reuse a path constant** (`RECOVERY`, `SLEEP`, `WORKOUT`, `CYCLE`) where one fits, or add one next to them for a new collection. If WHOOP needs a scope that is not in `DEFAULT_SCOPES`, adding it means every existing user must tick it in their WHOOP app and run `whoop-mcp auth` again, so raise it in the pull request first.
 - [ ] **Write the docstring for the model.** FastMCP sends it as the tool description. Make the first line a complete one-line summary (`manifest.json` repeats it), say what the result contains and that times are UTC, and give each argument's range and default under `Args:`, for example "How many days back, 1 to 90. Default 30."
 - [ ] **Check every range argument** at the top of the tool, before any API call, with `_check_range`, which returns the value or raises an error that names the tool, the argument and the range: `days = _check_range("get_trends", "days", days, 1, 90)`, `weeks = _check_range("get_weekly_summary", "weeks", weeks, 1, 26)`. Don't clamp: a value outside the range is an error, so the model can correct the call. Keep the range the same as the docstring's `Args:` line. Size the `collect` cap from the window (`days * 3 + 10`) and return the value used (`window_days`, `weeks`). Page tools check `days` with no upper limit (`_check_range(..., days, 1)`), and `page` clamps `limit` to 1..25.
