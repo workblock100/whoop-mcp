@@ -2,7 +2,8 @@
 
 Each test checks something a user relies on: where files live, what happens to a damaged
 credentials file, every way `whoop-mcp auth` gets its values, the stdio and demo servers as
-the CLI starts them, sign-out where files can't be locked, and the edges of the demo data.
+the CLI starts them, sign-out where files can't be locked, the edges of the demo data, and
+unusual records in the strain pairing.
 The launches run in process (FastMCP.run replaced) so coverage counts them; the stdio tests
 in other files launch the same commands as real processes. Synthetic values only, no network.
 """
