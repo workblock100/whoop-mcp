@@ -400,5 +400,6 @@ jobs:
           cat "$bundle/.codex-plugin/plugin.json"
           plugin-scanner scan "$bundle" --format text || true
           plugin-scanner scan "$bundle" --format json > "$RUNNER_TEMP/bundle.json" || true
-          jq -c '.. | objects | select(has("rule_id")) | {rule_id, severity, file_path, title, description}' "$RUNNER_TEMP/bundle.json" | sort -u
-          jq '.. | objects | select(has("skill_trust") or has("skillTrust"))' "$RUNNER_TEMP/bundle.json" | head -80
+          jq -c '.. | objects | select(has("ruleId")) | {ruleId, severity, filePath, title, description}' "$RUNNER_TEMP/bundle.json" | sort -u
+          plugin-scanner scan . --format json > "$RUNNER_TEMP/source.json" || true
+          jq -c '.. | objects | select(has("ruleId")) | {ruleId, severity, filePath, title}' "$RUNNER_TEMP/source.json" | sort -u
