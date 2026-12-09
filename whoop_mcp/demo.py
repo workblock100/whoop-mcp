@@ -168,6 +168,10 @@ class _Sleep:
     def created(self) -> datetime:
         return self.end + timedelta(seconds=self.created_delay_s)
 
+    @property
+    def updated(self) -> datetime:
+        return self.created + timedelta(seconds=self.updated_delay_s)
+
 
 def _make_sleep(
     rng: random.Random,
@@ -277,6 +281,10 @@ class _Workout:
     @property
     def created(self) -> datetime:
         return self.end + timedelta(seconds=self.created_delay_s)
+
+    @property
+    def updated(self) -> datetime:
+        return self.created + timedelta(seconds=self.updated_delay_s)
 
 
 @dataclass(frozen=True)
@@ -466,7 +474,7 @@ def _sleep_record(
         "cycle_id": cycle,
         "user_id": DEMO_USER_ID,
         "created_at": _stamp(sleep.created),
-        "updated_at": _stamp(sleep.created + timedelta(seconds=sleep.updated_delay_s)),
+        "updated_at": _stamp(sleep.updated),
         "start": _stamp(sleep.start),
         "end": _stamp(sleep.end),
         "timezone_offset": TZ_OFFSET,
@@ -524,7 +532,7 @@ def _workout_record(day: date, workout: _Workout) -> dict[str, Any]:
         "id": _uuid("workout", day, workout.index),
         "user_id": DEMO_USER_ID,
         "created_at": _stamp(workout.created),
-        "updated_at": _stamp(workout.created + timedelta(seconds=workout.updated_delay_s)),
+        "updated_at": _stamp(workout.updated),
         "start": _stamp(workout.start),
         "end": _stamp(workout.end),
         "timezone_offset": TZ_OFFSET,
@@ -615,9 +623,9 @@ class DemoData:
 def build_demo_data(now: datetime, days: int = DEMO_DAYS) -> DemoData:
     """The sample records as WHOOP would serve them at `now`, covering the last `days` days.
 
-    A record appears once WHOOP would have created it: a sleep, its cycle and its recovery
-    after waking, a workout after it ends. The newest cycle is the one in progress: no end,
-    and its strain so far.
+    A record appears once WHOOP would have created and last updated it, so no updated_at is
+    later than `now`: a sleep, its cycle and its recovery after waking, a workout after it
+    ends. The newest cycle is the one in progress: no end, and its strain so far.
     """
     if now.tzinfo is None:
         now = now.replace(tzinfo=timezone.utc)
@@ -626,14 +634,14 @@ def build_demo_data(now: datetime, days: int = DEMO_DAYS) -> DemoData:
     days_shown = [
         today - timedelta(days=back)
         for back in range(max(1, days) - 1, -1, -1)
-        if _night(today - timedelta(days=back)).created <= now
+        if _night(today - timedelta(days=back)).updated <= now
     ]
     data = DemoData(now=now)
     for position, day in enumerate(days_shown):
         night = _night(day)
         next_night = _night(day + timedelta(days=1)) if position + 1 < len(days_shown) else None
         sleep_id = _uuid("sleep", day)
-        workouts = [w for w in _day(day).workouts if w.created <= now]
+        workouts = [w for w in _day(day).workouts if w.updated <= now]
 
         data.cycles.append(
             (night.start, next_night.start if next_night else None,
@@ -642,10 +650,10 @@ def build_demo_data(now: datetime, days: int = DEMO_DAYS) -> DemoData:
         data.sleeps.append(
             (night.start, night.end, _sleep_record(sleep_id, cycle_id(day), night, day, False))
         )
-        if _recovery(day).created <= now:
+        if _recovery(day).updated <= now:
             data.recoveries.append((night.start, night.end, _recovery_record(day, sleep_id)))
         nap = _day(day).nap
-        if nap is not None and nap.created <= now:
+        if nap is not None and nap.updated <= now:
             nap_record = _sleep_record(_uuid("nap", day), cycle_id(day), nap, day, True)
             data.sleeps.append((nap.start, nap.end, nap_record))
         for workout in workouts:
