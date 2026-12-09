@@ -64,17 +64,24 @@ nav:
       - VS Code: clients/vscode.md
       - claude.ai (hosted): clients/claude-ai.md
       - Hosted mode with Docker: hosted-docker.md
+      - GitHub Codespaces: codespaces.md
   - Using it:
       - Example questions: example-questions.md
       - Prompt cookbook: cookbook.md
       - Example output: example-output.md
       - Sample session: sample-session.md
       - 'Recipe: weekly report': recipes/weekly-report.md
+      - 'Recipe: morning note': recipes/morning-readiness.md
+      - Metrics glossary: glossary.md
       - Why the summary tools matter: why-summaries.md
   - Help:
       - Troubleshooting: troubleshooting.md
       - FAQ: faq.md
+      - Testing with the MCP Inspector: inspector.md
   - How it compares: compare.md
   - Architecture: architecture.md
-  - Security: security.md
+  - Security and privacy:
+      - Security: security.md
+      - Privacy: privacy.md
+      - Threat model: threat-model.md
   - Changelog: changelog.md
