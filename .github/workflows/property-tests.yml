@@ -1,7 +1,7 @@
 name: Property tests
 
-# Hypothesis property tests for whoop_mcp/summary.py. They live in tests_property/ so the main
-# Tests workflow, which does not install Hypothesis, is unaffected.
+# Hypothesis property tests for whoop_mcp/summary.py, the output schemas and demo mode. They live
+# in tests_property/ so the main Tests workflow, which does not install Hypothesis, is unaffected.
 on:
   push:
     branches: [main]
