@@ -1,0 +1,14 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "whoop-mcp",
+  "version": "0.2.0",
+  "description": "Read-only access to your own WHOOP recovery, HRV, sleep, strain and workouts through a local MCP server, plus a weekly review skill. Not affiliated with WHOOP.",
+  "author": {
+    "name": "workblock100",
+    "url": "https://github.com/workblock100"
+  },
+  "homepage": "https://github.com/workblock100/whoop-mcp",
+  "repository": "https://github.com/workblock100/whoop-mcp",
+  "license": "MIT",
+  "keywords": ["whoop", "mcp", "health", "hrv", "sleep", "recovery", "strain", "wearable"]
+}
