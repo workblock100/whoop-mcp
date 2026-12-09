@@ -22,6 +22,7 @@ from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse
 from starlette.routing import Mount, Route
 
+from . import log
 from .client import TokenStore, WhoopAuthError, WhoopClient
 from .config import write_private_json
 from .resources import register_resources
@@ -69,6 +70,7 @@ def build_app(
         # Starlette reads {name} in a route path as a parameter, which would turn that part
         # of the secret path into a wildcard.
         raise ValueError("MCP_SECRET must be a long random string without { or }.")
+    log.register_secret(mcp_secret)
     public_url = public_url.rstrip("/")
     redirect_uri = f"{public_url}/auth/callback"
     oauth_states: dict[str, float] = {}
@@ -93,6 +95,7 @@ def build_app(
     )
     register_tools(mcp, whoop)
     register_resources(mcp)
+    log.logger.info("hosted: the redirect URL to register with WHOOP is %s", redirect_uri)
 
     async def setup(_request: Request) -> HTMLResponse:
         return HTMLResponse(SETUP_HTML, headers=SETUP_HEADERS)
@@ -103,6 +106,7 @@ def build_app(
         if not isinstance(submitted_secret, str) or not secrets.compare_digest(
             submitted_secret.encode(), mcp_secret.encode()
         ):
+            log.logger.info("sign-in: wrong connector secret entered at /auth")
             return HTMLResponse(
                 "<h1>Incorrect connector secret</h1><p><a href='/auth'>Try again</a></p>",
                 status_code=403,
@@ -129,6 +133,7 @@ def build_app(
             httponly=True,
             samesite="lax",
         )
+        log.logger.info("sign-in: connector secret accepted, sending the browser to WHOOP")
         return response
 
     async def auth_callback(request: Request) -> HTMLResponse:
@@ -151,6 +156,14 @@ def build_app(
             return response
 
         if not code or not same_browser or expires_at <= datetime.now(timezone.utc).timestamp():
+            log.logger.info(
+                "sign-in: callback refused: %s",
+                f"WHOOP sent no code (OAuth error {request.query_params.get('error')!r:.60})"
+                if not code
+                else "state cookie missing or different: use the browser that entered the secret"
+                if not same_browser
+                else "state unknown or expired: over 10 minutes passed, or the server restarted",
+            )
             return page(
                 "<h1>Authorization expired or was declined.</h1>"
                 "<p><a href='/auth'>Try again</a> in the browser where you enter the "
@@ -159,12 +172,14 @@ def build_app(
             )
         try:
             await whoop.exchange_code(code, redirect_uri)
-        except WhoopAuthError:
+        except WhoopAuthError as exc:
             # Also covers a token endpoint that timed out or could not be reached.
+            log.logger.info("sign-in: code exchange failed: %s", exc)
             return page(
                 "<h1>WHOOP authorization failed.</h1><p>Check the app credentials and callback URL.</p>",
                 status_code=400,
             )
+        log.logger.info("sign-in: connected, WHOOP tokens saved")
         return page(
             "<h1>Connected.</h1><p>WHOOP is now linked to this MCP server. "
             "You can close this tab and return to your MCP client.</p>"
