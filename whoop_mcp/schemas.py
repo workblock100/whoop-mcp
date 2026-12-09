@@ -494,6 +494,62 @@ class WorkoutBreakdownOutput(_Output):
 
 
 # ---------------------------------------------------------------------------
+# get_sleep_stages
+# ---------------------------------------------------------------------------
+
+
+@with_config(_STRICT_KEYS)
+class StageAverage(TypedDict):
+    """Per night: minutes, counts, % of time in bed."""
+
+    in_bed_minutes: Number
+    light_minutes: Number
+    deep_minutes: Number
+    rem_minutes: Number
+    awake_minutes: Number
+    light_pct: Number
+    deep_pct: Number
+    rem_pct: Number
+    awake_pct: Number
+    sleep_cycles: Number | None
+    disturbances: Number | None
+    sleep_efficiency_percentage: Number | None
+
+
+@with_config(_STRICT_KEYS)
+class StageNight(TypedDict):
+    """Minutes, counts, % of time in bed."""
+
+    sleep_id: str | None
+    woke_on: Annotated[str | None, DATE]
+    in_bed_minutes: Number | None
+    light_minutes: Number | None
+    deep_minutes: Number | None
+    rem_minutes: Number | None
+    awake_minutes: Number | None
+    light_pct: Number | None
+    deep_pct: Number | None
+    rem_pct: Number | None
+    awake_pct: Number | None
+    sleep_cycles: Number | None
+    disturbances: Number | None
+    sleep_efficiency_percentage: Number | None
+
+
+class SleepStagesOutput(_Output):
+    """Time in each sleep stage, per night."""
+
+    nights_requested: int
+    nights_with_data: int
+    unscored_skipped: int
+    naps_left_out: int
+    average: StageAverage | None
+    nights: list[StageNight]
+    message: str | None
+    how_to_read: str
+
+
+# ---------------------------------------------------------------------------
 # get_today
 # ---------------------------------------------------------------------------
 

@@ -261,6 +261,7 @@ class DemoOutputSchemaTests(unittest.TestCase):
             "get_baseline_check": [{"baseline_days": d} for d in (7, 30, 90)],
             "get_sleep_timing": [{"nights": n} for n in (5, 14, 90)],
             "get_workout_breakdown": [{"days": d} for d in (1, 7, 30, 90)],
+            "get_sleep_stages": [{"nights": n} for n in (1, 3, 14, 90)],
             "get_today": [{}],
         }
         calls = [(name, args) for name, argsets in windows.items() for args in argsets]
@@ -280,7 +281,7 @@ class DemoOutputSchemaTests(unittest.TestCase):
 # the server sends it. Many clients put every tool definition, outputSchema included, into the
 # model's context in every session, and saving context is what the summary tools are for
 # (docs/why-summaries.md). Raise it only for a field or a tool the results gain.
-OUTPUT_SCHEMA_BUDGET = 11_800
+OUTPUT_SCHEMA_BUDGET = 13_900
 
 
 class UntypedFastMCP(FastMCP):

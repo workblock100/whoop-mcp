@@ -11,6 +11,7 @@ from .client import WhoopAuthError, WhoopClient
 from .schemas import (
     BaselineOutput,
     SleepDebtOutput,
+    SleepStagesOutput,
     SleepTimingOutput,
     StrainOutput,
     TodayOutput,
@@ -21,6 +22,7 @@ from .schemas import (
 from .summary import (
     build_baseline_check,
     build_sleep_debt,
+    build_sleep_stages,
     build_sleep_timing,
     build_strain_vs_next_night,
     build_trends,
@@ -31,8 +33,8 @@ from .summary import (
 
 INSTRUCTIONS = (
     "Read-only WHOOP biometric data: recovery, sleep, workouts, strain, HRV. "
-    "All times are UTC, except the local clock times and dates from get_sleep_timing and "
-    "get_sleep_debt. List tools return one page of up to 25 records plus a next_token; "
+    "All times are UTC, except local clock times and dates from get_sleep_timing, get_sleep_debt "
+    "and get_sleep_stages. List tools return one page of up to 25 records plus a next_token; "
     "pass next_token back to get older records. For questions about patterns over weeks, "
     "prefer get_trends, which pages through the window and returns averages and direction. "
     "Use get_weekly_summary for a week-by-week table, and get_strain_vs_next_night to see "
@@ -40,7 +42,8 @@ INSTRUCTIONS = (
     "get_sleep_debt compares sleep need with hours asleep, get_baseline_check compares the "
     "latest recovery with the user's own recent baseline, and get_sleep_timing shows how "
     "regular sleep start and end times are. get_workout_breakdown totals workouts by sport: "
-    "time, strain, kilojoules and minutes in each heart rate zone."
+    "time, strain, kilojoules and minutes in each heart rate zone. get_sleep_stages shows "
+    "minutes and shares of time in bed in light, deep, REM and awake, night by night."
 )
 
 READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=True)
@@ -320,6 +323,26 @@ def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
         return WorkoutBreakdownOutput.model_validate(
             build_workout_breakdown(days, workouts=workouts)
         )
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_sleep_stages(nights: int = 14) -> SleepStagesOutput:
+        """Time in each sleep stage (light, deep, REM, awake) per night and on average.
+
+        For the newest N main sleeps: minutes in bed, minutes of light sleep, deep sleep
+        (WHOOP's slow wave sleep, SWS), REM sleep and time awake, each stage's share of time
+        in bed (%), WHOOP's sleep cycle and disturbance counts, and sleep efficiency (%).
+        average covers the nights with stage totals. Naps are left out and counted in
+        naps_left_out, unscored sleeps in unscored_skipped. woke_on is the local date each
+        sleep ended.
+
+        Args:
+            nights: How many of the most recent nights, 1 to 90. Default 14.
+        """
+        if not 1 <= nights <= 90:
+            raise ValueError(f"nights must be 1 to 90; got {nights}")
+        start, end = window(nights + 1)
+        sleep = await whoop.collect(SLEEP, start, end, nights * 3 + 10)
+        return SleepStagesOutput.model_validate(build_sleep_stages(nights, sleep=sleep))
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_recovery_for_cycle(cycle_id: int) -> dict[str, Any]:
