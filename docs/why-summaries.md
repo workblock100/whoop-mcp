@@ -3,7 +3,7 @@
 This server has two kinds of tools for questions about the past few weeks:
 
 - **List tools** (`get_recent_recovery`, `get_recent_sleep`, `get_recent_cycles`, `get_recent_workouts`) return WHOOP's records as they come from the API, one page of up to 25 records per call.
-- **Summary tools** (`get_trends`, `get_weekly_summary`) page through the same records on the server and return one short result: averages, ranges and direction of change, or one row per week.
+- **Summary tools** page through the same records on the server and return one short result. This page measures `get_trends` (averages, ranges and direction of change) and `get_weekly_summary` (one row per week), plus `get_workout_breakdown` (totals by sport) for a question about training. The others, `get_strain_vs_next_night`, `get_sleep_debt`, `get_baseline_check`, `get_sleep_timing` and `get_sleep_stages`, page on the server in the same way.
 
 Everything a tool returns goes into the AI client's context, where it takes up room and costs tokens. This page measures how much less the client has to read when it answers a 30-day or 90-day question with a summary tool instead of the list tools.
 
@@ -72,7 +72,7 @@ Same first question with JSON indented by 2 spaces instead of compact: 30 days: 
 - **What the client actually receives depends on the client and the MCP SDK.** The text may be indented, and a result may also travel as structured content next to the text. Indenting adds about 40 to 50 percent to both sides here and leaves the ratio a little lower (see the last line of the output). Whether a client shows the model one copy or both is up to the client.
 - **Per-call overhead is not counted.** Each list-tool call also costs the request, the model's own turn and any text around it, so the raw route's real cost is somewhat higher than shown.
 - **A client might not page through everything.** It could stop after the first page and answer from part of the window. That reads less, but the answer then covers fewer days than asked.
-- **The summaries answer trend questions, not every question.** They drop daily values and details such as SpO2, skin temperature, sleep stages per night and individual workouts (`get_workout_breakdown` adds up heart rate zones by sport, not per workout). "Which day was my worst recovery?" or "show me last Tuesday's workout" still needs the list or detail tools.
+- **The summaries answer trend questions, not every question.** `get_trends` and `get_weekly_summary` drop daily values and details such as SpO2, skin temperature, sleep stages per night and individual workouts. `get_sleep_stages` gives sleep stages night by night, but `get_workout_breakdown` adds up heart rate zones by sport, not per workout. "Which day was my worst recovery?" or "show me last Tuesday's workout" still needs the list or detail tools.
 - **The server still makes the same WHOOP API requests.** `get_trends` and `get_weekly_summary` page through the API on the server, and they fetch all four collections even for a sleep-only question. They save context in the client, not API calls.
 
 ## Rerun it
