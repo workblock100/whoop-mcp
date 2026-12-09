@@ -70,6 +70,8 @@ API_DATA = {
     SLEEP: {"records": [SLEEP_RECORD], "next_token": None},
     WORKOUT: {"records": [WORKOUT_RECORD], "next_token": None},
 }
+# Three workouts, one to a page, for a call that makes three requests one after another.
+WORKOUT_PAGES = [[dict(WORKOUT_RECORD, id=f"workout-{n}")] for n in (1, 2, 3)]
 # A standard OAuth 2.0 error body (RFC 6749, section 5.2). WHOOP's docs don't show theirs.
 INVALID_GRANT = {
     "error": "invalid_grant",
@@ -99,6 +101,7 @@ class FakeWhoop:
         self.labels = {}  # every code and token issued -> a name to report a leak by
         self.token_requests = []  # form fields of each token endpoint request
         self.api_requests = []  # (path, bearer token, status) of each API request
+        self.pages = {}  # path -> its records in pages, served in place of API_DATA's one page
 
     def _new(self, kind):
         value = f"synthetic-{kind}-{secrets.token_hex(12)}"
@@ -164,6 +167,11 @@ class FakeWhoop:
             self.api_requests.append((request.url.path, token, 401))
             return httpx.Response(401, json={"error": "unauthorized"})
         self.api_requests.append((request.url.path, token, 200))
+        if request.url.path in self.pages:
+            pages = self.pages[request.url.path]
+            index = int(request.url.params.get("nextToken", "0"))
+            next_token = str(index + 1) if index + 1 < len(pages) else None
+            return httpx.Response(200, json={"records": pages[index], "next_token": next_token})
         if request.url.path not in API_DATA:
             return httpx.Response(404, json={"error": "not found"})
         return httpx.Response(200, json=API_DATA[request.url.path])
@@ -611,13 +619,16 @@ class StreamableHttpTests(HostedTestCase):
         # Tokens that live 30 seconds are inside the client's 60-second safety margin, so each
         # stored access token counts as expired at once and every WHOOP request needs a refresh.
         self.fake.expires_in = 30
+        self.fake.pages[WORKOUT] = WORKOUT_PAGES
         client = self.start()
         self.sign_in(client)
         session = self.mcp_session(client)
 
-        today = session.call_tool("get_today")  # three WHOOP requests, so three refreshes
-        self.assertFalse(today.get("isError"), today)
-        self.assertEqual(set(today["structuredContent"]), {"current_cycle", "latest_recovery", "last_sleep"})
+        # get_workout_breakdown reads the three pages one after another: three WHOOP requests in
+        # turn, so three refreshes.
+        breakdown = session.call_tool("get_workout_breakdown", {"days": 7})
+        self.assertFalse(breakdown.get("isError"), breakdown)
+        self.assertEqual(breakdown["structuredContent"]["totals"]["count"], 3)
 
         refreshes = self.fake.grants("refresh_token")
         # Each refresh sent the refresh token the previous one returned; none reused an old one.
@@ -629,6 +640,16 @@ class StreamableHttpTests(HostedTestCase):
         stored = self.stored_tokens()
         self.assertEqual(stored["refresh_token"], self.fake.refresh_issued[3])
         self.assertEqual(stored["access_token"], self.fake.access_issued[3])
+
+        # get_today's three reads run at once and share the next refresh, which sent the newest
+        # refresh token.
+        today = session.call_tool("get_today")
+        self.assertFalse(today.get("isError"), today)
+        self.assertEqual(set(today["structuredContent"]), {"current_cycle", "latest_recovery", "last_sleep"})
+        refreshes = self.fake.grants("refresh_token")
+        self.assertEqual([form["refresh_token"] for form in refreshes], self.fake.refresh_issued[:4])
+        self.assertEqual(self.fake.api_tokens()[3:], [self.fake.access_issued[4]] * 3)
+        self.assertEqual(self.stored_tokens()["refresh_token"], self.fake.refresh_issued[4])
 
     def test_access_token_rejected_mid_call_is_refreshed_and_retried(self):
         client = self.start()
@@ -840,12 +861,14 @@ class LeakTests(HostedTestCase):
         session.call_tool("get_today")
         # WHOOP rejects the access token (a 401, then a refresh and a retry), and every token it
         # issues from now on is already inside the client's margin, so each request refreshes.
-        # get_trends reads its collections at once and they share one refresh; get_today reads
-        # one after another, three refreshes.
+        # get_trends and get_today read their collections at once, so each call's reads share one
+        # refresh; get_workout_breakdown reads three pages one after another, three refreshes.
         self.fake.valid_access.clear()
         self.fake.expires_in = 30
         session.call_tool("get_trends", {"days": 7})
         session.call_tool("get_today")
+        self.fake.pages[WORKOUT] = WORKOUT_PAGES
+        session.call_tool("get_workout_breakdown", {"days": 7})
         self.fake.valid_refresh.clear()
         session.call_tool("get_profile")  # a failed refresh, reported to the client
         session.call_tool("get_today")
