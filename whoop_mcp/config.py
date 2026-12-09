@@ -223,14 +223,15 @@ GRANTING_ACE_TYPES = {0, 4, 5, 9, 11}
 INHERIT_ONLY_ACE = 0x08  # an entry for files created inside a folder, not for this one
 
 
-# Each helper below starts with an assert on the platform, so mypy, which runs on Linux, skips
-# the Windows-only ctypes calls after it.
+# Each helper below starts with a platform check, so mypy, which runs on Linux, skips the
+# Windows-only ctypes calls after it.
 
 
 @functools.cache
 def _windows_api() -> tuple[Any, Any, Callable[[int], None]]:
     """advapi32 and kernel32 through ctypes, and a check that raises the last Windows error."""
-    assert sys.platform == "win32"
+    if sys.platform != "win32":
+        raise OSError("Windows only")
     import ctypes
     from ctypes import c_void_p, wintypes
 
@@ -252,7 +253,8 @@ def _windows_api() -> tuple[Any, Any, Callable[[int], None]]:
 
 def _windows_sid_text(sid: Any) -> str:
     """A SID (a pointer to one) as text, such as S-1-5-18."""
-    assert sys.platform == "win32"
+    if sys.platform != "win32":
+        raise OSError("Windows only")
     import ctypes
     from ctypes import byref, c_void_p
 
@@ -269,7 +271,8 @@ def _windows_sid_text(sid: Any) -> str:
 def _windows_token_sid(kind: int) -> str:
     """A SID from this process's token: TOKEN_USER for your account, TOKEN_OWNER for the
     owner the files you create get (your account, or Administrators when elevated)."""
-    assert sys.platform == "win32"
+    if sys.platform != "win32":
+        raise OSError("Windows only")
     import ctypes
     from ctypes import byref, c_void_p, wintypes
 
@@ -289,7 +292,8 @@ def _windows_token_sid(kind: int) -> str:
 def _private_descriptor() -> Any:
     """A new security descriptor whose access list is _create_private_file's; free it with
     LocalFree. Protected (P): nothing inherited; full access (FA) for you and SYSTEM (SY)."""
-    assert sys.platform == "win32"
+    if sys.platform != "win32":
+        raise OSError("Windows only")
     from ctypes import byref, c_void_p
 
     advapi32, _, check = _windows_api()
@@ -308,7 +312,8 @@ def _windows_access(path: Path) -> tuple[str, list[str | None]] | None:
     list at all Windows lets everyone in, which reads as Everyone. Raises OSError when the
     list can't be read.
     """
-    assert sys.platform == "win32"
+    if sys.platform != "win32":
+        raise OSError("Windows only")
     import ctypes
     from ctypes import byref, c_void_p
 
@@ -344,7 +349,8 @@ def _windows_access(path: Path) -> tuple[str, list[str | None]] | None:
 
 def _make_windows_private(path: Path) -> None:
     """Replace an existing file's access list with the one _create_private_file sets."""
-    assert sys.platform == "win32"
+    if sys.platform != "win32":
+        raise OSError("Windows only")
     import ctypes
     from ctypes import byref, c_void_p, wintypes
 
