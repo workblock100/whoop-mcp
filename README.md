@@ -77,11 +77,15 @@ command = "uvx"
 args = ["mcp-whoop"]
 ```
 
+or as a [Codex plugin](docs/clients/codex.md#option-1-the-plugin), with a weekly review skill: `codex plugin marketplace add workblock100/whoop-mcp`, then `codex plugin add whoop-mcp@whoop-mcp`.
+
 **Claude Code**
 
 ```bash
 claude mcp add whoop -- uvx mcp-whoop
 ```
+
+or as a [Claude Code plugin](docs/clients/claude-code.md#or-install-the-plugin), with the same skill: `/plugin marketplace add workblock100/whoop-mcp`, then `/plugin install whoop-mcp@whoop-mcp`.
 
 **Claude Desktop** (`claude_desktop_config.json`) and **Cursor** (`~/.cursor/mcp.json`)
 
@@ -187,7 +191,7 @@ Treat that full URL as a password: anyone holding it can read the linked account
 |---|---|
 | `whoop-mcp` | Runs the MCP server over stdio (what your client launches) |
 | `whoop-mcp demo` | Runs the same server on built-in sample data, with no WHOOP account |
-| `whoop-mcp auth` | One-time WHOOP sign-in. `--reset` asks for new app credentials |
+| `whoop-mcp auth` | One-time WHOOP sign-in. `--reset` asks for new app credentials, `--no-browser` prints the link without opening a browser, `--redirect-uri` uses another localhost redirect URL |
 | `whoop-mcp doctor` | Checks credentials, tokens and one live API call. Add `--json` for the result as JSON on stdout |
 | `whoop-mcp config` | Prints setup snippets for Codex, Claude and Cursor |
 | `whoop-mcp logout` | Deletes tokens. `--all` also deletes saved credentials |
@@ -201,6 +205,7 @@ Start with `whoop-mcp doctor`. The common cases:
 - **WHOOP says the redirect URL is invalid**: it must match exactly, including the port: `http://localhost:8765/callback`. Use `--redirect-uri` or `WHOOP_REDIRECT_URI` if you registered a different one.
 - **"Refresh failed: 400"**: the stored refresh token went stale. Run `whoop-mcp auth` again.
 - **Port 8765 is busy**: register another localhost port in your WHOOP app and pass it with `--redirect-uri`.
+- **An error that doesn't say enough**: set `WHOOP_MCP_LOG=debug` in the server's environment, restart it, and read the diagnostic logs on stderr. They leave out tokens, secrets and your WHOOP records ([how](docs/troubleshooting.md#turn-on-debug-logs)).
 
 Every message whoop-mcp shows, with its cause and fix, is in [docs/troubleshooting.md](docs/troubleshooting.md). Common questions are in [docs/faq.md](docs/faq.md).
 

@@ -30,7 +30,11 @@ uvx mcp-whoop
 
 Notes per client:
 
+<<<<<<< HEAD
 - **Codex.** The first start downloads the package, and Codex waits 10 seconds by default. If it times out, uncomment `startup_timeout_sec = 30` in the example.
+=======
+- **Codex.** The first start downloads the package, and Codex waits 30 seconds by default. If it times out, uncomment `startup_timeout_sec = 60` in the example.
+>>>>>>> origin/main
 - **Claude Desktop.** **Settings > Developer > Edit Config** opens the file, and creates it if needed. There is also a [one-click extension](../docs/clients/claude-desktop.md#one-click-install).
 - **Cursor and VS Code.** Their docs ask for `"type": "stdio"`, which is why those files have it and the Claude Desktop one does not.
 - **VS Code.** It has two formats. `mcp-config.json` uses `mcpServers` and is the one VS Code's docs recommend for new setups. `"tools": ["*"]` turns on all of the server's tools, all of which are read-only. `mcp.json` uses `servers` and belongs to the Local harness, which the docs call deprecated. Use it only if you already keep servers there.

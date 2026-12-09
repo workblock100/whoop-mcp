@@ -5,6 +5,6 @@
 [mcp_servers.whoop]
 command = "uvx"
 args = ["mcp-whoop"]
-# The first start downloads the package. Codex waits 10 seconds by default;
+# The first start downloads the package. Codex waits 30 seconds by default;
 # uncomment this to give it longer.
-# startup_timeout_sec = 30
+# startup_timeout_sec = 60

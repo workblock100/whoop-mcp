@@ -41,7 +41,8 @@ Sources: API reference; whoop-mcp's code.
 - `start`, `end` and `created_at` are in UTC. `timezone_offset` is the user's offset from UTC
   when the record was made, written `+hh:mm`, `-hh:mm` or `Z`.
 - whoop-mcp: the tools that summarize (`get_trends`, `get_weekly_summary`,
-  `get_strain_vs_next_night`, `get_sleep_debt`, `get_baseline_check` and `get_sleep_timing`)
+  `get_strain_vs_next_night`, `get_sleep_debt`, `get_baseline_check`, `get_sleep_timing`,
+  `get_sleep_stages` and `get_workout_breakdown`)
   leave out records that are not `SCORED`, and their sleep numbers count main sleeps only,
   not naps.
 - whoop-mcp: in `get_trends`, each metric has `avg`, `min` and `max` over the window,
@@ -179,7 +180,8 @@ Sources: [Workout](https://developer.whoop.com/docs/developing/user-data/workout
 [User](https://developer.whoop.com/docs/developing/user-data/user), API reference.
 
 Tools: `get_recent_workouts` and `get_workout` return these fields; `get_trends` (`count`,
-`strain`, `by_sport`) and `get_weekly_summary` (`workout_count`) summarize them.
+`strain`, `by_sport`), `get_weekly_summary` (`workout_count`) and `get_workout_breakdown`
+summarize them.
 
 | Metric | API field | Unit | What it is |
 |---|---|---|---|

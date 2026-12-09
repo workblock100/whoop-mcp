@@ -8,6 +8,10 @@
 #      → must be: <new URL>/auth/callback
 #   3. The custom connector URL in claude.ai → Customize → Connectors → Whoop
 #      → must be: <new URL>/<MCP_SECRET>/mcp
+#
+# The server listens on 127.0.0.1 only: cloudflared, on this machine, is all that needs to
+# reach it. It counts attempts at the connector secret per visitor address, which the tunnel
+# puts in CF-Connecting-IP.
 
 set -e
 cd "$(dirname "$0")"
@@ -15,11 +19,11 @@ cd "$(dirname "$0")"
 echo "== killing any old whoop-mcp/cloudflared processes =="
 pkill -f "python.*server.py" 2>/dev/null || true
 # Only kill cloudflared tunnels pointing at port 8080 (not other tunnels you have running)
-ps aux | grep -E "cloudflared tunnel.*localhost:8080|cloudflared tunnel --url http://localhost:8080" | grep -v grep | awk '{print $2}' | xargs -I{} kill {} 2>/dev/null || true
+ps aux | grep -E "cloudflared tunnel.*(localhost|127\.0\.0\.1):8080" | grep -v grep | awk '{print $2}' | xargs -I{} kill {} 2>/dev/null || true
 sleep 2
 
 echo "== starting cloudflared =="
-nohup cloudflared tunnel --url http://localhost:8080 > /tmp/cf-tunnel.log 2>&1 &
+nohup cloudflared tunnel --url http://127.0.0.1:8080 > /tmp/cf-tunnel.log 2>&1 &
 CF_PID=$!
 echo "  cloudflared PID: $CF_PID"
 
@@ -48,7 +52,9 @@ sed -i.bak -E "s|^PUBLIC_URL=.*|PUBLIC_URL=$URL|" .env
 rm -f .env.bak
 
 echo "== starting whoop-mcp server =="
-nohup .venv/bin/python server.py > /tmp/whoop-mcp.log 2>&1 &
+# These two win over the same names in .env (python-dotenv doesn't override the environment).
+HOST=127.0.0.1 CLIENT_IP_HEADER=CF-Connecting-IP \
+  nohup .venv/bin/python server.py > /tmp/whoop-mcp.log 2>&1 &
 SERVER_PID=$!
 echo "  server PID: $SERVER_PID"
 
@@ -56,7 +62,7 @@ echo "  server PID: $SERVER_PID"
 # setting in .env), show why.
 echo "== health =="
 for i in $(seq 1 30); do
-  if curl -s -m 2 http://localhost:8080/health; then
+  if curl -s -m 2 http://127.0.0.1:8080/health; then
     echo
     break
   fi
@@ -66,7 +72,7 @@ for i in $(seq 1 30); do
     exit 1
   fi
   if [ "$i" -eq 30 ]; then
-    echo "FAILED: no answer from http://localhost:8080/health. Check /tmp/whoop-mcp.log"
+    echo "FAILED: no answer from http://127.0.0.1:8080/health. Check /tmp/whoop-mcp.log"
     exit 1
   fi
   sleep 1

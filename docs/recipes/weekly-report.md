@@ -190,7 +190,11 @@ schtasks /create /tn "WHOOP weekly report" /sc weekly /d SUN /st 20:00 /tr "powe
 - **The report says a tool failed and mentions `whoop-mcp auth`**: run `whoop-mcp doctor` in a terminal to check your credentials and tokens, then `whoop-mcp auth` if it asks you to.
 - **Claude Code says the tools weren't allowed**: the server name in `--allowedTools` must match `claude mcp list`. Pass `--server NAME` to the script if yours isn't `whoop`.
 - **Codex says an MCP tool call was cancelled**: see [Tool approvals](#tool-approvals-in-a-run-with-no-one-to-ask).
+<<<<<<< HEAD
 - **Codex gives up while the server is starting**: the first start downloads the package. Add `startup_timeout_sec = 30` under `[mcp_servers.whoop]`.
+=======
+- **Codex gives up while the server is starting**: the first start downloads the package. Add `startup_timeout_sec = 60` under `[mcp_servers.whoop]`.
+>>>>>>> origin/main
 
 ## Sources
 

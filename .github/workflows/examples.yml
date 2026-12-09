@@ -3,7 +3,9 @@ name: Examples
 # Checks the copy-ready files in examples/: every JSON and TOML file parses, every client
 # config starts the server with the same command, the Python client compiles and runs
 # against a server that has no WHOOP sign-in, and the weekly report scripts pass bash's and
-# PowerShell's syntax checks. Nothing here calls WHOOP's API or runs Codex or Claude Code.
+# PowerShell's syntax checks. The codex-cli job runs the Codex commands, config.toml tables
+# and plugin from docs/clients/codex.md and examples/ through the current Codex CLI. Nothing
+# here calls WHOOP's API, signs in to OpenAI or runs a model.
 
 on:
   push:
@@ -148,3 +150,238 @@ jobs:
             }
             Write-Host "parsed: $path"
           }
+
+  codex-cli:
+    # Installs the current Codex CLI from npm and checks that it accepts each `codex` command
+    # and config.toml table in docs/clients/codex.md and examples/codex/config.toml, reading
+    # back what Codex saved with `codex mcp get --json`, and the `codex exec` options of the
+    # recipe scripts. Then installs this repository as a Codex plugin the way the guide says.
+    # No OpenAI sign-in is needed for any of it, and no model runs.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install the current Codex CLI
+        run: |
+          npm install --prefix "$RUNNER_TEMP/codex-cli" @openai/codex@latest
+          echo "$RUNNER_TEMP/codex-cli/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Check the guide's commands and tables, the example config and the exec options
+        shell: python
+        # The plugin is added from GitHub as the guide says, from the branch under test.
+        env:
+          PLUGIN_REPO: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          PLUGIN_REF: ${{ github.head_ref || github.ref_name }}
+        run: |
+          import json
+          import os
+          import re
+          import shlex
+          import subprocess
+          import sys
+          import textwrap
+          import tomllib
+          from pathlib import Path
+
+          GUIDE = Path("docs/clients/codex.md")
+          EXAMPLE = Path("examples/codex/config.toml")
+          TEMP = Path(os.environ["RUNNER_TEMP"])
+          failures = []
+
+          def codex(home, *args, cwd=None, check=True):
+              env = dict(os.environ, CODEX_HOME=str(home))
+              result = subprocess.run(
+                  ["codex", *args], env=env, cwd=cwd, capture_output=True, text=True, timeout=300
+              )
+              if check and result.returncode != 0:
+                  sys.exit(f"`codex {shlex.join(args)}` exited {result.returncode}:\n{result.stdout}\n{result.stderr}")
+              return result
+
+          homes = 0
+          def new_home(config=""):
+              """An empty CODEX_HOME, so each check starts from nothing, with this config.toml."""
+              global homes
+              homes += 1
+              home = TEMP / f"codex-home-{homes}"
+              home.mkdir()
+              (home / "config.toml").write_text(config, encoding="utf-8")
+              return home
+
+          def server(home, cwd=None):
+              """`codex mcp get whoop --json`, or None when Codex has no server named whoop."""
+              result = codex(home, "mcp", "get", "whoop", "--json", cwd=cwd, check=False)
+              return json.loads(result.stdout) if result.returncode == 0 else None
+
+          def run(home, command, **kwargs):
+              """A `codex ...` command line from the guide, run as written."""
+              return codex(home, *shlex.split(command)[1:], **kwargs)
+
+          def expect(label, got, **want):
+              """Check fields of a `codex mcp get --json` result (command and args: its transport)."""
+              if got is None:
+                  failures.append(f"{label}: Codex has no server named whoop")
+                  return
+              wrong = [
+                  f"{label}: {key} is {actual!r}, expected {value!r}"
+                  for key, value in want.items()
+                  if (actual := got["transport"].get(key) if key in ("command", "args") else got.get(key)) != value
+              ]
+              failures.extend(wrong)
+              if not wrong:
+                  print(f"ok: {label}")
+
+          version = codex(new_home(), "--version").stdout.strip()
+          print(version)
+
+          table = tomllib.loads(EXAMPLE.read_text(encoding="utf-8"))["mcp_servers"]["whoop"]
+          whoop = {"command": table["command"], "args": table["args"]}
+
+          # Every `codex ...` command in the guide, in fenced blocks or inline code.
+          text = GUIDE.read_text(encoding="utf-8")
+          blocks = [
+              (lang, textwrap.dedent(body))
+              for lang, body in re.findall(r"^[ \t]*```(\w*)\n(.*?)^[ \t]*```", text, re.M | re.S)
+          ]
+          commands = [
+              line.strip() for lang, body in blocks if lang == "bash"
+              for line in body.splitlines() if line.strip().startswith("codex ")
+          ]
+          commands += [c for c in re.findall(r"`(codex [^`]+)`", text) if c not in commands]
+          tomls = [body for lang, body in blocks if lang == "toml"]
+          print("commands in the guide:", *commands, sep="\n  ")
+          known = {
+              "codex plugin marketplace add workblock100/whoop-mcp",
+              "codex plugin add whoop-mcp@whoop-mcp",
+              "codex plugin list",
+              "codex plugin remove whoop-mcp@whoop-mcp",
+              "codex mcp add whoop -- uvx mcp-whoop",
+              "codex mcp list",
+          }
+          for command in sorted(set(commands) - known):
+              failures.append(f"{GUIDE}: no check for `{command}`; add one to this job")
+          for command in sorted(known - set(commands)):
+              failures.append(f"{GUIDE}: `{command}` is checked here but no longer in the guide")
+
+          # Option 2: `codex mcp add` saves the server, and `codex mcp list` shows it.
+          home = new_home()
+          run(home, next(c for c in commands if c.startswith("codex mcp add ")))
+          expect("codex mcp add", server(home), enabled=True, **whoop)
+          if "whoop" not in run(home, "codex mcp list").stdout:
+              failures.append("codex mcp list: whoop missing after codex mcp add")
+
+          # Option 3 and examples/codex/config.toml, as written and with each setting the guide
+          # and the example mention.
+          (option3,) = [t for t in tomls if t.startswith("[mcp_servers.whoop]")]
+          expect("guide's [mcp_servers.whoop] table", server(new_home(option3)), enabled=True, startup_timeout_sec=None, **whoop)
+          expect("guide's table with startup_timeout_sec = 60", server(new_home(option3 + "startup_timeout_sec = 60\n")), startup_timeout_sec=60.0)
+          expect("guide's table with enabled = false", server(new_home(option3 + "enabled = false\n")), enabled=False)
+          example = EXAMPLE.read_text(encoding="utf-8")
+          expect(str(EXAMPLE), server(new_home(example)), enabled=True, startup_timeout_sec=None, **whoop)
+          uncommented = re.sub(r"^# (startup_timeout_sec = \d+)$", r"\1", example, flags=re.M)
+          if uncommented == example:
+              failures.append(f"{EXAMPLE}: no commented startup_timeout_sec line")
+          expect(f"{EXAMPLE} with startup_timeout_sec uncommented", server(new_home(uncommented)), startup_timeout_sec=60.0)
+
+          # Option 3 in a project: .codex/config.toml counts only in a trusted project.
+          project = TEMP / "project"
+          (project / ".codex").mkdir(parents=True)
+          subprocess.run(["git", "init", "-q", str(project)], check=True)
+          (project / ".codex" / "config.toml").write_text(option3, encoding="utf-8")
+          trusted = new_home(f'[projects."{project}"]\ntrust_level = "trusted"\n')
+          expect("project .codex/config.toml, trusted project", server(trusted, cwd=project), **whoop)
+          if server(new_home(), cwd=project) is not None:
+              failures.append("project .codex/config.toml was read in a project that is not trusted")
+          else:
+              print("ok: project .codex/config.toml, project not trusted: no server")
+
+          # `codex exec` takes the recipe scripts' options. Clap checks every option and value
+          # before it acts on --help, so --help at the end makes this a parse check: nothing runs.
+          scripts = sorted(Path("examples").rglob("*.sh")) + sorted(Path("examples").rglob("*.ps1"))
+          checked = 0
+          for path in scripts:
+              source = path.read_text(encoding="utf-8")
+              found = []
+              if path.suffix == ".sh":
+                  for match in re.finditer(r"^\s*codex exec \\\n((?:.*\\\n)+)", source, re.M):
+                      options = []
+                      for line in match.group(1).splitlines():
+                          words = shlex.split(line.rstrip("\\"))
+                          if words and words[0].startswith("--"):
+                              options += words
+                      found.append(options)
+              else:
+                  for match in re.finditer(r"@\('exec',(.*?)\)", source, re.S):
+                      words = re.findall(r"'([^']*)'|(\$\w+)", match.group(1))
+                      found.append([quoted or variable for quoted, variable in words])
+              for words in found:
+                  options = ["report.md" if "$" in word else word for word in words]
+                  result = codex(new_home(), "exec", *options, "--help", check=False)
+                  if result.returncode != 0:
+                      failures.append(f"{path}: codex exec rejects {shlex.join(options)}:\n{result.stderr}")
+                  else:
+                      print(f"ok: {path}: codex exec {shlex.join(options)}")
+                  checked += 1
+          if checked < 4:
+              failures.append(f"found the codex exec options in only {checked} places in examples/")
+          for bad in (["--sandbox", "not-a-mode"], ["--not-an-option"]):
+              if codex(new_home(), "exec", *bad, "--help", check=False).returncode == 0:
+                  failures.append(f"codex exec accepted {shlex.join(bad)} with --help; that check proves nothing")
+
+          # Option 1: the guide's two plugin commands. The marketplace comes from GitHub as in the
+          # guide, at the branch under test (--ref), since main has the plugin only after a merge.
+          (add,) = [c for c in commands if c.startswith("codex plugin marketplace add ")]
+          if shlex.split(add)[4:] != ["workblock100/whoop-mcp"]:
+              failures.append(f"{GUIDE}: the check expects `codex plugin marketplace add workblock100/whoop-mcp`")
+          skill = "whoop-mcp:weekly-review"
+          home = new_home()
+          if skill in codex(home, "debug", "prompt-input", "hi").stdout:
+              failures.append(f"{skill} is in the prompt before the plugin is installed; that check proves nothing")
+          codex(home, "plugin", "marketplace", "add", os.environ["PLUGIN_REPO"], "--ref", os.environ["PLUGIN_REF"])
+          run(home, "codex plugin add whoop-mcp@whoop-mcp")
+          print(run(home, "codex plugin list").stdout)
+          installed = json.loads(codex(home, "plugin", "list", "--json").stdout)["installed"]
+          if not any(p["pluginId"] == "whoop-mcp@whoop-mcp" and p["enabled"] for p in installed):
+              failures.append("codex plugin list --json: whoop-mcp@whoop-mcp is not installed and enabled")
+          expect("plugin's server", server(home), enabled=True, **whoop)
+          if "whoop" not in run(home, "codex mcp list").stdout:
+              failures.append("codex mcp list: whoop missing after installing the plugin")
+          # The skill reaches the model: `codex debug prompt-input` prints the model's input
+          # without calling a model.
+          if skill in codex(home, "debug", "prompt-input", "hi").stdout:
+              print(f"ok: {skill} is in the prompt")
+          else:
+              failures.append(f"codex debug prompt-input: no {skill} after installing the plugin")
+
+          # A [mcp_servers.whoop] table wins over the plugin's server, as the guide says.
+          config = home / "config.toml"
+          installed_config = config.read_text(encoding="utf-8")
+          changed = re.sub(r'^(args = \[.*)\]$', r'\1, "serve"]', option3, flags=re.M)
+          config.write_text(installed_config + "\n" + changed, encoding="utf-8")
+          expect("plugin and a [mcp_servers.whoop] table", server(home), args=whoop["args"] + ["serve"])
+
+          # The guide's table that turns the plugin's server off.
+          (off,) = [t for t in tomls if t.startswith("[plugins.")]
+          config.write_text(installed_config + "\n" + off, encoding="utf-8")
+          expect("plugin with the guide's [plugins...] table", server(home), enabled=False)
+          # The guide says the plugin's server takes no startup_timeout_sec.
+          longer = off.replace("enabled = false", "startup_timeout_sec = 60")
+          config.write_text(installed_config + "\n" + longer, encoding="utf-8")
+          if (got := server(home)) is not None and got["startup_timeout_sec"] is not None:
+              failures.append("the plugin's server now takes startup_timeout_sec; update the guide")
+          else:
+              print("ok: the plugin's server takes no startup_timeout_sec")
+
+          config.write_text(installed_config, encoding="utf-8")
+          run(home, "codex plugin remove whoop-mcp@whoop-mcp")
+          if server(home) is not None:
+              failures.append("codex plugin remove: Codex still has a server named whoop")
+          else:
+              print("ok: codex plugin remove")
+
+          if failures:
+              sys.exit("\n".join(failures))
+          print(f"All Codex checks passed with {version}.")

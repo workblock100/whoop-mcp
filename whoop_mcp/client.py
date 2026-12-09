@@ -28,7 +28,7 @@ from urllib.parse import urlencode
 import httpx
 
 from . import log
-from .config import write_private_json
+from .config import ensure_private, write_private_json
 
 try:  # POSIX: refreshes lock the `.lock` file with flock
     import fcntl
@@ -151,13 +151,19 @@ def _consume_exception(task: asyncio.Task) -> None:
 
 
 class TokenStore:
-    """JSON-file-backed store for the rotating WHOOP refresh token and cached access token."""
+    """JSON-file-backed store for the rotating WHOOP refresh token and cached access token.
+
+    The first time it finds the file it checks, with config.ensure_private, that other users
+    can't open it, in local and hosted mode alike. Only that once: a re-read follows a save by
+    a whoop-mcp process, which writes the file owner-only.
+    """
 
     def __init__(self, path: str | Path):
         self.path = Path(path)
         self._lock = asyncio.Lock()
         self._cache: dict[str, Any] = {}
         self._stamp: tuple[int, int, int] | None = None
+        self._checked = False
         self._load()
 
     def _file_stamp(self) -> tuple[int, int, int] | None:
@@ -168,6 +174,8 @@ class TokenStore:
         return (info.st_mtime_ns, info.st_size, info.st_ino)
 
     def _load(self) -> None:
+        if not self._checked:
+            self._checked = ensure_private(self.path) is not None
         self._stamp = self._file_stamp()
         try:
             data = json.loads(self.path.read_text(encoding="utf-8"))
