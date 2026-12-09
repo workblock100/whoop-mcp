@@ -15,6 +15,7 @@ import asyncio
 import contextlib
 import json
 import os
+import re
 import time
 from collections.abc import AsyncIterator
 from pathlib import Path
@@ -33,6 +34,10 @@ except ImportError:  # pragma: no cover - Windows
 WHOOP_API_BASE = "https://api.prod.whoop.com"
 TOKEN_URL = f"{WHOOP_API_BASE}/oauth/oauth2/token"
 AUTH_URL = f"{WHOOP_API_BASE}/oauth/oauth2/auth"
+
+# A WHOOP API path: /-separated segments of RFC 3986 unreserved characters, so nothing in it
+# reads as a host, query, fragment or percent-escape.
+API_PATH = re.compile(r"(?:/[A-Za-z0-9._~-]+)+")
 
 # WHOOP caps collection pages at 25 records.
 MAX_PAGE_SIZE = 25
@@ -343,10 +348,14 @@ class WhoopClient:
         params: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Authenticated GET against the WHOOP API. Retries once on 401 by forcing refresh."""
-        if not path.startswith("/"):
-            # Without the slash the path would run into the host part of the URL, and the
-            # bearer token could go to another server.
-            raise ValueError(f"WHOOP API paths start with '/', got {path[:40]!r}")
+        if not API_PATH.fullmatch(path) or {".", ".."} & set(path.split("/")):
+            # Without the leading slash the path would run into the host part of the URL, and
+            # the bearer token could go to another server. A ?, #, % or a . or .. segment would
+            # let an id the tools didn't check add a query or reach another WHOOP endpoint.
+            raise ValueError(
+                "WHOOP API paths are /-separated segments of letters, digits and -._~ "
+                f"(no . or .. segment); got {path[:40]!r}"
+            )
         url = f"{WHOOP_API_BASE}{path}"
         clean_params = {k: v for k, v in (params or {}).items() if v is not None}
 

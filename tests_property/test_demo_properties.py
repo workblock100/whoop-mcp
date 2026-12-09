@@ -463,9 +463,12 @@ LIST_TOOLS = {"get_recent_recovery", "get_recent_sleep", "get_recent_workouts",
 
 
 def unknown_ids(known: set[Any]) -> st.SearchStrategy[Any]:
-    """Ids of the same type that the sample data does not have."""
+    """Ids in WHOOP's format (a positive int or a UUID) that the sample data does not have.
+
+    Ids in any other format are refused before the lookup; test_id_validation.py covers them.
+    """
     if all(isinstance(value, int) for value in known):
-        return st.integers(-(10**6), 10**12).filter(lambda value: value not in known)
+        return st.integers(1, 10**12).filter(lambda value: value not in known)
     return st.uuids().map(str).filter(lambda value: value not in known)
 
 
