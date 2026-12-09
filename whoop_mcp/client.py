@@ -16,7 +16,7 @@ import contextlib
 import json
 import os
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
@@ -36,6 +36,12 @@ AUTH_URL = f"{WHOOP_API_BASE}/oauth/oauth2/auth"
 
 # WHOOP caps collection pages at 25 records.
 MAX_PAGE_SIZE = 25
+
+# Most WHOOP API requests in flight at once, from all tool calls together. WHOOP publishes
+# limits of 100 requests a minute and 10,000 a day
+# (https://developer.whoop.com/docs/developing/rate-limiting/). Summary tools read their
+# collections side by side; this keeps a burst to a few requests, however many calls overlap.
+MAX_CONCURRENT_REQUESTS = 4
 
 # Longest piece of a WHOOP error reply quoted in an exception message.
 MAX_ERROR_DETAIL = 300
@@ -218,6 +224,7 @@ class WhoopClient:
         self.auth_hint = auth_hint
         self._http = httpx.AsyncClient(timeout=30.0)
         self._refresh_task: asyncio.Task[str] | None = None
+        self._slots: tuple[asyncio.AbstractEventLoop, asyncio.Semaphore] | None = None
 
     async def aclose(self) -> None:
         await self._http.aclose()
@@ -331,6 +338,14 @@ class WhoopClient:
             await self._persist_tokens(data, previous_refresh_token=refresh_token)
             return data["access_token"]
 
+    def _request_slots(self) -> asyncio.Semaphore:
+        """The semaphore that caps requests in flight. One per event loop, since a semaphore
+        that has made a caller wait can't be used from another loop."""
+        loop = asyncio.get_running_loop()
+        if self._slots is None or self._slots[0] is not loop:
+            self._slots = (loop, asyncio.Semaphore(MAX_CONCURRENT_REQUESTS))
+        return self._slots[1]
+
     async def _access_token(self) -> str:
         access = self._usable_access(await self.store.get())
         if access:
@@ -352,11 +367,12 @@ class WhoopClient:
 
         for attempt in range(2):
             access = await self._access_token()
-            resp = await self._http.get(
-                url,
-                params=clean_params,
-                headers={"Authorization": f"Bearer {access}"},
-            )
+            async with self._request_slots():
+                resp = await self._http.get(
+                    url,
+                    params=clean_params,
+                    headers={"Authorization": f"Bearer {access}"},
+                )
             if resp.status_code == 401 and attempt == 0:
                 # Another process may already have replaced this token; keep its newer one.
                 await self.store.discard_access_token(access)
@@ -410,6 +426,34 @@ class WhoopClient:
             if not token:
                 break
         return records[:max_records]
+
+    async def collect_all(
+        self, paths: Sequence[str], start: str, end: str, max_records: int = 200
+    ) -> list[list[dict[str, Any]]]:
+        """collect() each path over the same window at once; the lists come back in path order.
+
+        Fails as collecting them one after another would: with the error of the first path, in
+        order, whose collect fails. The paths after a failed one are cancelled at once, and no
+        task is left running when this returns or raises.
+        """
+        tasks = [
+            asyncio.create_task(self.collect(path, start, end, max_records)) for path in paths
+        ]
+
+        def stop_later(done: asyncio.Task[list[dict[str, Any]]]) -> None:
+            # One after another, the paths after a failed one would never have been read.
+            if not done.cancelled() and done.exception() is not None:
+                for task in tasks[tasks.index(done) + 1 :]:
+                    task.cancel()
+
+        for task in tasks:
+            task.add_done_callback(stop_later)
+        try:
+            return [await task for task in tasks]
+        finally:
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
 
     def authorize_url(self, redirect_uri: str, state: str, scopes: list[str] | None = None) -> str:
         params = {
