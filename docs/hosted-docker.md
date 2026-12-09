@@ -33,7 +33,7 @@ The server reads these environment variables:
 | `WHOOP_CLIENT_SECRET` | yes | Your WHOOP app's Client Secret |
 | `PUBLIC_URL` | yes | The public HTTPS address, no trailing slash: `https://whoop.example.com`. The server tells WHOOP to send you back to `PUBLIC_URL/auth/callback`, so it must match your app's redirect URL exactly |
 | `MCP_SECRET` | yes | A random string of at least 24 characters, using only URL-safe characters. It becomes part of the connector URL and is the password for `/auth` |
-| `TOKEN_STORE_PATH` | no | Where WHOOP tokens are saved. The image sets `/data/tokens.json`; keep it inside the volume |
+| `TOKEN_STORE_PATH` | no | Where WHOOP tokens are saved. The image sets `/data/tokens.json`; keep it inside the volume. The server stops at start if it can't save a file in that folder |
 | `WHOOP_REFRESH_TOKEN` | no | A refresh token from an earlier sign-in, used only while the token file holds none, so a fresh volume can skip `/auth` |
 | `HOST` | no | Address the server binds inside the container. Default `0.0.0.0` |
 | `PORT` | no | Port the server listens on inside the container. Default `8080` |
@@ -73,7 +73,7 @@ Check it started:
 
 ```bash
 curl -s http://127.0.0.1:8080/health   # {"ok":true}
-docker logs whoop-mcp                   # a missing or short setting is named here
+docker logs whoop-mcp                   # a missing or bad setting is named here
 ```
 
 ## 3. Put it behind HTTPS
