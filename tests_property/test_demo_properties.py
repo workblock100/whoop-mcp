@@ -445,6 +445,7 @@ ARGUMENTS: dict[str, st.SearchStrategy[dict[str, Any]]] = {
     "get_recent_cycles": LIST_ARGUMENTS,
     "get_trends": optional(days=st.integers(1, 90)),
     "get_strain_vs_next_night": optional(days=st.integers(1, 90)),
+    "get_workout_breakdown": optional(days=st.integers(1, 90)),
     "get_weekly_summary": optional(weeks=st.integers(1, 26)),
     "get_sleep_debt": optional(nights=st.integers(1, 90)),
     "get_baseline_check": optional(baseline_days=st.integers(7, 90)),

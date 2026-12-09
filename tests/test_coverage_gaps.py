@@ -131,11 +131,10 @@ class ConfigFileTests(unittest.TestCase):
         self.assertEqual([p.name for p in self.tmp.iterdir()], ["tokens.json"])
 
     def test_files_are_written_where_permissions_cannot_be_set(self):
-        # Some drives (FAT, some network shares) refuse chmod and have no access lists.
+        # Some drives (FAT, some network shares) refuse chmod.
         os.environ["WHOOP_MCP_HOME"] = str(self.tmp)
         path = config.token_path()
         with (
-            patch.object(config, "_restrict_to_current_user", side_effect=OSError("no ACLs")),
             patch.object(config.os, "chmod", side_effect=OSError("not permitted")),
         ):
             config.write_private_json(path, {"refresh_token": "rt"})
@@ -472,8 +471,8 @@ class DemoDataEdgeTests(unittest.TestCase):
     def test_a_recovery_appears_only_once_whoop_would_have_scored_it(self):
         # WHOOP saves the sleep a few minutes after you wake and scores the recovery after it.
         day = next(d for d in (date(2026, 3, 1) + timedelta(days=n) for n in range(28))
-                   if demo._recovery(d).created > demo._night(d).created)
-        before = DemoWhoopClient(now=demo._night(day).created)
+                   if demo._recovery(d).updated > demo._night(d).updated)
+        before = DemoWhoopClient(now=demo._night(day).updated)
         newest_sleep = request(before, SLEEP_PATH, {"limit": 1})["records"][0]
         self.assertEqual(newest_sleep["cycle_id"], cycle_id(day))
         with self.assertRaisesRegex(WhoopAuthError, "404"):
@@ -481,7 +480,7 @@ class DemoDataEdgeTests(unittest.TestCase):
         newest_recovery = request(before, RECOVERY_PATH, {"limit": 1})["records"][0]
         self.assertEqual(newest_recovery["cycle_id"], cycle_id(day - timedelta(days=1)))
 
-        after = DemoWhoopClient(now=demo._recovery(day).created)
+        after = DemoWhoopClient(now=demo._recovery(day).updated)
         recovery = request(after, f"{CYCLE_PATH}/{cycle_id(day)}/recovery")
         self.assertEqual(recovery["sleep_id"], newest_sleep["id"])
 
