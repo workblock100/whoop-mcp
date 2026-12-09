@@ -5,12 +5,15 @@ Single-user deployment:
   holding the full URL can call tools.
 - WHOOP tokens are stored server-side and rotated automatically.
 - The instance owner starts WHOOP OAuth at /auth using the connector secret.
+- The MCP endpoint answers only requests addressed to PUBLIC_URL's host (or another host the
+  owner lists), so a web page that points its own domain at this server can't use it.
 """
 from __future__ import annotations
 
 import contextlib
+import re
 import secrets
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -21,6 +24,7 @@ from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse
 from starlette.routing import Mount, Route
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from .client import TokenStore, WhoopAuthError, WhoopClient
 from .config import write_private_json
@@ -28,6 +32,13 @@ from .resources import register_resources
 from .tools import INSTRUCTIONS, register_tools
 
 OAUTH_STATE_TTL = 600
+# A placeholder typed by hand ("changeme" three times) passes the length check. Fewer than
+# 8 different characters turn up in under 1 in 10**32 values of secrets.token_urlsafe(32)
+# (43 characters) and about 1 in 10**19 of `openssl rand -hex 32` (64 characters).
+MIN_SECRET_CHARACTERS = 8
+# An EXTRA_ALLOWED_HOSTS entry: a host name or IP address as a Host header carries it, with
+# an optional port.
+HOST_ENTRY = re.compile(r"(?:[a-z0-9._-]+|\[[0-9a-f:.]+\])(?::[0-9]+)?")
 STATE_COOKIE = "whoop_mcp_oauth_state"
 # The setup form sends one short field. Starlette's defaults accept up to 1000 fields of 1 MB
 # each, held in memory, and file uploads of any size, all before the secret is checked.
@@ -57,6 +68,41 @@ input,button{font:inherit;padding:8px}
 """
 
 
+def host_patterns(public_url: str, extra_hosts: Sequence[str] = ()) -> list[str]:
+    """The Host header values the MCP endpoint accepts, in the MCP SDK's pattern format.
+
+    PUBLIC_URL's host and each extra host without a port are accepted on any port, since a
+    proxy may add or drop one; an extra host given with a port only on that port.
+    """
+    public_host = urlsplit(public_url).hostname
+    if not public_host:
+        raise ValueError("PUBLIC_URL must be a full address such as https://whoop.example.com.")
+    if ":" in public_host:  # an IPv6 address, which a Host header puts in brackets
+        public_host = f"[{public_host}]"
+    patterns: list[str] = []
+    for host in (public_host, *extra_hosts):
+        patterns.append(host)
+        if ":" not in host.rpartition("]")[2]:
+            patterns.append(f"{host}:*")
+    return patterns
+
+
+def _without_origin(app: ASGIApp) -> ASGIApp:
+    """Hide the Origin header from the MCP SDK's request check, leaving its Host check on.
+
+    The SDK refuses any Origin it isn't given, and hosted clients send their own: Claude's
+    connector docs list a strict Origin check as a cause of failed connections. The Host
+    check is what stops DNS rebinding, and a page on another site can't send a JSON POST
+    here without CORS approval, which this server never gives.
+    """
+
+    async def handle(scope: Scope, receive: Receive, send: Send) -> None:
+        headers = [(name, value) for name, value in scope["headers"] if name != b"origin"]
+        await app({**scope, "headers": headers}, receive, send)
+
+    return handle
+
+
 def build_app(
     client_id: str,
     client_secret: str,
@@ -64,12 +110,20 @@ def build_app(
     mcp_secret: str,
     token_store_path: str,
     bootstrap_refresh_token: str | None = None,
+    extra_hosts: Sequence[str] = (),
 ) -> Starlette:
     if not mcp_secret or "{" in mcp_secret or "}" in mcp_secret:
         # Starlette reads {name} in a route path as a parameter, which would turn that part
         # of the secret path into a wildcard.
         raise ValueError("MCP_SECRET must be a long random string without { or }.")
     public_url = public_url.rstrip("/")
+    # Checked only on the MCP endpoint: /health answers the platform's own checks, which
+    # may use any host name, and the sign-in pages already need the secret or the cookie.
+    # A wrong Host gets 421 Misdirected Request.
+    transport_security = TransportSecuritySettings(
+        enable_dns_rebinding_protection=True,
+        allowed_hosts=host_patterns(public_url, extra_hosts),
+    )
     redirect_uri = f"{public_url}/auth/callback"
     oauth_states: dict[str, float] = {}
     # The sign-in is tied to the browser that entered the secret (RFC 9700, section 2.1):
@@ -89,7 +143,7 @@ def build_app(
     mcp = FastMCP(
         "whoop",
         instructions=INSTRUCTIONS,
-        transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
+        transport_security=transport_security,
     )
     register_tools(mcp, whoop)
     register_resources(mcp)
@@ -191,7 +245,7 @@ def build_app(
             Route("/auth", auth_start, methods=["POST"]),
             Route("/auth/callback", auth_callback),
             Route("/health", health),
-            Mount(f"/{mcp_secret}", app=mcp_app),
+            Mount(f"/{mcp_secret}", app=_without_origin(mcp_app)),
         ],
         lifespan=lifespan,
     )
@@ -249,6 +303,20 @@ def app_from_env() -> Starlette:
             "MCP_SECRET must be set to a long random string (>=24 chars, no { or }). "
             'Generate with: python -c "import secrets; print(secrets.token_urlsafe(32))"'
         )
+    if len(set(mcp_secret)) < MIN_SECRET_CHARACTERS:
+        raise SystemExit(
+            f"MCP_SECRET uses fewer than {MIN_SECRET_CHARACTERS} different characters, which a "
+            "generated secret practically never does. Generate one with: "
+            'python -c "import secrets; print(secrets.token_urlsafe(32))"'
+        )
+    extra_hosts = [host.strip().lower() for host in setting("EXTRA_ALLOWED_HOSTS").split(",")]
+    extra_hosts = [host for host in extra_hosts if host]
+    for host in extra_hosts:
+        if not HOST_ENTRY.fullmatch(host):
+            raise SystemExit(
+                "EXTRA_ALLOWED_HOSTS takes host names separated by commas, such as "
+                f"whoop.internal or whoop.internal:8080, without https:// or a path; got {host!r}."
+            )
     token_store_path = os.environ.get("TOKEN_STORE_PATH", "./tokens.json")
     _check_token_store(Path(token_store_path))
     return build_app(
@@ -258,6 +326,7 @@ def app_from_env() -> Starlette:
         mcp_secret=mcp_secret,
         token_store_path=token_store_path,
         bootstrap_refresh_token=setting("WHOOP_REFRESH_TOKEN") or None,
+        extra_hosts=extra_hosts,
     )
 
 
