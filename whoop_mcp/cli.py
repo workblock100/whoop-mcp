@@ -33,6 +33,8 @@ from . import __version__
 from .config import (
     config_dir,
     credentials_path,
+    ensure_private,
+    ignored_settings,
     load_credentials,
     redirect_uri,
     save_credentials,
@@ -59,10 +61,12 @@ def _say(message: str = "") -> None:
 def _client(client_id: str, client_secret: str) -> WhoopClient:
     from .client import TokenStore, WhoopClient
 
+    tokens = token_path()
+    ensure_private(tokens)
     return WhoopClient(
         client_id=client_id,
         client_secret=client_secret,
-        token_store=TokenStore(token_path()),
+        token_store=TokenStore(tokens),
         auth_hint=LOCAL_HINT,
     )
 
@@ -161,15 +165,24 @@ def cmd_auth(args: argparse.Namespace) -> int:
 
 def cmd_doctor(args: argparse.Namespace) -> int:
     as_json = getattr(args, "json", False)
-    creds = load_credentials()
+    if not as_json:
+        _say(f"whoop-mcp {__version__}")
+    # Each of these says on stderr what it ignores, tightens or can't fix.
+    folder = config_dir()
     tokens = token_path()
+    tokens_file = ensure_private(tokens)
+    credentials_file = ensure_private(credentials_path())
+    creds = load_credentials()
     result: dict[str, object] = {
         "version": __version__,
         "python": platform.python_version(),
         "platform": sys.platform,
-        "config_dir": str(config_dir()),
+        "config_dir": str(folder),
+        "ignored_settings": ignored_settings(),
         "credentials": "found" if creds else "missing",
+        "credentials_file": credentials_file,
         "tokens": "found" if tokens.exists() else "missing",
+        "tokens_file": tokens_file,
         "api": "skipped",
         "api_error": None,
     }
@@ -180,10 +193,11 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         return status
 
     if not as_json:
-        _say(f"whoop-mcp {__version__}")
-        _say(f"Config folder: {config_dir()}")
+        _say(f"Config folder: {folder}")
         _say(f"Credentials:   {'found' if creds else 'missing (run whoop-mcp auth)'}")
         _say(f"Tokens:        {'found' if tokens.exists() else 'missing (run whoop-mcp auth)'}")
+        if "unchecked" in (tokens_file, credentials_file):
+            _say("Permissions:   not checked on Windows (a copied-in file keeps its access list)")
     if not creds or not tokens.exists():
         return finish(1)
 
