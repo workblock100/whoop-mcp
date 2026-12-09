@@ -108,6 +108,9 @@ All notable changes to this project are listed here. The format follows
   every line. See "Turn on debug logs" in `docs/troubleshooting.md`.
 - The bug report and setup-question forms ask for the mode, client, OS and `doctor --json` output,
   and warn against pasting tokens, the Client Secret or a connector URL.
+- Codex and Claude Code plugins: the repository is a plugin marketplace for both, with one plugin
+  that adds the `whoop` server and a read-only weekly review skill. CI checks every documented Codex
+  command and the plugin install against the current Codex CLI.
 - The PyPI description gets absolute GitHub links at build time, so the README's links work on
   pypi.org; CI checks the built wheel and sdist for relative links.
 
@@ -120,6 +123,8 @@ All notable changes to this project are listed here. The format follows
   same time instead of one after another, with at most 4 WHOOP requests in flight at once.
 - `whoop-mcp doctor` (and `doctor --json`) reports whether the token and credential files are
   private, and any setting it ignored.
+- The docs' tool lists, example questions, settings and architecture notes match the code again,
+  and the Codex guides suggest `startup_timeout_sec = 60`, since Codex already waits 30 seconds.
 - Every tool's annotations say `destructiveHint: false` explicitly, as some clients treat a missing
   hint as true.
 - Demo mode shows a record only once its `updated_at` has passed.
@@ -180,6 +185,12 @@ All notable changes to this project are listed here. The format follows
   read is made private when it is loaded, or a warning says how to fix it. A relative
   `WHOOP_MCP_HOME`, `XDG_CONFIG_HOME` or `APPDATA` is ignored.
 - Every GitHub Action is pinned by commit, and checkouts don't keep the job's token.
+- Hosted mode refuses an `http://` `PUBLIC_URL` except for `localhost`, `127.0.0.1` or `[::1]`, and
+  answers 429 to an address after 20 failed `POST /auth` attempts or wrong secret paths in 15
+  minutes. `CLIENT_IP_HEADER` says which proxy header holds the client's address. `start.sh` runs
+  the server on 127.0.0.1 only.
+- The Docker image runs the server as a non-root user, pins its base image by digest and installs
+  dependencies from a hash-locked file.
 
 ## [0.1.0] - 2026-06-05
 

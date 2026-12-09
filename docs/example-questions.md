@@ -26,7 +26,7 @@ Answers come from your own WHOOP data. This page shows no sample output; [Exampl
 
 | Question | Tool |
 |---|---|
-| "Break down last night's sleep: light, deep, REM and awake time." | `get_recent_sleep`, then `get_sleep` for full detail |
+| "Break down last night's sleep: light, deep, REM and awake time." | `get_sleep_stages` |
 | "How much deep and REM sleep am I getting? Show each night of the last two weeks and the average." | `get_sleep_stages` |
 | "Did I take any naps this week?" | `get_recent_sleep` |
 | "What was my average time asleep and sleep efficiency over the last 30 days?" | `get_trends` |
@@ -38,7 +38,7 @@ Answers come from your own WHOOP data. This page shows no sample output; [Exampl
 | Question | Tool |
 |---|---|
 | "List my workouts from the last two weeks with sport, strain and average heart rate." | `get_recent_workouts` |
-| "How much time did I spend in each heart rate zone on my last workout?" | `get_recent_workouts`, then `get_workout` |
+| "How much time did I spend in each heart rate zone on my last workout?" | `get_recent_workouts` |
 | "What did my training look like over the last 30 days: time, strain and heart rate zones by sport?" | `get_workout_breakdown` |
 | "What was my day strain each day this week?" | `get_recent_cycles` |
 | "What max heart rate, height and weight does WHOOP have for me?" | `get_body_measurements` |
@@ -50,7 +50,7 @@ Answers come from your own WHOOP data. This page shows no sample output; [Exampl
 | "How has my HRV moved over the last 60 days, and is my resting heart rate trending down?" | `get_trends` |
 | "Is my sleep consistency getting better or worse this month?" | `get_trends` |
 | "Which sports did I log most over the last 90 days, and what was my average workout strain?" | `get_trends` |
-| "Compare my sleep on nights after a high-strain day with the rest of the month." | `get_recent_cycles` and `get_recent_sleep` |
+| "Compare my sleep on nights after a high-strain day with the rest of the month." | `get_strain_vs_next_night` |
 
 ## Setup check
 

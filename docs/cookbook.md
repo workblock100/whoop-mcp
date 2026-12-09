@@ -12,7 +12,7 @@ This is an independent project, not affiliated with WHOOP, Inc. The server retur
 
 A few things hold for every recipe:
 
-- All times are UTC. Each sleep, workout and cycle record has a `timezone_offset` (for example `-05:00`) that a client can use to show local times.
+- All times in WHOOP's records are UTC. Each sleep, workout and cycle record has a `timezone_offset` (for example `-05:00`) that a client can use to show local times.
 - `days` counts back from now in 24-hour steps. "This week" with `days=7` means the last seven days, not Monday to Sunday. `get_weekly_summary` is the tool that uses calendar weeks.
 - The list tools (`get_recent_recovery`, `get_recent_sleep`, `get_recent_workouts`, `get_recent_cycles`) return one page, `{"records": [...], "next_token": ...}`, newest first. A page holds at most 25 records (`limit` is clamped to 1 to 25). When `next_token` isn't null, the client calls again with it to get older records.
 - A record WHOOP hasn't scored yet has `score_state` `PENDING_SCORE` (or `UNSCORABLE`) and no `score`. The summary tools skip these. With the list tools, ask the client to skip them too.
@@ -28,7 +28,7 @@ Contents:
 - [Comparing periods](#comparing-periods)
 - [What it can't answer](#what-it-cant-answer)
 
-Recipes 5, 13 and 14 combine two tools.
+Recipes 13 and 14 combine two tools.
 
 ## Today and last night
 
@@ -101,18 +101,17 @@ get_recent_recovery(days=7)
 
 **Tip:** Ask for "a table, one row per day, oldest at the top, leaving out mornings that aren't scored yet", so a pending morning doesn't show up as a zero.
 
-### 5. Is this morning's HRV in my usual range? (two tools)
+### 5. Is this morning's HRV in my usual range?
 
 > "Is this morning's HRV inside my usual range for the last month?"
 
 **Calls**
 
 ```text
-get_today()
-get_trends(days=30)
+get_baseline_check(baseline_days=30)
 ```
 
-**Returns** this morning's value from `get_today` as `latest_recovery.score.hrv_rmssd_milli`, and the 30-day picture from `get_trends` as `recovery.hrv_rmssd_milli`, which has `avg`, `min`, `max`, `days_with_data` and `change`. The client compares the morning value with your own 30-day average, minimum and maximum.
+**Returns** `latest`, the newest scored recovery (usually this morning's), and under `metrics.hrv_rmssd_milli` its `latest` value, `baseline_avg` and `baseline_sd` over the 30 days before it, `usual_range` (the average plus or minus 1.5 times `sd_used`), `sd_from_baseline` and `status`: `within_usual_range`, `above_usual_range`, `below_usual_range`, `not_enough_history` (fewer than 7 baseline days) or `no_latest_value`. Recovery score, resting heart rate, SpO2 and skin temperature get the same fields, and `outside_usual_range` lists the metrics outside their range.
 
 **Tip:** Ask for the gap in milliseconds and as a percentage of your 30-day average. That keeps the answer about your own data instead of general HRV figures from elsewhere.
 
@@ -153,18 +152,16 @@ get_recent_recovery(days=14)
 **Calls**
 
 ```text
-get_recent_sleep(days=2, limit=5)
+get_sleep_stages(nights=1)
 ```
 
-**Returns**, for the newest record with `nap: false`, `score.stage_summary`:
+**Returns** one row in `nights` for the newest scored main sleep (naps are left out), with `woke_on`, the local date it ended:
 
-- `total_light_sleep_time_milli`, `total_slow_wave_sleep_time_milli` (deep sleep) and `total_rem_sleep_time_milli`
-- `total_awake_time_milli` and `total_no_data_time_milli`
-- `sleep_cycle_count` and `disturbance_count`
+- `in_bed_minutes`, and `light_minutes`, `deep_minutes` (WHOOP's slow wave sleep), `rem_minutes` and `awake_minutes`
+- `light_pct`, `deep_pct`, `rem_pct` and `awake_pct`, each stage's share of time in bed
+- `sleep_cycles`, `disturbances` and `sleep_efficiency_percentage`
 
-`score.respiratory_rate` is in the same record.
-
-**Tip:** Ask for each stage as a share of time in bed (`total_in_bed_time_milli`) as well as in hours. Shares compare more easily between a short night and a long one.
+**Tip:** Ask for `nights=14` to see last night next to your two-week `average`. For time with no data or the respiratory rate, which this tool leaves out, the client can read the night's raw record from `get_recent_sleep(days=2, limit=5)`: `score.stage_summary.total_no_data_time_milli` and `score.respiratory_rate`.
 
 ### 9. How much sleep did WHOOP say I needed?
 
@@ -303,7 +300,7 @@ get_trends(days=90)
 
 **Returns** `workouts.count`, `workouts.by_sport` (sport name to number of workouts, most first) and `workouts.strain` with `avg`, `min`, `max` and `change`. Whole-day strain is separate, in `cycles.day_strain`.
 
-**Tip:** `by_sport` counts workouts but has no strain per sport. For that, follow up with "break the strain down by sport", and the client can page through `get_recent_workouts(days=90)` with `next_token`.
+**Tip:** `by_sport` counts workouts but has no strain per sport. For that, follow up with "break the strain down by sport", and the client can call `get_workout_breakdown(days=90)`, which gives each sport's count, minutes, total and average strain, kilojoules and minutes in each heart rate zone.
 
 ## Comparing periods
 
@@ -361,7 +358,7 @@ WHOOP's v2 API returns six kinds of record: basic profile, body measurements, cy
 - **Steps, mostly.** WHOOP's [cycle docs](https://developer.whoop.com/docs/developing/user-data/cycle/) describe an optional `step_count` on cycle records. `get_recent_cycles` and `get_cycle` pass records through unchanged, so you see it if WHOOP sends it, but `get_trends` and `get_weekly_summary` don't summarize steps.
 - **Anyone else's data.** Only the member who signed in. No teams, friends or leaderboards.
 - **Data from other apps,** such as Apple Health or Strava.
-- **More than 90 days in one summary.** `get_trends` and `get_strain_vs_next_night` take at most 90 days, and `get_weekly_summary` at most 26 weeks. Older records are only reachable by paging a list tool with a large `days` and many `next_token` calls.
+- **More than 90 days in one summary.** The summary tools take at most 90 days or nights, and `get_weekly_summary` at most 26 weeks. Older records are only reachable by paging a list tool with a large `days` and many `next_token` calls.
 - **Medical answers.** The server returns your numbers. It doesn't diagnose or interpret them, and your client shouldn't present them as medical advice.
 
 The WHOOP API details on this page were checked against developer.whoop.com in December 2026.

@@ -34,7 +34,7 @@ Nowhere else: the only HTTP client in whoop-mcp builds every URL from WHOOP's AP
 |---|---|---|
 | `credentials.json` | Your WHOOP app's Client ID and Client Secret, saved by `whoop-mcp auth` (also when given as `WHOOP_CLIENT_ID` and `WHOOP_CLIENT_SECRET`). Local mode only | Config folder |
 | `tokens.json` | Access token and its expiry time, refresh token, granted scopes | Config folder, or `TOKEN_STORE_PATH` if set. Hosted: `TOKEN_STORE_PATH`, default `./tokens.json` ([`whoop_mcp/hosted.py`](../whoop_mcp/hosted.py)) |
-| `tokens.json.lock` | Nothing. Refreshes lock it on macOS and Linux so two server copies don't refresh at once | Beside the token file |
+| `tokens.json.lock` | Nothing. Refreshes lock it so two server copies don't refresh at once | Beside the token file |
 
 The config folder is `~/.config/whoop-mcp` (or `$XDG_CONFIG_HOME/whoop-mcp`) on macOS and Linux, `%APPDATA%\whoop-mcp` on Windows, or `WHOOP_MCP_HOME` if set; `whoop-mcp doctor` prints it ([`whoop_mcp/config.py`](../whoop_mcp/config.py)). A relative value in any of these variables is ignored and named on stderr, so your tokens don't end up in whatever folder your MCP client starts whoop-mcp in.
 
@@ -48,7 +48,7 @@ The config folder is `~/.config/whoop-mcp` (or `$XDG_CONFIG_HOME/whoop-mcp`) on 
 
 - **No WHOOP records.** Results go straight to your client; there is no cache ([`whoop_mcp/client.py`](../whoop_mcp/client.py) `TokenStore` saves token fields only).
 - **No telemetry, analytics, crash reports or update checks.**
-- **No logs of your data.** whoop-mcp writes short status and error messages to stderr, never tool results. The sign-in listener logs nothing, and hosted mode turns off the per-request log, whose paths contain your connector secret ([`whoop_mcp/local_auth.py`](../whoop_mcp/local_auth.py), [`whoop_mcp/hosted.py`](../whoop_mcp/hosted.py)).
+- **No logs of your data.** whoop-mcp writes short status and error messages to stderr, never tool results. Its diagnostic logs are off unless you set `WHOOP_MCP_LOG`, and even then hold tool arguments and request paths, not results ([Security](security.md#what-the-debug-logs-never-contain)). The sign-in listener logs nothing, and hosted mode turns off the per-request log, whose paths contain your connector secret ([`whoop_mcp/local_auth.py`](../whoop_mcp/local_auth.py), [`whoop_mcp/hosted.py`](../whoop_mcp/hosted.py)).
 
 Your MCP client may keep its own logs and chat history, including tool results, under its own settings.
 
