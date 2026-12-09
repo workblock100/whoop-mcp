@@ -2,7 +2,8 @@
 # .env, tokens.json or credentials.json never reach the builder or the image.
 # A new COPY in the Dockerfile needs its path added below with a leading !.
 *
-!requirements.txt
+!docker-entrypoint.sh
+!requirements-lock.txt
 !server.py
 !whoop_mcp
 

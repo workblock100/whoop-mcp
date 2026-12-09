@@ -1,5 +1,6 @@
 version: 2
 updates:
+  # Covers requirements.txt and the image's requirements-lock.txt (with its hashes).
   - package-ecosystem: pip
     directory: /
     schedule:
@@ -17,7 +18,9 @@ updates:
       - /.github/actions/*
     schedule:
       interval: monthly
+  # The Dockerfile pins its base image by digest, so Debian and Python fixes reach the image
+  # only through this entry: weekly, it moves the digest when python:3.15-slim is rebuilt.
   - package-ecosystem: docker
     directory: /
     schedule:
-      interval: monthly
+      interval: weekly
