@@ -25,6 +25,18 @@ def free_port():
         return s.getsockname()[1]
 
 
+def has_ipv6_loopback():
+    try:
+        with socket.socket(socket.AF_INET6) as s:
+            s.bind(("::1", 0))
+        return True
+    except OSError:
+        return False
+
+
+IPV6 = has_ipv6_loopback()
+
+
 def get(url):
     """(status, body) for a GET, retrying while the listener starts."""
     for _ in range(50):
@@ -98,6 +110,46 @@ class CallbackListenerTests(unittest.TestCase):
         error = listener.finish()["error"]
         self.assertNotIn("\x1b", error)
         self.assertIn("denied", error)
+
+    def test_a_silent_connection_does_not_hold_up_the_reply(self):
+        # A connection that sends nothing (another program, a browser's spare connection) must
+        # not keep WHOOP's redirect waiting, or the sign-in times out.
+        listener = Listener()
+        for _ in range(50):
+            try:
+                silent = socket.create_connection(("127.0.0.1", listener.port), timeout=2)
+                break
+            except OSError:
+                threading.Event().wait(0.1)
+        self.addCleanup(silent.close)
+        url = f"{listener.base}?code=real&state={STATE}"
+        with urllib.request.urlopen(url, timeout=5) as reply:
+            self.assertEqual(reply.status, 200)
+        self.assertEqual(listener.finish(), {"code": "real"})
+
+    @unittest.skipUnless(IPV6, "no IPv6 loopback")
+    def test_localhost_redirect_is_served_on_ipv6_loopback_too(self):
+        # Browsers often try ::1 first for `localhost`; that reply must reach this sign-in.
+        listener = Listener()
+        reply = get(f"http://[::1]:{listener.port}/callback?code=real&state={STATE}")
+        self.assertEqual(reply[0], 200)
+        self.assertEqual(listener.finish(), {"code": "real"})
+
+    @unittest.skipUnless(IPV6, "no IPv6 loopback")
+    def test_a_program_on_the_ipv6_loopback_port_stops_the_sign_in(self):
+        # Otherwise a browser that tries ::1 first sends WHOOP's code and state to it.
+        opened = []
+        with socket.socket(socket.AF_INET6) as other:
+            other.bind(("::1", 0))
+            other.listen()
+            port = other.getsockname()[1]
+            with self.assertRaises(CallbackError) as caught:
+                wait_for_callback(
+                    f"http://localhost:{port}/callback", STATE, timeout=3,
+                    on_listening=lambda: opened.append(True),
+                )
+        self.assertIn(f"Could not listen on port {port}", str(caught.exception))
+        self.assertEqual(opened, [], "the browser would have been sent to WHOOP")
 
 
 @unittest.skipUnless(os.name == "posix", "POSIX permission bits")
