@@ -1,0 +1,68 @@
+# Privacy
+
+What whoop-mcp reads, where that data goes in each mode, and what it keeps on disk. For how the server is protected, see [Security](security.md).
+
+whoop-mcp is an independent project, not affiliated with or endorsed by WHOOP, Inc. It returns your data; it doesn't diagnose or give medical advice.
+
+## In short
+
+- It reads your WHOOP data through WHOOP's official API, only when a tool runs or you run `whoop-mcp doctor`.
+- It hands the result to your MCP client, and **your client sends tool results to its model provider** under that provider's terms.
+- It writes no health data to disk, only sign-in files.
+- It has no telemetry or analytics and contacts nothing but WHOOP.
+- `whoop-mcp logout --all` deletes what it stored.
+
+## What it reads
+
+Your profile (name, email, user ID), body measurements (height, weight, max heart rate), cycles (day strain), sleep, recovery and workouts, through GET requests to `https://api.prod.whoop.com` ([`whoop_mcp/tools.py`](../whoop_mcp/tools.py)). Nothing runs in the background: apart from signing in, whoop-mcp contacts WHOOP only when a tool runs, or once when you run `whoop-mcp doctor`, which prints only whether the call worked ([`whoop_mcp/cli.py`](../whoop_mcp/cli.py)).
+
+## Where your data goes
+
+| Mode | Data comes from | Then goes to |
+|---|---|---|
+| Local | WHOOP's API, read by whoop-mcp on your computer | Your MCP client, then its model provider |
+| [Demo](demo.md) | Made-up data built in memory; no WHOOP account, file or network is used ([`whoop_mcp/demo.py`](../whoop_mcp/demo.py)) | Your MCP client, then its model provider |
+| Hosted | WHOOP's API, read by your own server | The client holding your connector URL (for claude.ai, Anthropic's service), then its model provider |
+
+Nowhere else: the only HTTP client in whoop-mcp builds every URL from WHOOP's API address ([`whoop_mcp/client.py`](../whoop_mcp/client.py)).
+
+**Your model provider.** Codex, Claude, Cursor and other clients send tool results to the model that writes your answer (by default OpenAI for Codex, Anthropic for Claude), which handles them under its own terms and your account settings. `get_profile` returns your name and email; if you'd rather not share them, turn that tool off where your client allows it.
+
+## What is stored on disk
+
+| File | Holds | Where |
+|---|---|---|
+| `credentials.json` | Your WHOOP app's Client ID and Client Secret, saved by `whoop-mcp auth` (also when given as `WHOOP_CLIENT_ID` and `WHOOP_CLIENT_SECRET`). Local mode only | Config folder |
+| `tokens.json` | Access token and its expiry time, refresh token, granted scopes | Config folder, or `TOKEN_STORE_PATH` if set. Hosted: `TOKEN_STORE_PATH`, default `./tokens.json` ([`whoop_mcp/hosted.py`](../whoop_mcp/hosted.py)) |
+| `tokens.json.lock` | Nothing. Refreshes lock it on macOS and Linux so two server copies don't refresh at once | Beside the token file |
+
+The config folder is `~/.config/whoop-mcp` (or `$XDG_CONFIG_HOME/whoop-mcp`) on macOS and Linux, `%APPDATA%\whoop-mcp` on Windows, or `WHOOP_MCP_HOME` if set; `whoop-mcp doctor` prints it ([`whoop_mcp/config.py`](../whoop_mcp/config.py)).
+
+**Permissions.** On macOS and Linux the files are mode 0600 (only your account can read them) and the config folder 0700; an existing folder named by `TOKEN_STORE_PATH` keeps its own permissions ([`whoop_mcp/config.py`](../whoop_mcp/config.py) `write_private_json`; [`whoop_mcp/client.py`](../whoop_mcp/client.py) for the lock file). On Windows each file gets an access list for your account and SYSTEM where the file system supports one; verifying that on a real Windows machine is open as [issue #14](https://github.com/workblock100/whoop-mcp/issues/14).
+
+**Hosted mode** reads the Client ID, Client Secret and `MCP_SECRET` from the environment (or your `.env` file) and never writes them to disk. The OAuth sign-in state lives in memory and in a 10-minute cookie in your browser. Whoever runs the server or its volume can read the token file.
+
+## Never stored or sent
+
+- **No WHOOP records.** Results go straight to your client; there is no cache ([`whoop_mcp/client.py`](../whoop_mcp/client.py) `TokenStore` saves token fields only).
+- **No telemetry, analytics, crash reports or update checks.**
+- **No logs of your data.** whoop-mcp writes short status and error messages to stderr, never tool results. The sign-in listener logs nothing, and hosted mode turns off the per-request log, whose paths contain your connector secret ([`whoop_mcp/local_auth.py`](../whoop_mcp/local_auth.py), [`whoop_mcp/hosted.py`](../whoop_mcp/hosted.py)).
+
+Your MCP client may keep its own logs and chat history, including tool results, under its own settings.
+
+## Delete everything
+
+```bash
+uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp logout --all
+```
+
+This deletes `tokens.json`, `credentials.json` and the lock file; without `--all` it keeps `credentials.json` ([`whoop_mcp/cli.py`](../whoop_mcp/cli.py) `cmd_logout`). It doesn't revoke access at WHOOP or remove the empty config folder. The [FAQ's removal steps](faq.md#how-do-i-remove-it) cover the WHOOP side, your client and hosted deployments. Tool results already sent to a model provider are under that provider's control.
+
+## What the scopes allow
+
+whoop-mcp requests only these scopes ([`whoop_mcp/client.py`](../whoop_mcp/client.py) `DEFAULT_SCOPES`):
+
+- `read:profile`, `read:body_measurement`, `read:cycles`, `read:sleep`, `read:recovery`, `read:workout`: reading the data under [What it reads](#what-it-reads).
+- `offline`: a refresh token, so access renews without signing in again.
+
+No write scope, and no tool that creates, changes or deletes anything in your WHOOP account; every tool is marked read-only ([`whoop_mcp/tools.py`](../whoop_mcp/tools.py) `READ_ONLY`). In hosted mode, anyone with the full connector URL can read the linked account's data; see [Security](security.md).
