@@ -319,6 +319,7 @@ class LogoutWithoutFileLocksTests(CliTestCase):
             self.assertIn(str(self.lock), err)
             self.assertEqual(self.run_cli("logout"), (0, "Nothing to remove.\n"))
 
+    @unittest.skipUnless(os.name == "posix", "flock, and a filesystem that refuses it, is POSIX only")
     def test_a_filesystem_without_flock_does_not_block_logout(self):
         # On some network filesystems flock fails outright; no refresh can hold the lock there.
         flock = Mock(side_effect=OSError(errno.ENOLCK, "No locks available"))
