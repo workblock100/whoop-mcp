@@ -41,6 +41,7 @@ from whoop_mcp.client import TokenStore, WhoopClient
 from whoop_mcp.summary import (
     build_baseline_check,
     build_sleep_debt,
+    build_sleep_stages,
     build_sleep_timing,
     build_strain_vs_next_night,
     build_trends,
@@ -58,6 +59,7 @@ MODELS: dict[str, type[BaseModel]] = {
     "get_baseline_check": schemas.BaselineOutput,
     "get_sleep_timing": schemas.SleepTimingOutput,
     "get_workout_breakdown": schemas.WorkoutBreakdownOutput,
+    "get_sleep_stages": schemas.SleepStagesOutput,
     "get_today": schemas.TodayOutput,
 }
 
@@ -132,6 +134,10 @@ class OutputSchemaProperties(unittest.TestCase):
         self.assert_typed_output_matches(
             "get_workout_breakdown", build_workout_breakdown(days, workouts)
         )
+
+    @given(st.lists(sleep_records(), max_size=30), st.integers(1, 90))
+    def test_sleep_stages(self, sleep, nights) -> None:
+        self.assert_typed_output_matches("get_sleep_stages", build_sleep_stages(nights, sleep))
 
     @given(st.lists(recovery_records(), max_size=40), st.integers(7, 90))
     def test_baseline_check(self, recovery, baseline_days) -> None:
