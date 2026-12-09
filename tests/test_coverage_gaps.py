@@ -293,6 +293,8 @@ class CallbackPathTests(unittest.TestCase):
                         statuses.append(page.status)
                 except urllib.error.HTTPError as exc:
                     statuses.append(exc.code)
+                    # The error holds the open 404 response; Python 3.14 warns if it isn't closed.
+                    exc.close()
 
         code = wait_for_callback(f"http://localhost:{port}/callback", "expected-state",
                                  timeout=10, on_listening=browser)
