@@ -68,6 +68,7 @@ def _client(client_id: str, client_secret: str) -> WhoopClient:
 def cmd_serve(_args: argparse.Namespace) -> int:
     from mcp.server.fastmcp import FastMCP
 
+    from .resources import register_resources
     from .tools import INSTRUCTIONS, register_tools
 
     creds = load_credentials()
@@ -76,6 +77,7 @@ def cmd_serve(_args: argparse.Namespace) -> int:
         creds = ("", "")
     mcp = FastMCP("whoop", instructions=INSTRUCTIONS)
     register_tools(mcp, _client(*creds))
+    register_resources(mcp)
     mcp.run(transport="stdio")
     return 0
 

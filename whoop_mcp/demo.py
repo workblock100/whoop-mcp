@@ -43,6 +43,7 @@ from mcp.types import CallToolResult, TextContent
 
 from . import tools
 from .client import MAX_PAGE_SIZE, WhoopAuthError, WhoopClient
+from .resources import register_resources
 from .tools import INSTRUCTIONS, register_tools
 
 DEMO_DAYS = 120
@@ -824,6 +825,7 @@ def build_demo_server(now: datetime | None = None) -> DemoFastMCP:
     """The normal WHOOP tools, served from built-in sample data."""
     mcp = DemoFastMCP("whoop-demo", instructions=DEMO_INSTRUCTIONS)
     register_tools(mcp, DemoWhoopClient(now))
+    register_resources(mcp)
     return mcp
 
 
