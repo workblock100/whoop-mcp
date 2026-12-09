@@ -11,17 +11,43 @@ license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
 authors = [{ name = "workblock100" }]
-keywords = ["mcp", "model-context-protocol", "whoop", "health", "hrv", "sleep", "codex", "claude"]
+keywords = [
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "whoop",
+    "whoop-api",
+    "wearable",
+    "health",
+    "fitness",
+    "hrv",
+    "sleep",
+    "recovery",
+    "strain",
+    "workouts",
+    "codex",
+    "claude",
+    "cursor",
+    "llm",
+]
+# Each one is on https://pypi.org/classifiers/ (hatchling refuses to build with an unknown one).
+# No "License ::" classifier: PEP 639 deprecates them in favour of the SPDX `license` above and
+# lets build tools refuse a package that has both.
 classifiers = [
     "Development Status :: 4 - Beta",
     "Environment :: Console",
+    "Intended Audience :: Developers",
     "Intended Audience :: End Users/Desktop",
+    "Natural Language :: English",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
     "Topic :: Scientific/Engineering :: Medical Science Apps.",
+    "Typing :: Typed",
 ]
 dependencies = [
     "mcp>=1.30,<2",
@@ -41,8 +67,12 @@ dev = [
     "coverage==7.18.0",
 ]
 
+# PyPI shows these in its sidebar. Documentation points at docs/ on GitHub until the site at
+# https://workblock100.github.io/whoop-mcp/ is live (see .github/workflows/docs.yml).
 [project.urls]
 Homepage = "https://github.com/workblock100/whoop-mcp"
+Documentation = "https://github.com/workblock100/whoop-mcp/blob/main/docs/index.md"
+Source = "https://github.com/workblock100/whoop-mcp"
 Issues = "https://github.com/workblock100/whoop-mcp/issues"
 Changelog = "https://github.com/workblock100/whoop-mcp/blob/main/CHANGELOG.md"
 
@@ -50,6 +80,9 @@ Changelog = "https://github.com/workblock100/whoop-mcp/blob/main/CHANGELOG.md"
 whoop-mcp = "whoop_mcp.cli:main"
 mcp-whoop = "whoop_mcp.cli:main"
 
+# The wheel takes every file under whoop_mcp/, including the PEP 561 py.typed marker that
+# tells type checkers the package ships its own annotations. scripts/smoke_installed_package.py
+# checks in CI that each file git tracks there is in the wheel, the sdist and the install.
 [tool.hatch.build.targets.wheel]
 packages = ["whoop_mcp"]
 

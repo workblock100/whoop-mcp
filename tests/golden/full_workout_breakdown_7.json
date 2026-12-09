@@ -1,0 +1,88 @@
+{
+  "window_days": 7,
+  "unscored_skipped": 1,
+  "totals": {
+    "count": 4,
+    "total_minutes": 224.0,
+    "avg_minutes": 56.0,
+    "total_strain": 37.0,
+    "avg_strain": 9.3,
+    "total_kilojoule": 7150.0,
+    "zone_minutes": {
+      "zone_zero": 0.0,
+      "zone_one": 16.0,
+      "zone_two": 32.0,
+      "zone_three": 48.0,
+      "zone_four": 64.0,
+      "zone_five": 80.0
+    }
+  },
+  "by_sport": {
+    "unknown": {
+      "count": 1,
+      "total_minutes": 59.0,
+      "avg_minutes": 59.0,
+      "total_strain": 7.9,
+      "avg_strain": 7.9,
+      "total_kilojoule": 1825.0,
+      "zone_minutes": {
+        "zone_zero": 0.0,
+        "zone_one": 4.0,
+        "zone_two": 8.0,
+        "zone_three": 12.0,
+        "zone_four": 16.0,
+        "zone_five": 20.0
+      }
+    },
+    "running": {
+      "count": 1,
+      "total_minutes": 57.0,
+      "avg_minutes": 57.0,
+      "total_strain": 6.0,
+      "avg_strain": 6.0,
+      "total_kilojoule": 1800.0,
+      "zone_minutes": {
+        "zone_zero": 0.0,
+        "zone_one": 4.0,
+        "zone_two": 8.0,
+        "zone_three": 12.0,
+        "zone_four": 16.0,
+        "zone_five": 20.0
+      }
+    },
+    "yoga": {
+      "count": 1,
+      "total_minutes": 55.0,
+      "avg_minutes": 55.0,
+      "total_strain": 12.5,
+      "avg_strain": 12.5,
+      "total_kilojoule": 1775.0,
+      "zone_minutes": {
+        "zone_zero": 0.0,
+        "zone_one": 4.0,
+        "zone_two": 8.0,
+        "zone_three": 12.0,
+        "zone_four": 16.0,
+        "zone_five": 20.0
+      }
+    },
+    "weightlifting": {
+      "count": 1,
+      "total_minutes": 53.0,
+      "avg_minutes": 53.0,
+      "total_strain": 10.7,
+      "avg_strain": 10.7,
+      "total_kilojoule": 1750.0,
+      "zone_minutes": {
+        "zone_zero": 0.0,
+        "zone_one": 4.0,
+        "zone_two": 8.0,
+        "zone_three": 12.0,
+        "zone_four": 16.0,
+        "zone_five": 20.0
+      }
+    }
+  },
+  "message": null,
+  "how_to_read": "by_sport has one entry per sport (WHOOP's sport_name, 'unknown' when missing), most workouts first; totals covers every sport. Minutes run from each workout's start to its end. Strain is each workout's own strain on WHOOP's 0-21 scale: avg_strain is the average per workout, and total_strain adds them up, which is not WHOOP's day strain. total_kilojoule adds up the workouts' kilojoule values. zone_minutes adds up the minutes in each of WHOOP's heart rate zones, zone_zero to zone_five, from each workout's zone_durations, so it need not match total_minutes. Each total and average leaves out workouts that lack that value, and is null when none has it. Unscored workouts are left out and counted in unscored_skipped."
+}

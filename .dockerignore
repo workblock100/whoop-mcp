@@ -1,0 +1,15 @@
+# The build context holds only what the Dockerfile copies, so .git, tests, docs and any local
+# .env, tokens.json or credentials.json never reach the builder or the image.
+# A new COPY in the Dockerfile needs its path added below with a leading !.
+*
+!requirements.txt
+!server.py
+!whoop_mcp
+
+# Nothing cached or secret from inside the package directory either.
+**/__pycache__
+**/*.pyc
+**/.env
+**/.env.*
+**/tokens.json
+**/credentials.json

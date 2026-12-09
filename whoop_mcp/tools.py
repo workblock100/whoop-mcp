@@ -16,6 +16,7 @@ from .schemas import (
     TodayOutput,
     TrendsOutput,
     WeeklyOutput,
+    WorkoutBreakdownOutput,
 )
 from .summary import (
     build_baseline_check,
@@ -24,6 +25,7 @@ from .summary import (
     build_strain_vs_next_night,
     build_trends,
     build_weekly_summary,
+    build_workout_breakdown,
     week_starts,
 )
 
@@ -37,10 +39,11 @@ INSTRUCTIONS = (
     "how sleep and recovery after high-strain days compare with other days. "
     "get_sleep_debt compares sleep need with hours asleep, get_baseline_check compares the "
     "latest recovery with the user's own recent baseline, and get_sleep_timing shows how "
-    "regular sleep start and end times are."
+    "regular sleep start and end times are. get_workout_breakdown totals workouts by sport: "
+    "time, strain, kilojoules and minutes in each heart rate zone."
 )
 
-READ_ONLY = ToolAnnotations(readOnlyHint=True, openWorldHint=True)
+READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=True)
 
 RECOVERY = "/developer/v2/recovery"
 SLEEP = "/developer/v2/activity/sleep"
@@ -50,6 +53,18 @@ CYCLE = "/developer/v2/cycle"
 
 def _iso(dt: datetime) -> str:
     return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+
+
+def _check_days(days: int, maximum: int | None = None) -> int:
+    """Return ``days`` if it is allowed, else raise a message the model can act on."""
+    if days < 1:
+        raise ValueError(f"days must be at least 1; got {days}")
+    if maximum is not None and days > maximum:
+        raise ValueError(
+            f"get_trends covers at most {maximum} days; got {days}. "
+            f"Use {maximum}, or page older records with get_recent_* and next_token."
+        )
+    return days
 
 
 def window(days: int) -> tuple[str, str]:
@@ -81,11 +96,11 @@ def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
         spo2_percentage, skin_temp_celsius, and the cycle it belongs to.
 
         Args:
-            days: How many days back to fetch. Default 7.
+            days: How many days back to fetch, 1 or more. Default 7.
             limit: Records per page (WHOOP max is 25). Default 25.
             next_token: Token from a previous call's next_token, to get the next page.
         """
-        start, end = window(days)
+        start, end = window(_check_days(days))
         return await whoop.page(RECOVERY, start, end, limit, next_token)
 
     @mcp.tool(annotations=READ_ONLY)
@@ -98,11 +113,11 @@ def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
         sleep_efficiency_percentage, respiratory_rate, sleep_consistency_percentage.
 
         Args:
-            days: How many days back. Default 7.
+            days: How many days back, 1 or more. Default 7.
             limit: Records per page (WHOOP max 25). Default 25.
             next_token: Token from a previous call's next_token, to get the next page.
         """
-        start, end = window(days)
+        start, end = window(_check_days(days))
         return await whoop.page(SLEEP, start, end, limit, next_token)
 
     @mcp.tool(annotations=READ_ONLY)
@@ -115,11 +130,11 @@ def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
         distance_meter, kilojoule, percent_recorded, zone_durations (HR zones).
 
         Args:
-            days: How many days back. Default 14.
+            days: How many days back, 1 or more. Default 14.
             limit: Records per page (WHOOP max 25). Default 25.
             next_token: Token from a previous call's next_token, to get the next page.
         """
-        start, end = window(days)
+        start, end = window(_check_days(days))
         return await whoop.page(WORKOUT, start, end, limit, next_token)
 
     @mcp.tool(annotations=READ_ONLY)
@@ -132,11 +147,11 @@ def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
         Use the cycle id with get_recovery_for_cycle to get that day's recovery.
 
         Args:
-            days: How many days back. Default 7.
+            days: How many days back, 1 or more. Default 7.
             limit: Records per page (WHOOP max 25). Default 25.
             next_token: Token from a previous call's next_token, to get the next page.
         """
-        start, end = window(days)
+        start, end = window(_check_days(days))
         return await whoop.page(CYCLE, start, end, limit, next_token)
 
     @mcp.tool(annotations=READ_ONLY)
@@ -151,7 +166,7 @@ def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
         Args:
             days: How many days back, 1 to 90. Default 30.
         """
-        days = max(1, min(days, 90))
+        days = _check_days(days, 90)
         start, end = window(days)
         cap = days * 3 + 10
         return TrendsOutput.model_validate(
@@ -287,23 +302,59 @@ def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
         return SleepTimingOutput.model_validate(build_sleep_timing(nights, sleep=sleep))
 
     @mcp.tool(annotations=READ_ONLY)
+    async def get_workout_breakdown(days: int = 30) -> WorkoutBreakdownOutput:
+        """Workouts by sport over the last N days: count, time, strain, kilojoules, HR zones.
+
+        For each sport and for all sports together: workout count, total and average
+        duration in minutes, total and average workout strain (0-21 per workout), total
+        kilojoules, and minutes in each heart rate zone (zone_zero to zone_five). Pages
+        through the whole window. Unscored workouts are left out and counted in
+        unscored_skipped.
+
+        Args:
+            days: How many days back, 1 to 90. Default 30.
+        """
+        days = max(1, min(days, 90))
+        start, end = window(days)
+        workouts = await whoop.collect(WORKOUT, start, end, days * 3 + 10)
+        return WorkoutBreakdownOutput.model_validate(
+            build_workout_breakdown(days, workouts=workouts)
+        )
+
+    @mcp.tool(annotations=READ_ONLY)
     async def get_recovery_for_cycle(cycle_id: int) -> dict[str, Any]:
-        """Get the recovery record tied to a specific cycle id."""
+        """Get the recovery record tied to a specific cycle id.
+
+        Args:
+            cycle_id: A cycle id, from get_recent_cycles or get_today.
+        """
         return await whoop.request(f"{CYCLE}/{cycle_id}/recovery")
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_workout(workout_id: str) -> dict[str, Any]:
-        """Get full detail for a single workout by id (UUID)."""
+        """Get full detail for a single workout by id (UUID).
+
+        Args:
+            workout_id: A workout id, from get_recent_workouts.
+        """
         return await whoop.request(f"{WORKOUT}/{workout_id}")
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_sleep(sleep_id: str) -> dict[str, Any]:
-        """Get full detail for a single sleep activity by id (UUID)."""
+        """Get full detail for a single sleep activity by id (UUID).
+
+        Args:
+            sleep_id: A sleep id, from get_recent_sleep or get_today.
+        """
         return await whoop.request(f"{SLEEP}/{sleep_id}")
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_cycle(cycle_id: int) -> dict[str, Any]:
-        """Get full detail for a single cycle by id."""
+        """Get full detail for a single cycle by id.
+
+        Args:
+            cycle_id: A cycle id, from get_recent_cycles or get_today.
+        """
         return await whoop.request(f"{CYCLE}/{cycle_id}")
 
     @mcp.tool(annotations=READ_ONLY)

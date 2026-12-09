@@ -720,6 +720,25 @@ class StreamableHttpTests(HostedTestCase):
         self.assertEqual(reply.status_code, 200)
         self.assertTrue(message["result"].get("isError"), message)
 
+    def test_whoop_down_during_a_refresh_keeps_the_stored_tokens(self):
+        # An outage must not cost the sign-in: the stored refresh token stays, and the first
+        # call after WHOOP is back refreshes with it.
+        self.fake.expires_in = 30  # the stored access token is already inside the margin
+        client = self.start()
+        stored = self.sign_in(client)
+        session = self.mcp_session(client)
+        self.fake.unreachable = True
+        profile = session.call_tool("get_profile")
+        self.assertTrue(profile.get("isError"), profile)
+        self.assertEqual(self.stored_tokens(), stored)
+
+        self.fake.unreachable = False
+        profile = session.call_tool("get_profile")
+        self.assertFalse(profile.get("isError"), profile)
+        self.assertEqual(profile["structuredContent"], PROFILE)
+        self.assertEqual([f["refresh_token"] for f in self.fake.grants("refresh_token")], [stored["refresh_token"]])
+        self.assertEqual(self.stored_tokens()["refresh_token"], self.fake.refresh_issued[1])
+
 
 class LeakTests(HostedTestCase):
     def test_no_token_or_secret_reaches_a_response_or_a_log_record(self):

@@ -24,6 +24,8 @@ Take a question like "How have my recovery, sleep and strain been over the last 
 
 It does this for three questions that need different amounts of raw data: one that needs all four collections, one about sleep only, and one about recovery only. The summary tools return the same result for all three, because they always cover everything.
 
+A separate line does the same for a question about training by sport: the workout pages alone against one `get_workout_breakdown` result, from the real `build_workout_breakdown`.
+
 Sizes are compact JSON (no spaces). The last line of the output repeats the first question with JSON indented by two spaces, to show how much formatting moves the result.
 
 ## Results
@@ -50,6 +52,8 @@ Average bytes per record as compact JSON (90-day window): recovery 345, sleep 88
 | Recovery only | 30 days | 2 (recovery 2) | 10,521 (~2,630) | 1,355 (~339) | 5 weeks, 1,752 (~438) | 7.8x | 6.0x |
 | Recovery only | 90 days | 4 (recovery 4) | 31,334 (~7,834) | 1,358 (~340) | 14 weeks, 4,263 (~1,066) | 23.1x | 7.4x |
 
+Workouts by sport (time, strain, kilojoules and heart rate zones), compact JSON: 30 days: 2 list-tool calls, raw 18,412 bytes (~4,603 tokens), get_workout_breakdown 2,291 bytes (~573 tokens), 8.0x; 90 days: 3 list-tool calls, raw 48,385 bytes (~12,096 tokens), get_workout_breakdown 2,324 bytes (~581 tokens), 20.8x.
+
 Same first question with JSON indented by 2 spaces instead of compact: 30 days: raw 92,048 bytes, get_trends 2,028 bytes (45.4x); 90 days: raw 267,682 bytes, get_trends 2,031 bytes (131.8x).
 
 <!-- measure_context:end -->
@@ -68,7 +72,7 @@ Same first question with JSON indented by 2 spaces instead of compact: 30 days: 
 - **What the client actually receives depends on the client and the MCP SDK.** The text may be indented, and a result may also travel as structured content next to the text. Indenting adds about 40 to 50 percent to both sides here and leaves the ratio a little lower (see the last line of the output). Whether a client shows the model one copy or both is up to the client.
 - **Per-call overhead is not counted.** Each list-tool call also costs the request, the model's own turn and any text around it, so the raw route's real cost is somewhat higher than shown.
 - **A client might not page through everything.** It could stop after the first page and answer from part of the window. That reads less, but the answer then covers fewer days than asked.
-- **The summaries answer trend questions, not every question.** They drop daily values and details such as SpO2, skin temperature, sleep stages per night, heart rate zones and individual workouts. "Which day was my worst recovery?" or "show me last Tuesday's workout" still needs the list or detail tools.
+- **The summaries answer trend questions, not every question.** They drop daily values and details such as SpO2, skin temperature, sleep stages per night and individual workouts (`get_workout_breakdown` adds up heart rate zones by sport, not per workout). "Which day was my worst recovery?" or "show me last Tuesday's workout" still needs the list or detail tools.
 - **The server still makes the same WHOOP API requests.** `get_trends` and `get_weekly_summary` page through the API on the server, and they fetch all four collections even for a sleep-only question. They save context in the client, not API calls.
 
 ## Rerun it

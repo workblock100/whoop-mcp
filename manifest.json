@@ -64,6 +64,10 @@
       "description": "How regular are sleep start and wake times? Local clock times, newest N nights."
     },
     {
+      "name": "get_workout_breakdown",
+      "description": "Workouts by sport over the last N days: count, time, strain, kilojoules, HR zones."
+    },
+    {
       "name": "get_recent_recovery",
       "description": "Get recovery records from the last N days, newest first."
     },

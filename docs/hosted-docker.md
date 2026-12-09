@@ -33,7 +33,7 @@ The server reads these environment variables:
 | `WHOOP_CLIENT_SECRET` | yes | Your WHOOP app's Client Secret |
 | `PUBLIC_URL` | yes | The public HTTPS address, no trailing slash: `https://whoop.example.com`. The server tells WHOOP to send you back to `PUBLIC_URL/auth/callback`, so it must match your app's redirect URL exactly |
 | `MCP_SECRET` | yes | A random string of at least 24 characters, using only URL-safe characters. It becomes part of the connector URL and is the password for `/auth` |
-| `TOKEN_STORE_PATH` | no | Where WHOOP tokens are saved. The image sets `/data/tokens.json`; keep it inside the volume |
+| `TOKEN_STORE_PATH` | no | Where WHOOP tokens are saved. The image sets `/data/tokens.json`; keep it inside the volume. The server stops at start if it can't save a file in that folder |
 | `WHOOP_REFRESH_TOKEN` | no | A refresh token from an earlier sign-in, used only while the token file holds none, so a fresh volume can skip `/auth` |
 | `HOST` | no | Address the server binds inside the container. Default `0.0.0.0` |
 | `PORT` | no | Port the server listens on inside the container. Default `8080` |
@@ -73,8 +73,10 @@ Check it started:
 
 ```bash
 curl -s http://127.0.0.1:8080/health   # {"ok":true}
-docker logs whoop-mcp                   # a missing or short setting is named here
+docker logs whoop-mcp                   # a missing or bad setting is named here
 ```
+
+The image also has a Docker health check that requests `/health` inside the container every 30 seconds, so `docker ps` shows the container as `healthy` once the server answers, or `unhealthy` if it stops answering. Docker only reports this: `--restart unless-stopped` restarts the container when it exits, not when it is unhealthy.
 
 ## 3. Put it behind HTTPS
 
@@ -116,4 +118,4 @@ Treat the connector URL as a password: anyone holding it can read the linked acc
 - **Rotate the secret:** put a new `MCP_SECRET` in the settings file, recreate the container as above, then remove the connector in claude.ai and add it again with the new URL.
 - **Remove everything:** `docker rm -f whoop-mcp && docker volume rm whoop-mcp-data` deletes the server and its tokens. Revoke the app's access in WHOOP too if you like.
 
-Sources: [Working with the Container registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry) (GitHub Docs), [Automatic HTTPS](https://caddyserver.com/docs/automatic-https) and [log directive](https://caddyserver.com/docs/caddyfile/directives/log) (Caddy docs), checked Dec 2026.
+Sources: [Working with the Container registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry) (GitHub Docs), [Start containers automatically](https://docs.docker.com/engine/containers/start-containers-automatically/) (Docker docs), [Automatic HTTPS](https://caddyserver.com/docs/automatic-https) and [log directive](https://caddyserver.com/docs/caddyfile/directives/log) (Caddy docs), checked Dec 2026.

@@ -108,6 +108,22 @@ class ToolTests(unittest.TestCase):
         self.call("get_recent_recovery", {"days": 7, "limit": 500})
         self.assertEqual(self.fake.calls[-1].url.params.get("limit"), "25")
 
+    def test_days_below_one_is_an_error_not_a_silent_clamp(self):
+        for tool in ("get_recent_recovery", "get_recent_sleep", "get_recent_workouts", "get_recent_cycles"):
+            for days in (0, -5):
+                with self.subTest(tool=tool, days=days):
+                    with self.assertRaises(Exception) as ctx:
+                        asyncio.run(self.mcp.call_tool(tool, {"days": days}))
+                    self.assertIn("at least 1", str(ctx.exception))
+        self.assertEqual(self.fake.calls, [])
+
+    def test_trends_refuses_more_than_90_days_and_accepts_90(self):
+        with self.assertRaises(Exception) as ctx:
+            asyncio.run(self.mcp.call_tool("get_trends", {"days": 365}))
+        self.assertIn("90", str(ctx.exception))
+        self.assertIn("365", str(ctx.exception))
+        self.assertEqual(self.call("get_trends", {"days": 90})["window_days"], 90)
+
     def test_trends_follow_every_page(self):
         out = self.call("get_trends", {"days": 30})
         rec = out["recovery"]["recovery_score"]

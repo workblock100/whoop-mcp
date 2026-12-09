@@ -26,9 +26,10 @@ The latest release and `main` receive security fixes.
   two processes don't refresh with the same refresh token.
 - **No credentials in the repo.** Every user registers their own WHOOP developer app. CI scans the
   pinned dependencies with `pip-audit` on every push and weekly.
-- **Local mode** listens only on `127.0.0.1` during the one-time sign-in. It accepts only the reply
-  that carries this sign-in's OAuth `state` (other requests get an error page and it keeps waiting),
-  then stops listening.
+- **Local mode** listens only on loopback during the one-time sign-in: `127.0.0.1`, and `::1` as well
+  when the redirect URL says `localhost`, so another program can't catch a browser that tries IPv6
+  first. It accepts only the reply that carries this sign-in's OAuth `state` (other requests get an
+  error page and it keeps waiting), then stops listening.
 - **Hosted mode** mounts the MCP endpoint under a long random path (`MCP_SECRET`, at least 24
   characters) and requires the same secret to start OAuth. The OAuth `state` is tied to the browser that
   entered the secret by a short-lived cookie. Anyone holding the full connector URL can read the linked

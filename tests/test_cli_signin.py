@@ -15,7 +15,7 @@ import time
 import unittest
 import urllib.error
 import urllib.request
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import parse_qs, parse_qsl, urlencode, urlsplit
@@ -272,6 +272,16 @@ class LogoutAndDoctorTests(CliTestCase):
         self.assertEqual(status, 0, err)
         self.assertIn("WHOOP API:     OK", err)
         self.assertNotIn(".lock", err)
+
+    def test_doctor_json_reports_a_working_api(self):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            status, err = self.run_cli("doctor", "--json")
+        self.assertEqual(status, 0, err)
+        data = json.loads(out.getvalue())
+        self.assertEqual((data["credentials"], data["tokens"], data["api"]), ("found", "found", "ok"))
+        self.assertIsNone(data["api_error"])
+        self.assertEqual(err, "")
 
 
 if __name__ == "__main__":
