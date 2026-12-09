@@ -3,6 +3,7 @@
 [![Tests](https://github.com/workblock100/whoop-mcp/actions/workflows/tests.yml/badge.svg)](https://github.com/workblock100/whoop-mcp/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/workblock100/whoop-mcp?quickstart=1)
 
 A read-only [Model Context Protocol](https://modelcontextprotocol.io/) server for your own WHOOP data. Ask Codex, Claude, Cursor or any MCP client about your recovery, HRV, sleep, strain and workouts, using the official [WHOOP v2 API](https://developer.whoop.com/api/). An independent project, not affiliated with WHOOP.
 
@@ -118,11 +119,12 @@ More: [example questions](docs/example-questions.md) grouped by theme, and a [pr
 | `get_sleep_debt(nights)` | WHOOP's sleep need against hours asleep, night by night, with hours short, up to 90 nights |
 | `get_baseline_check(baseline_days)` | The latest recovery score, HRV, resting HR, SpO2 and skin temp against your own previous 7 to 90 days. Not a medical alert |
 | `get_sleep_timing(nights)` | Average and spread of your local sleep start and wake times, 5 to 90 nights |
+| `get_workout_breakdown(days)` | Workouts by sport: count, minutes, strain, kilojoules and time in each heart rate zone, with totals, up to 90 days |
 | `get_recent_recovery`, `get_recent_sleep`, `get_recent_cycles`, `get_recent_workouts` | Raw records, one page of up to 25 per call, with `next_token` for the next page |
 | `get_recovery_for_cycle`, `get_cycle`, `get_sleep`, `get_workout` | One record by id |
 | `get_profile`, `get_body_measurements` | Name and email; height, weight, max HR |
 
-Every tool is marked read-only for clients that show tool annotations.
+Every tool is marked read-only for clients that show tool annotations. The server also offers one resource, `whoop://glossary`: what each metric means, its API field and its unit.
 
 ## Documentation
 
@@ -131,20 +133,24 @@ The pages in `docs/` also make up a website, <https://workblock100.github.io/who
 | Page | What's there |
 |---|---|
 | [Client guides](docs/clients/) | Setup for Codex, Claude Code, Claude Desktop, Cursor, VS Code and claude.ai |
-| [examples/](examples/) | Copy-ready client configs and a Python MCP client |
+| [examples/](examples/) | Copy-ready client configs, a Python MCP client and an [OpenAI Agents SDK example](examples/openai-agents/) |
 | [Demo mode](docs/demo.md) | `whoop-mcp demo` snippets for Codex, Claude Code, Claude Desktop and Cursor, and how to use the demo in tests |
+| [Metrics glossary](docs/glossary.md) | What each WHOOP metric means, its API field and its unit |
+| [Recipes](docs/recipes/weekly-report.md) | A [weekly report](docs/recipes/weekly-report.md) and a [morning note](docs/recipes/morning-readiness.md) from Codex or Claude Code on a schedule |
 | [Prompt cookbook](docs/cookbook.md) | 20 questions with their tool calls and returned fields, and what the WHOOP API can't answer |
 | [Why the summary tools matter](docs/why-summaries.md) | A measurement on invented data: a 30-day question about recovery, sleep, strain and workouts is about 66 KB of raw JSON from 8 list-tool calls, against about 1.4 KB from one `get_trends` call (about 49 times less). The saving is smaller for one collection or a short window |
 | [Troubleshooting](docs/troubleshooting.md) | Each message whoop-mcp shows, with its cause and fix |
 | [FAQ](docs/faq.md) | Short answers: cost, clients, what is stored, removal |
 | [Hosted mode with Docker](docs/hosted-docker.md) | Run the published image behind HTTPS for claude.ai |
+| [Privacy](docs/privacy.md) and [threat model](docs/threat-model.md) | What is read, where it goes, what is stored, and the risks in each mode |
+| [MCP Inspector](docs/inspector.md) and [Codespaces](docs/codespaces.md) | Test the server by hand, or try it in the browser with nothing installed |
 | [Architecture](docs/architecture.md) | How a tool call reaches WHOOP, where tokens live, how to add a tool |
 | [How it compares](docs/compare.md) | This project next to other WHOOP MCP servers |
 
 ## Privacy and security
 
 - **Where your data goes:** WHOOP's API, to this process on your machine, to the MCP client you connected. Your client's own data policy then applies, so check its settings, for example whether chats can be used for model training.
-- **What is stored:** your WHOOP OAuth tokens and, unless you give them as environment variables, your app's Client ID and Secret, in your config folder. Both files are owner-only: mode 0600 on macOS and Linux, and on Windows an access list that lets only your account and SYSTEM open them. No health data is cached or written to disk.
+- **What is stored:** your WHOOP OAuth tokens and your app's Client ID and Secret (`whoop-mcp auth` saves them even when you give them as environment variables), in your config folder. Both files are owner-only: mode 0600 on macOS and Linux, and on Windows an access list that lets only your account and SYSTEM open them. No health data is cached or written to disk.
 - **Scopes:** read-only scopes plus `offline` (needed to refresh tokens). There are no write tools.
 - **Remove everything:** `whoop-mcp logout --all`, then revoke the app's access in WHOOP if you like.
 - **Not medical advice.** This tool returns your data. It does not diagnose or advise.
