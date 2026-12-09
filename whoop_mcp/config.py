@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import os
+import secrets
 import sys
 import tempfile
 from pathlib import Path
@@ -60,17 +61,9 @@ def write_private_json(path: Path, data: dict) -> None:
             os.chmod(parent, 0o700)
         except OSError:
             pass
-    # mkstemp underneath: a new, randomly named file opened with O_EXCL and mode 0600.
-    file = tempfile.NamedTemporaryFile(
-        mode="w", encoding="utf-8", dir=parent, prefix=f".{path.name}.", delete=False
-    )
-    tmp = Path(file.name)
+    fd, tmp = _create_private_file(parent, f".{path.name}.")
     try:
-        with file:
-            try:
-                _restrict_to_current_user(tmp)  # before any secret is written
-            except OSError:
-                pass  # no access lists to set (FAT drives, some network shares)
+        with open(fd, "w", encoding="utf-8") as file:
             json.dump(data, file, indent=2)
             file.flush()
             os.fsync(file.fileno())
@@ -104,9 +97,9 @@ def saved_credentials() -> tuple[str, str] | None:
     if path.exists():
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
+        except (OSError, ValueError):  # unreadable, not UTF-8, or not JSON
             return None
-        if data.get("client_id") and data.get("client_secret"):
+        if isinstance(data, dict) and data.get("client_id") and data.get("client_secret"):
             return data["client_id"], data["client_secret"]
     return None
 
@@ -117,24 +110,38 @@ def save_credentials(client_id: str, client_secret: str) -> Path:
     return path
 
 
-def _restrict_to_current_user(path: Path) -> None:
-    """Windows: let only you and SYSTEM open the file, as mode 0600 does on POSIX.
+def _create_private_file(folder: Path, prefix: str) -> tuple[int, Path]:
+    """Create a new, randomly named file that only you can open; return (descriptor, path).
 
-    Windows ignores POSIX mode bits, so a new file takes its folder's access list. That is
-    private in your profile folder but not in a shared one (WHOOP_MCP_HOME or TOKEN_STORE_PATH
-    elsewhere). This replaces the list and stops it inheriting from the folder.
+    POSIX: mkstemp opens it with O_EXCL and mode 0600. Windows ignores POSIX mode bits, and
+    a new file would take its folder's access list, which is private in your profile folder
+    but not in a shared one (WHOOP_MCP_HOME or TOKEN_STORE_PATH elsewhere). Setting a list
+    afterwards is too late, as Windows keeps handles opened before the change. So there the
+    file is created with a list for you and SYSTEM only, inheriting nothing from the folder,
+    and opened unshared.
     """
     if sys.platform != "win32":
-        return  # mkstemp already created the file 0600
+        fd, name = tempfile.mkstemp(dir=folder, prefix=prefix)
+        return fd, Path(name)
     import ctypes
+    import msvcrt
     from ctypes import byref, c_void_p, wintypes
+
+    class SecurityAttributes(ctypes.Structure):
+        _fields_ = [
+            ("nLength", wintypes.DWORD),
+            ("lpSecurityDescriptor", c_void_p),
+            ("bInheritHandle", wintypes.BOOL),
+        ]
 
     advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel32.LocalFree.argtypes = [c_void_p]
-    advapi32.SetNamedSecurityInfoW.argtypes = [
-        wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, c_void_p, c_void_p, c_void_p, c_void_p
+    kernel32.CreateFileW.argtypes = [
+        wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, c_void_p, wintypes.DWORD,
+        wintypes.DWORD, wintypes.HANDLE,
     ]
+    kernel32.CreateFileW.restype = wintypes.HANDLE
 
     def check(ok: int) -> None:
         if not ok:
@@ -156,15 +163,23 @@ def _restrict_to_current_user(path: Path) -> None:
         sddl = f"D:P(A;;FA;;;{ctypes.wstring_at(sid_text)})(A;;FA;;;SY)"
     finally:
         kernel32.LocalFree(sid_text)
-    descriptor, dacl, present, defaulted = c_void_p(), c_void_p(), wintypes.BOOL(), wintypes.BOOL()
+    descriptor = c_void_p()
     convert = advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW
     check(convert(sddl, 1, byref(descriptor), None))
+    invalid = wintypes.HANDLE(-1).value
     try:
-        check(advapi32.GetSecurityDescriptorDacl(descriptor, byref(present), byref(dacl),
-                                                 byref(defaulted)))
-        # 1: SE_FILE_OBJECT. DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION.
-        error = advapi32.SetNamedSecurityInfoW(str(path), 1, 0x80000004, None, None, dacl, None)
-        if error:
-            raise ctypes.WinError(error)
+        attributes = SecurityAttributes(ctypes.sizeof(SecurityAttributes), descriptor.value, False)
+        for _ in range(100):
+            path = folder / f"{prefix}{secrets.token_hex(8)}"
+            # GENERIC_WRITE, no sharing, CREATE_NEW, FILE_ATTRIBUTE_NORMAL.
+            handle = kernel32.CreateFileW(
+                str(path), 0x40000000, 0, byref(attributes), 1, 0x80, None
+            )
+            if handle != invalid:
+                return msvcrt.open_osfhandle(handle, 0), path  # 0: binary, like mkstemp's
+            error = ctypes.get_last_error()
+            if error != 80:  # ERROR_FILE_EXISTS: try another name
+                raise ctypes.WinError(error)
     finally:
         kernel32.LocalFree(descriptor)
+    raise FileExistsError(f"No free temporary file name in {folder}")

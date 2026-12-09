@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  macOS launchd agent: writes the WHOOP morning note every day at 07:30.
+  Copy to ~/Library/LaunchAgents/, then write full paths: replace /Users/YOU with your home
+  folder and the script path with where you cloned whoop-mcp. Change codex to claude for
+  Claude Code. Steps: docs/recipes/morning-readiness.md. Not affiliated with WHOOP, Inc.
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>local.whoop-mcp.morning-note</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/bash</string>
+        <string>/Users/YOU/whoop-mcp/examples/morning-readiness/morning-note.sh</string>
+        <string>--agent</string>
+        <string>codex</string>
+    </array>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PATH</key>
+        <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+    </dict>
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Hour</key>
+        <integer>7</integer>
+        <key>Minute</key>
+        <integer>30</integer>
+    </dict>
+    <!-- One line per run: where the note went, or which log to read. No WHOOP numbers. -->
+    <key>StandardOutPath</key>
+    <string>/Users/YOU/whoop-reports/logs/launchd.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/YOU/whoop-reports/logs/launchd.log</string>
+</dict>
+</plist>

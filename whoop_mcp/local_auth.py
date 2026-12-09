@@ -6,6 +6,7 @@ with WhoopClient; this module is standard library only.
 """
 from __future__ import annotations
 
+import errno
 import html
 import secrets
 import socket
@@ -13,7 +14,7 @@ import socketserver
 import sys
 import threading
 from collections.abc import Callable
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
 DONE_PAGE = """<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -24,12 +25,18 @@ DONE_PAGE = """<!doctype html><meta name="viewport" content="width=device-width,
 # OAuth error codes are short printable ASCII (RFC 6749, section 4.1.2.1).
 MAX_ERROR_CODE = 64
 
+# Errors that mean this machine has no IPv6 loopback, so no program can listen on [::1] either.
+_NO_IPV6 = {errno.EAFNOSUPPORT, errno.EADDRNOTAVAIL, errno.EPROTONOSUPPORT}
+
 
 class CallbackError(Exception):
     pass
 
 
-class _CallbackServer(HTTPServer):
+class _CallbackServer(ThreadingHTTPServer):
+    # Each connection gets its own thread, so one that never sends a request can't hold up
+    # WHOOP's redirect.
+    #
     # HTTPServer sets SO_REUSEADDR. On Windows (not Linux or macOS) that lets another program
     # bind the same port while this listener waits, after which either one may get WHOOP's
     # redirect. Claim the port exclusively there instead.
@@ -45,14 +52,39 @@ class _CallbackServer(HTTPServer):
         self.server_name, self.server_port = "localhost", self.socket.getsockname()[1]
 
 
-def _listen_address(redirect_uri: str) -> tuple[str, int, str]:
+class _CallbackServer6(_CallbackServer):
+    address_family = socket.AF_INET6
+
+
+def _listen_address(redirect_uri: str) -> tuple[tuple[str, ...], int, str]:
+    """(loopback addresses to listen on, port, path) for a local redirect URI.
+
+    `localhost` takes both loopback addresses: browsers often try ::1 first, and a program
+    listening there would otherwise get WHOOP's redirect instead of this sign-in.
+    """
     parts = urlsplit(redirect_uri)
     if parts.scheme != "http" or parts.hostname not in ("localhost", "127.0.0.1"):
         raise CallbackError(
             "Local sign-in needs a redirect URI like http://localhost:8765/callback "
             f"(got {redirect_uri!r})."
         )
-    return "127.0.0.1", parts.port or 80, parts.path or "/"
+    hosts = ("127.0.0.1", "::1") if parts.hostname == "localhost" else ("127.0.0.1",)
+    return hosts, parts.port or 80, parts.path or "/"
+
+
+def _listen(host: str, port: int, handler: type[BaseHTTPRequestHandler]) -> _CallbackServer | None:
+    """Listen on host:port, or return None for [::1] on a machine without IPv6 loopback."""
+    server_class = _CallbackServer6 if ":" in host else _CallbackServer
+    try:
+        return server_class((host, port), handler)
+    except OSError as exc:
+        if server_class is _CallbackServer6 and exc.errno in _NO_IPV6:
+            return None
+        raise CallbackError(
+            f"Could not listen on port {port}: {exc.strerror or exc}. If another program uses "
+            "that port, close it, or pass --redirect-uri with another port and set the same "
+            "Redirect URL in your WHOOP app."
+        ) from exc
 
 
 def _error_code(value: str) -> str:
@@ -77,33 +109,37 @@ def wait_for_callback(
     localhost) get an error page and are otherwise ignored, so they can't cut the sign-in
     short, and nothing that arrives after the real reply can change its result.
     """
-    host, port, path = _listen_address(redirect_uri)
+    hosts, port, path = _listen_address(redirect_uri)
     expected = expected_state.encode()
     result: dict[str, str] = {}
     ignored = 0
     done = threading.Event()
+    lock = threading.Lock()  # requests run on their own threads, on one or two listeners
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:  # noqa: N802 (http.server naming)
-            nonlocal ignored
             parts = urlsplit(self.path)
             if parts.path != path:
                 self.send_error(404)
                 return
+            with lock:
+                reply = self._take(parse_qs(parts.query))
+            self._page(*reply)
+
+        def _take(self, query: dict[str, list[str]]) -> tuple[int, str, str]:
+            """Record this request's outcome if it is the reply, and return its page."""
+            nonlocal ignored
             if done.is_set():
-                self._page(409, "Already handled", "This sign-in has finished. Check your terminal.")
-                return
-            query = parse_qs(parts.query)
+                return 409, "Already handled", "This sign-in has finished. Check your terminal."
             state = (query.get("state") or [""])[0]
             if not secrets.compare_digest(state.encode(), expected):
                 ignored += 1
-                self._page(
+                return (
                     400,
                     "Not connected",
                     "This reply does not belong to the sign-in that is running. "
                     "Open the link printed in your terminal.",
                 )
-                return
             code = (query.get("code") or [""])[0]
             error = _error_code((query.get("error") or [""])[0])
             if error or not code:
@@ -113,13 +149,12 @@ def wait_for_callback(
             # Record the outcome before writing the page, so a closed tab can't lose it.
             done.set()
             if "code" in result:
-                self._page(
+                return (
                     200,
                     "Connected",
                     "WHOOP is linked. You can close this tab and go back to your terminal.",
                 )
-            else:
-                self._page(400, "Not connected", result["error"])
+            return 400, "Not connected", result["error"]
 
         def _page(self, status: int, title: str, body: str) -> None:
             page = DONE_PAGE.format(title=html.escape(title), body=html.escape(body)).encode()
@@ -133,16 +168,18 @@ def wait_for_callback(
         def log_message(self, *_args: object) -> None:  # keep the terminal quiet
             return
 
+    servers: list[_CallbackServer] = []
     try:
-        server = _CallbackServer((host, port), Handler)
-    except OSError as exc:
-        raise CallbackError(
-            f"Could not listen on port {port}: {exc.strerror or exc}. If another program uses "
-            "that port, close it, or pass --redirect-uri with another port and set the same "
-            "Redirect URL in your WHOOP app."
-        ) from exc
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
+        for host in hosts:
+            server = _listen(host, port, Handler)
+            if server is not None:
+                servers.append(server)
+    except CallbackError:
+        for server in servers:
+            server.server_close()
+        raise
+    for server in servers:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         if on_listening is not None:
             on_listening()
@@ -154,8 +191,9 @@ def wait_for_callback(
             )
             raise CallbackError(f"Timed out waiting for WHOOP.{hint} Run auth again.")
     finally:
-        server.shutdown()
-        server.server_close()
+        for server in servers:
+            server.shutdown()
+            server.server_close()
     if "error" in result:
         raise CallbackError(result["error"])
     return result["code"]

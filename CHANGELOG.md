@@ -80,10 +80,37 @@ All notable changes to this project are listed here. The format follows
   workflows pinned by commit.
 - Every build installs the wheel and the sdist in a clean environment and runs them in demo mode
   before anything is published.
+- `get_workout_breakdown` tool: workouts by sport over up to 90 days, with count, minutes, strain,
+  kilojoules and time in each heart rate zone, plus totals across sports.
+- `whoop://glossary` MCP resource and `docs/glossary.md`: what each WHOOP metric means, its API field
+  and its unit.
+- `whoop-mcp doctor --json` prints the result as JSON on stdout (never any secret); without the flag the
+  output is unchanged (#48, by jeanluyac-sketch).
+- `examples/openai-agents/`: the demo server from the OpenAI Agents SDK, and hosted mode as a remote MCP
+  server in the Responses API.
+- `docs/recipes/morning-readiness.md` and `examples/morning-readiness/`: a short morning note from Codex
+  or Claude Code on a schedule, with a demo-mode version.
+- `.devcontainer/` and `docs/codespaces.md`: try the project in GitHub Codespaces, with the demo server
+  in VS Code chat.
+- `docs/privacy.md`, `docs/threat-model.md` and `docs/inspector.md` (testing by hand with the MCP
+  Inspector).
+- Release builds carry GitHub build provenance attestations, and each GitHub Release gets a CycloneDX
+  SBOM; the Docker image is attested too. `docs/security.md` shows how to verify them.
+- Docker image: OCI labels, a health check on `/health`, and a `.dockerignore`.
+- PyPI metadata: documentation and source links, keywords, classifiers and a `py.typed` marker.
+- Tests: tool contract tests for the local, demo and hosted servers, WHOOP client edge cases,
+  Hypothesis property tests for demo mode, and tests for paths CI coverage missed.
 
 ### Changed
 - Install instructions use the PyPI package: `uvx mcp-whoop` and `pipx install mcp-whoop` in the
   README, client guides, one-click links, `.mcp.json` and `whoop-mcp config`.
+- `days` out of range is now an error with a clear message instead of a silent clamp: the list tools
+  (`get_recent_recovery`, `_sleep`, `_workouts`, `_cycles`) reject values below 1, and `get_trends`
+  rejects values below 1 or above 90 (#47, by jeanluyac-sketch).
+- Every tool's annotations say `destructiveHint: false` explicitly, as some clients treat a missing
+  hint as true.
+- Demo mode shows a record only once its `updated_at` has passed.
+- `start.sh` waits for the server and shows its log when it fails to start.
 - Code moved into the `whoop_mcp` package. `server.py` and `whoop_client.py` remain as entry points
   for existing hosted deployments.
 - Dependencies pinned in `requirements.txt` for Docker and CI.
@@ -96,6 +123,13 @@ All notable changes to this project are listed here. The format follows
 - `typing_extensions` is a declared dependency.
 
 ### Fixed
+- A token refresh reply without an access token, or an API reply that isn't a JSON object, now raises
+  a clear `WhoopAuthError` instead of a parser error.
+- A `credentials.json` holding `null`, `[]` or bytes that aren't UTF-8 counts as missing instead of
+  crashing every command.
+- Hosted mode: spaces or newlines around settings no longer break the connector URL, a `PUBLIC_URL`
+  without `http://` or `https://` is refused at start, and an unwritable `TOKEN_STORE_PATH` stops the
+  server at start with a clear message instead of failing sign-in later.
 - `whoop-mcp auth` opens the browser only once its callback listener is ready.
 - A 0% recovery now counts as a red day in `get_trends`; before, it counted toward the average but
   in no colour.
@@ -105,6 +139,12 @@ All notable changes to this project are listed here. The format follows
   for about half a minute on macOS, and it says plainly when its port is busy.
 
 ### Security
+- Local sign-in with a `localhost` redirect also listens on `[::1]`, so no other program on that
+  address can receive WHOOP's reply, and each connection gets its own thread, so one that sends
+  nothing can't stall the sign-in.
+- On Windows, token and credential files are created with an owner-only access list and opened
+  unshared, instead of being made private after they are created.
+- Hosted mode's setup form refuses oversized bodies before it checks the secret.
 - The token file is the source of truth: each process re-reads it when it changes, a refresh holds
   a lock file on macOS and Linux, a cancelled tool call can't lose a new refresh token, and a
   refresh reply without a refresh token keeps the current one.
