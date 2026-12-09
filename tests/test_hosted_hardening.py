@@ -1,5 +1,6 @@
 """Regression tests for hosted mode's sign-in pages and startup settings. Synthetic credentials only."""
 import os
+import secrets
 import tempfile
 import unittest
 from pathlib import Path
@@ -151,6 +152,43 @@ class StartupSettingsTests(unittest.TestCase):
             reply = client.post(f"/{SECRET}/mcp", json=initialize, headers=headers)
             self.assertEqual(reply.status_code, 200, reply.text)
 
+    def test_a_hand_typed_secret_is_refused(self):
+        for typed in ("a" * 24, "changeme" * 3, "password" * 3, "abc" * 10, "1234" * 8):
+            with self.subTest(typed):
+                message = self.refusal(MCP_SECRET=typed)
+                self.assertIn("MCP_SECRET", message)
+                self.assertIn("token_urlsafe(32)", message)
+        # What the docs tell you to run passes.
+        for generated in (secrets.token_urlsafe(32), secrets.token_hex(32)):
+            self.app_from(MCP_SECRET=generated)
+
+    def test_extra_allowed_hosts_open_the_mcp_endpoint_to_those_names(self):
+        app = self.app_from(EXTRA_ALLOWED_HOSTS=" Whoop.Internal , ,10.0.0.5:8080,")
+        initialize = {
+            "jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": {"protocolVersion": LATEST_PROTOCOL_VERSION, "capabilities": {},
+                       "clientInfo": {"name": "probe", "version": "1"}},
+        }
+        answers = {
+            "whoop.example": 200,
+            "whoop.internal": 200,
+            "whoop.internal:8080": 200,
+            "10.0.0.5:8080": 200,
+            "10.0.0.5:9000": 421,
+            "whoop.attacker.example": 421,
+        }
+        with TestClient(app, base_url=PUBLIC_URL) as client:
+            for host, status in answers.items():
+                with self.subTest(host):
+                    headers = {"Accept": "application/json, text/event-stream", "Host": host}
+                    reply = client.post(f"/{SECRET}/mcp", json=initialize, headers=headers)
+                    self.assertEqual(reply.status_code, status, reply.text)
+
+    def test_extra_allowed_hosts_must_be_host_names(self):
+        for value in ("https://whoop.internal", "whoop.internal/mcp", "two words", "*.example"):
+            with self.subTest(value):
+                self.assertIn("EXTRA_ALLOWED_HOSTS", self.refusal(EXTRA_ALLOWED_HOSTS=value))
+
     def test_public_url_without_a_scheme_is_refused(self):
         # WHOOP would be sent "whoop.example/auth/callback", which matches no redirect URL.
         for value in ("whoop.example", "whoop.example/", "//whoop.example", "ftp://whoop.example"):
@@ -180,6 +218,24 @@ class StartupSettingsTests(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in self.folder.iterdir()), sorted(
             ["not-a-folder"] + (["read-only"] if "a read-only folder" in cases else [])
         ))
+
+
+class HostPatternTests(unittest.TestCase):
+    def test_patterns_follow_public_url_and_the_extra_hosts(self):
+        self.assertEqual(
+            hosted.host_patterns("https://whoop.example", ["whoop.internal", "10.0.0.5:8080"]),
+            ["whoop.example", "whoop.example:*", "whoop.internal", "whoop.internal:*", "10.0.0.5:8080"],
+        )
+        self.assertEqual(
+            hosted.host_patterns("http://[::1]:8080", ["[fd00::5]", "[fd00::6]:8080"]),
+            ["[::1]", "[::1]:*", "[fd00::5]", "[fd00::5]:*", "[fd00::6]:8080"],
+        )
+
+    def test_a_public_url_without_a_host_is_refused(self):
+        with self.assertRaises(ValueError):
+            hosted.host_patterns("whoop.example")
+        with self.assertRaises(ValueError):
+            hosted.build_app("id", "secret", "whoop.example", "x" * 40, "unused.json")
 
 
 class ConnectorSecretTests(unittest.TestCase):
