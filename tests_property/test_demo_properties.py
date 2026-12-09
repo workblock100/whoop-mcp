@@ -450,6 +450,7 @@ ARGUMENTS: dict[str, st.SearchStrategy[dict[str, Any]]] = {
     "get_sleep_debt": optional(nights=st.integers(1, 90)),
     "get_baseline_check": optional(baseline_days=st.integers(7, 90)),
     "get_sleep_timing": optional(nights=st.integers(5, 90)),
+    "get_sleep_stages": optional(nights=st.integers(1, 90)),
 }
 # Tool -> (argument, collection the id comes from, field holding it).
 ID_ARGUMENTS = {

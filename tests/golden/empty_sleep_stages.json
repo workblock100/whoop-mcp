@@ -1,0 +1,10 @@
+{
+  "nights_requested": 14,
+  "nights_with_data": 0,
+  "unscored_skipped": 0,
+  "naps_left_out": 0,
+  "average": null,
+  "nights": [],
+  "message": "Not enough data: no scored main sleep in this window has time in bed and sleep stage totals. Try more nights.",
+  "how_to_read": "One row per main sleep, oldest first, from WHOOP's stage totals for that sleep: in_bed_minutes is WHOOP's time in bed, and light_minutes, deep_minutes (WHOOP's slow wave sleep, SWS), rem_minutes and awake_minutes are the time in each stage. light_pct, deep_pct, rem_pct and awake_pct are each stage's share of time in bed, in percent; they need not add up to exactly 100, because WHOOP's time in bed need not equal the four stages added up. sleep_cycles and disturbances are WHOOP's counts for the sleep, and sleep_efficiency_percentage is WHOOP's share of time in bed spent asleep. average covers the nights_with_data nights that have time in bed and every stage: minutes and counts per night, and each stage's share of all their time in bed together. woke_on is the local date the sleep ended. Naps are left out and counted in naps_left_out, and unscored main sleeps in unscored_skipped, over the same span as the nights shown. Minutes, percentages and averages are rounded to one decimal place."
+}
