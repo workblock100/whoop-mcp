@@ -1,0 +1,24 @@
+{
+  "name": "whoop-mcp",
+  "image": "mcr.microsoft.com/devcontainers/python:3-3.12",
+  "features": {
+    "ghcr.io/devcontainers/features/node:2": {
+      "version": "lts",
+      "pnpmVersion": "none"
+    }
+  },
+  "onCreateCommand": "python -m pip install --user -r requirements.txt -e '.[dev]'",
+  "customizations": {
+    "vscode": {
+      "mcp": {
+        "servers": {
+          "whoop-demo": {
+            "type": "stdio",
+            "command": "python",
+            "args": ["-m", "whoop_mcp", "demo"]
+          }
+        }
+      }
+    }
+  }
+}
