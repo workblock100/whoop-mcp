@@ -2,6 +2,7 @@
 
 Standard library only, like the code under test.
 """
+import json
 import os
 import socket
 import stat
@@ -13,6 +14,7 @@ import urllib.request
 from pathlib import Path
 from unittest.mock import patch
 
+from private_files import assert_owner_only
 from whoop_mcp import config, local_auth
 from whoop_mcp.local_auth import CallbackError, wait_for_callback
 
@@ -196,6 +198,35 @@ class PrivateJsonTests(unittest.TestCase):
         self.assertFalse(link.is_symlink())
         self.assertEqual(self.mode(link), 0o600)
         self.assertEqual([p.name for p in self.root.iterdir() if p.name.startswith(".")], [])
+
+
+@unittest.skipUnless(os.name == "nt", "Windows access lists and sharing")
+class WindowsPrivateJsonTests(unittest.TestCase):
+    def test_no_one_else_can_open_the_file_while_secrets_are_written(self):
+        # Windows keeps a handle that was opened before a file's access list changed. So the
+        # file must be private and unshared from its creation: then no other handle exists
+        # when the secrets go in. This account's own open stands in for another account's.
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        seen, opened = [], []
+        write = json.dump
+
+        def dump(data, file, **options):
+            for tmp in root.glob(".tokens.json.*"):
+                seen.append(tmp.name)
+                try:
+                    with open(tmp, "rb"):
+                        opened.append(tmp.name)
+                except PermissionError:
+                    pass
+            write(data, file, **options)
+
+        with patch.object(config.json, "dump", dump):
+            config.write_private_json(root / "tokens.json", {"refresh_token": "synthetic"})
+        self.assertTrue(seen, "the temporary file was not found while it was written")
+        self.assertEqual(opened, [], "another handle could read the file as secrets went in")
+        assert_owner_only(self, root / "tokens.json")
+        saved = json.loads((root / "tokens.json").read_text())
+        self.assertEqual(saved, {"refresh_token": "synthetic"})
 
 
 if __name__ == "__main__":
