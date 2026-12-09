@@ -396,7 +396,7 @@ Open a [setup question or bug report](https://github.com/workblock100/whoop-mcp/
 - **Mode:** local, demo or hosted.
 - **Client** and its version, and your **operating system**.
 - **A [debug log](#turn-on-debug-logs)**, if you have one. Look it over first: it holds tool arguments and record ids.
-- **The output of `whoop-mcp doctor --json`.** It holds no secrets and none of your WHOOP data: the whoop-mcp and Python versions, your platform, the config folder path (which may show your username), whether credentials and tokens were found (never their values), and whether a test call to WHOOP worked, with the error if it didn't. With uvx, run `uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp doctor --json`. For a hosted server in Docker, run `docker exec <container> python -m whoop_mcp doctor --json`, since the image has no `whoop-mcp` command.
+- **The output of `whoop-mcp doctor --json`.** It holds no secrets and none of your WHOOP data: the whoop-mcp and Python versions, your platform, the config folder path (which may show your username), whether credentials and tokens were found (never their values), and whether a test call to WHOOP worked, with the error if it didn't. With uvx, run `uvx mcp-whoop doctor --json`. For a hosted server in Docker, run `docker exec <container> python -m whoop_mcp doctor --json`, since the image has no `whoop-mcp` command.
 
 Never paste OAuth tokens, your Client Secret or a hosted connector URL: its path holds your `MCP_SECRET`, and anyone with the URL can read your WHOOP data. If the URL matters, write it as `https://YOUR-HOST/<MCP_SECRET>/mcp`. Leave out real health data too.
 
