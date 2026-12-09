@@ -6,7 +6,7 @@ name: Release
 #
 # Supply-chain records ("Verifying a release" in docs/security.md shows how to check them):
 # - attest: a signed GitHub build provenance attestation (SLSA v1) for the wheel, the sdist
-#   and the SBOM, made before anything is uploaded;
+#   and the SBOM, made before this workflow uploads anything;
 # - pypi: PEP 740 attestations on PyPI. pypa/gh-action-pypi-publish makes and uploads them by
 #   default when it publishes with Trusted Publishing, so nothing here turns them on;
 # - github-release: a CycloneDX SBOM of the wheel and its dependencies, attached to the tag's
@@ -49,7 +49,7 @@ jobs:
       - name: Validate server.json with the MCP Registry (no login, publishes nothing)
         run: ./mcp-publisher validate
       # The SBOM lists what installing the wheel brings: the package and each dependency at the
-      # version pip resolves today within pyproject.toml's ranges (a later install may resolve
+      # version pip picks for this build within pyproject.toml's ranges (a later install may get
       # newer ones). The environment has no pip of its own, so pip isn't listed. The file stays
       # out of dist/, which goes to PyPI unchanged.
       - name: Write a CycloneDX SBOM of the wheel and its dependencies
@@ -70,7 +70,7 @@ jobs:
           path: sbom/
           if-no-files-found: error
 
-  # Signs in a job of its own, so the build's tests, installs and tools never hold the OIDC
+  # Signs in a job of its own, so the build job's tests, installs and tools never get the OIDC
   # token. The attestation records this workflow run, the tag and its commit for each file.
   attest:
     needs: build
