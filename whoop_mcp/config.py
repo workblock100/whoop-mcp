@@ -4,13 +4,11 @@ Standard library only, so the CLI can explain problems before any heavy imports.
 """
 from __future__ import annotations
 
-import contextlib
 import json
 import os
 import secrets
 import sys
 import tempfile
-from collections.abc import Iterator
 from pathlib import Path
 
 DEFAULT_REDIRECT_URI = "http://localhost:8765/callback"
@@ -136,42 +134,14 @@ def _create_private_file(folder: Path, prefix: str) -> tuple[int, Path]:
             ("bInheritHandle", wintypes.BOOL),
         ]
 
+    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.LocalFree.argtypes = [c_void_p]
     kernel32.CreateFileW.argtypes = [
         wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, c_void_p, wintypes.DWORD,
         wintypes.DWORD, wintypes.HANDLE,
     ]
     kernel32.CreateFileW.restype = wintypes.HANDLE
-    invalid = wintypes.HANDLE(-1).value
-    with _owner_only_descriptor() as descriptor:
-        attributes = SecurityAttributes(ctypes.sizeof(SecurityAttributes), descriptor, False)
-        for _ in range(100):
-            path = folder / f"{prefix}{secrets.token_hex(8)}"
-            # GENERIC_WRITE, no sharing, CREATE_NEW, FILE_ATTRIBUTE_NORMAL.
-            handle = kernel32.CreateFileW(
-                str(path), 0x40000000, 0, byref(attributes), 1, 0x80, None
-            )
-            if handle != invalid:
-                return msvcrt.open_osfhandle(handle, 0), path  # 0: binary, like mkstemp's
-            error = ctypes.get_last_error()
-            if error != 80:  # ERROR_FILE_EXISTS: try another name
-                raise ctypes.WinError(error)
-    raise FileExistsError(f"No free temporary file name in {folder}")
-
-
-@contextlib.contextmanager
-def _owner_only_descriptor() -> Iterator[int | None]:
-    """Windows: a security descriptor that lets only you and SYSTEM open a file.
-
-    Its access list is protected, so a file created with it inherits nothing from its folder.
-    """
-    assert sys.platform == "win32"  # only _create_private_file uses it, on Windows
-    import ctypes
-    from ctypes import byref, c_void_p, wintypes
-
-    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    kernel32.LocalFree.argtypes = [c_void_p]
 
     def check(ok: int) -> None:
         if not ok:
@@ -196,7 +166,20 @@ def _owner_only_descriptor() -> Iterator[int | None]:
     descriptor = c_void_p()
     convert = advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW
     check(convert(sddl, 1, byref(descriptor), None))
+    invalid = wintypes.HANDLE(-1).value
     try:
-        yield descriptor.value
+        attributes = SecurityAttributes(ctypes.sizeof(SecurityAttributes), descriptor.value, False)
+        for _ in range(100):
+            path = folder / f"{prefix}{secrets.token_hex(8)}"
+            # GENERIC_WRITE, no sharing, CREATE_NEW, FILE_ATTRIBUTE_NORMAL.
+            handle = kernel32.CreateFileW(
+                str(path), 0x40000000, 0, byref(attributes), 1, 0x80, None
+            )
+            if handle != invalid:
+                return msvcrt.open_osfhandle(handle, 0), path  # 0: binary, like mkstemp's
+            error = ctypes.get_last_error()
+            if error != 80:  # ERROR_FILE_EXISTS: try another name
+                raise ctypes.WinError(error)
     finally:
         kernel32.LocalFree(descriptor)
+    raise FileExistsError(f"No free temporary file name in {folder}")
