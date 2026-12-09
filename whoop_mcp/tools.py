@@ -8,6 +8,7 @@ from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
 from .client import WhoopAuthError, WhoopClient
+from .log import trace_tool_calls
 from .schemas import (
     BaselineOutput,
     SleepDebtOutput,
@@ -75,6 +76,7 @@ def window(days: int) -> tuple[str, str]:
 
 def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
     """Attach every WHOOP tool to the given FastMCP server."""
+    trace_tool_calls(mcp)  # applies WHOOP_MCP_LOG; when on, logs each call of the tools below
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_profile() -> dict[str, Any]:
