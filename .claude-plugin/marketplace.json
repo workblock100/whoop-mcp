@@ -1,0 +1,15 @@
+{
+  "name": "whoop-mcp",
+  "description": "The read-only WHOOP MCP server as a Claude Code plugin. Not affiliated with WHOOP.",
+  "owner": {
+    "name": "workblock100",
+    "url": "https://github.com/workblock100"
+  },
+  "plugins": [
+    {
+      "name": "whoop-mcp",
+      "source": "./",
+      "description": "Read-only access to your own WHOOP recovery, HRV, sleep, strain and workouts, plus a weekly review skill. Runs locally. Not affiliated with WHOOP."
+    }
+  ]
+}
