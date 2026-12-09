@@ -51,13 +51,29 @@ echo "== starting whoop-mcp server =="
 nohup .venv/bin/python server.py > /tmp/whoop-mcp.log 2>&1 &
 SERVER_PID=$!
 echo "  server PID: $SERVER_PID"
-sleep 3
 
-# Health check
+# Health check. Wait for the server to answer; if it exits instead (often a missing or bad
+# setting in .env), show why.
 echo "== health =="
-curl -s http://localhost:8080/health
-echo
-curl -s -m 8 "$URL/health"
+for i in $(seq 1 30); do
+  if curl -s -m 2 http://localhost:8080/health; then
+    echo
+    break
+  fi
+  if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+    echo "FAILED: the server stopped. The end of /tmp/whoop-mcp.log:"
+    tail -n 20 /tmp/whoop-mcp.log
+    exit 1
+  fi
+  if [ "$i" -eq 30 ]; then
+    echo "FAILED: no answer from http://localhost:8080/health. Check /tmp/whoop-mcp.log"
+    exit 1
+  fi
+  sleep 1
+done
+if ! curl -s -m 8 "$URL/health"; then
+  echo "  The tunnel doesn't answer yet. Try $URL/health again in a minute."
+fi
 echo
 
 echo
