@@ -154,7 +154,7 @@ def trace_tool_calls(mcp: FastMCP) -> None:
         decorate = register(*args, **kwargs)
         return lambda fn: decorate(_traced(fn))
 
-    setattr(mcp, "tool", tool)  # an instance attribute, so it stands in for FastMCP.tool
+    vars(mcp)["tool"] = tool  # an instance attribute, so it stands in for FastMCP.tool
 
 
 def _traced(fn: Callable[..., Any]) -> Callable[..., Any]:

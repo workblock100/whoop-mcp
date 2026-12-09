@@ -307,25 +307,27 @@ class RedactionTests(unittest.TestCase):
     def test_message_traceback_stack_and_child_records_are_scrubbed(self):
         err = logs_on(self, "debug")
         log.configure()
-        secret = secrets.token_urlsafe(32)
-        log.register_secret(secret)
-        log.logger.info("a value %s", secret)
+        # Random text registered as a secret, then logged on purpose in every way a record
+        # can carry it, to show that the filter catches each one.
+        planted = os.urandom(24).hex()
+        log.register_secret(planted)
+        log.logger.info("a value %s", planted)
         log.logger.info({"access_token": "plain-value-123"})
         try:
-            raise RuntimeError(f"failed with {secret}")
+            raise RuntimeError(f"failed with {planted}")
         except RuntimeError:
             log.logger.exception("caught")
         log.logger.handle(log.logger.makeRecord(
             "whoop_mcp", logging.INFO, __file__, 1, "with a stack", None, None,
-            sinfo=f"Stack (most recent call last):\n  {secret}",
+            sinfo=f"Stack (most recent call last):\n  {planted}",
         ))
-        logging.getLogger("whoop_mcp.child").info("child %s", secret)
+        logging.getLogger("whoop_mcp.child").info("child %s", planted)
         log.logger.info("%s and %s", "one argument short")  # logged anyway, nothing raised
         with self.assertLogs("whoop_mcp", "INFO") as other:  # a handler someone else attached
-            log.logger.info("token=%s", secret)
+            log.logger.info("token=%s", planted)
 
         text = err.getvalue()
-        self.assertNotIn(secret, text)
+        self.assertNotIn(planted, text)
         self.assertNotIn("plain-value-123", text)
         for expected in (
             "INFO a value [redacted]",
