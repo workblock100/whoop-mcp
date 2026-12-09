@@ -85,6 +85,15 @@ def _error_detail(resp: httpx.Response, *secrets: str | None) -> str:
     return text
 
 
+def _json_object(resp: httpx.Response) -> dict[str, Any] | None:
+    """The reply's body if it is a JSON object; None for anything else (a page, a list, empty)."""
+    try:
+        data = resp.json()
+    except ValueError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
 def _consume_exception(task: asyncio.Task) -> None:
     """Mark a refresh task's exception as seen; its callers already got it, if any were left."""
     if not task.cancelled():
@@ -240,11 +249,8 @@ class WhoopClient:
         if resp.status_code >= 400:
             detail = _error_detail(resp, code, self.client_secret)
             raise WhoopAuthError(f"Token exchange failed: {resp.status_code} {detail}")
-        try:
-            data = resp.json()
-        except ValueError:
-            data = None
-        if not isinstance(data, dict) or not data.get("access_token"):
+        data = _json_object(resp)
+        if not data or not data.get("access_token"):
             # A proxy or captive portal page, or a reply in a shape WHOOP doesn't send.
             raise WhoopAuthError(
                 f"Token exchange failed: WHOOP's {resp.status_code} reply held no access token."
@@ -316,7 +322,12 @@ class WhoopClient:
                 raise WhoopAuthError(
                     f"Refresh failed: {resp.status_code} {detail}. {self.auth_hint}"
                 )
-            data = resp.json()
+            data = _json_object(resp)
+            if not data or not data.get("access_token"):
+                # The same check as exchange_code; the stored tokens stay as they are.
+                raise WhoopAuthError(
+                    f"Refresh failed: WHOOP's {resp.status_code} reply held no access token."
+                )
             await self._persist_tokens(data, previous_refresh_token=refresh_token)
             return data["access_token"]
 
@@ -353,7 +364,14 @@ class WhoopClient:
             if resp.status_code >= 400:
                 detail = _error_detail(resp, access)
                 raise WhoopAuthError(f"WHOOP API {resp.status_code} on {path}: {detail}")
-            return resp.json()
+            data = _json_object(resp)
+            if data is None:
+                # WHOOP answers these reads with a JSON object. Anything else (a proxy's page,
+                # an empty or cut-off body) gets this message, not a bare JSON parser error.
+                raise WhoopAuthError(
+                    f"WHOOP API {resp.status_code} on {path}: the reply was not a JSON object."
+                )
+            return data
         raise WhoopAuthError(f"WHOOP API failed twice on {path}")
 
     async def page(

@@ -1,0 +1,141 @@
+# Threat model
+
+What whoop-mcp protects, where an attacker could get in, what the code does about it today, and what is left. It covers both modes: local (stdio) and hosted (Streamable HTTP behind a secret URL). For how to report a problem, see the [security policy](security.md).
+
+whoop-mcp is an independent project, not affiliated with or endorsed by WHOOP, Inc.
+
+References are `file:line` on `main` at commit `b3a8bbf` (2026-12-09). Lines move as the code changes; the function names next to them don't. Every mitigation named here is in the code or CI today. Missing ones are under [Known gaps](#known-gaps).
+
+## Assets
+
+| Asset | Where it lives | Why it matters |
+|---|---|---|
+| WHOOP refresh token and access token | `tokens.json`: in local mode under the config folder (`config.py:16-35`), in hosted mode at `TOKEN_STORE_PATH` (`/data/tokens.json` in Docker and Fly.io). Hosted mode can also start from `WHOOP_REFRESH_TOKEN` in the environment (`hosted.py:219`). | Read access to the linked WHOOP account for as long as the refresh token keeps rotating. |
+| WHOOP client secret (with the client ID) | Local: `credentials.json` next to the tokens, or `WHOOP_CLIENT_ID` and `WHOOP_CLIENT_SECRET` in the environment (`config.py:92-117`). Hosted: the environment or `.env` (`hosted.py:196-205`). | Needed to redeem an authorization code or a refresh token (`client.py:222-233`, `client.py:303-313`). |
+| Connector secret (`MCP_SECRET`, hosted only) | The environment. It is part of the connector URL and the password for `/auth` (`hosted.py:92-102`, `hosted.py:186`). | Anyone holding it can call every tool and can start a new WHOOP sign-in. |
+| Health data | WHOOP's records, fetched per tool call, held in memory, returned to the MCP client. The server writes nothing to disk but `tokens.json`, `credentials.json` and the lock file (`config.py:46`, `client.py:129`, `client.py:173`). | Recovery, HRV, sleep, heart rate, body measurements and profile details. |
+| Authorization code and OAuth `state` | In flight during a sign-in only. | A code plus the client secret yields tokens. |
+
+## Trust boundaries
+
+1. **MCP client to server.** Local: the client launches `whoop-mcp` as a child process under the same OS user, so the server trusts it as much as the user does. Hosted: the internet; the only gate is the secret path.
+2. **Server to WHOOP.** HTTPS to the fixed host `api.prod.whoop.com` (`client.py:33-35`).
+3. **Server to the file system.** The token and credential files against other local users and other processes.
+4. **Browser to the sign-in endpoints.** The short-lived localhost listener (local) and `/auth` and `/auth/callback` (hosted).
+5. **Tool results to the model.** Text that came from WHOOP lands in the model's context.
+6. **Build and release.** Dependencies from PyPI, GitHub Actions, and publishing to PyPI, GHCR and the MCP Registry.
+
+## Entry points
+
+| Entry point | Mode | What it takes before acting | Code |
+|---|---|---|---|
+| MCP over stdio | Local | Nothing: the parent process owns the pipes | `cli.py:68-80` |
+| `/<MCP_SECRET>/mcp` (POST, GET, DELETE) | Hosted | The secret path, then a live `Mcp-Session-Id` from `initialize` | `hosted.py:168`, `hosted.py:186` |
+| `GET /`, `GET /auth` | Hosted | Nothing; a static form | `hosted.py:89-90` |
+| `POST /auth` | Hosted | The connector secret in the form body | `hosted.py:92-124` |
+| `GET /auth/callback` | Hosted | A live `state` that matches this browser's cookie | `hosted.py:126-163` |
+| `GET /health` | Hosted | Nothing; returns `{"ok": true}` | `hosted.py:165-166` |
+| `http://localhost:<port>/callback` during `whoop-mcp auth` | Local | This sign-in's `state` | `local_auth.py:63-161` |
+| Settings and files read at start | Both | Write access to the environment, `.env` or the config folder | `config.py:82-111`, `hosted.py:192-220` |
+
+## Threats
+
+### 1. A stolen connector URL (hosted)
+
+What the code does today:
+
+- The MCP app is mounted only under `/{MCP_SECRET}` (`hosted.py:186`). Wrong, shortened, lengthened, case-swapped and prefixed paths get 404 without touching WHOOP (`test_hosted_e2e.py:508`).
+- `app_from_env` refuses a secret shorter than 24 characters or holding `{` or `}`, which Starlette would read as a path wildcard (`hosted.py:208-212`, `hosted.py:61-64`, `test_hosted_hardening.py:88-102`).
+- `POST /auth` compares the secret with `secrets.compare_digest` (`hosted.py:95-97`). The form uses a password field (`hosted.py:46`).
+- uvicorn's access log is off, so the path isn't logged by the app (`hosted.py:232`). [Hosted mode from the Docker image](hosted-docker.md) tells you to keep full paths out of the proxy's log too.
+- Setup pages send `Cache-Control: no-store` and `Referrer-Policy: no-referrer` (`hosted.py:28-33`).
+- The URL gives tool results, never the tokens or the client secret: a test walks sign-in, refreshes, rejected tokens and failed refreshes and finds none of them in any response or log record (`test_hosted_e2e.py:724-748`).
+
+Residual risk: whoever holds the URL reads all linked data and can re-link the server to another WHOOP account through `/auth` until you rotate `MCP_SECRET`; there is no per-client login, expiry or revocation short of that.
+
+### 2. The token file read by another local user
+
+What the code does today:
+
+- `write_private_json` creates the file through `mkstemp` (new, randomly named, `O_EXCL`, mode 0600), sets an owner-and-SYSTEM-only access list on Windows before writing, flushes and `fsync`s, then renames it over the target (`config.py:63-79`, `config.py:120-170`). A symlink at the target is replaced, not written through (`test_signin_hardening.py:137-146`).
+- A folder it creates is 0700, and the whoop-mcp config folder is tightened to 0700 even if it exists (`config.py:55-62`, `test_signin_hardening.py:112-130`).
+- `credentials.json` uses the same writer (`config.py:114-117`). The client secret prompt doesn't echo (`cli.py:100-102`).
+- The refresh lock file is opened with `O_NOFOLLOW` and mode 0600 and holds no tokens (`client.py:171-173`).
+- `.gitignore` lists `.env`, `tokens.json` and `credentials.json`; the Docker image copies only `requirements.txt`, `whoop_mcp` and `server.py` (`Dockerfile:14-18`).
+
+Residual risk: root or an administrator, and any process running as the same user (every MCP client included), can read the plaintext tokens and client secret; if `WHOOP_MCP_HOME` or `TOKEN_STORE_PATH` points into a folder that other users can write to, they can't read the file but can delete or replace it.
+
+### 3. A malicious MCP client, or prompt injection through tool results
+
+What the code does today:
+
+- Every tool is read-only and annotated so (`tools.py:43`, `test_tools_and_stdio.py:87`). The sign-in asks WHOOP for read scopes plus `offline` only (`client.py:47-55`), so a hijacked model can't change WHOOP data through this server.
+- Every tool's WHOOP call is a GET to `api.prod.whoop.com`. A path that doesn't start with `/` is refused, so the bearer token can't be steered to another host (`client.py:335-339`, `test_token_rotation.py:212`).
+- Numeric arguments are clamped: `limit` to 1..25 (`client.py:373`), the summary tools' `days`, `nights` and `baseline_days` to at most 90 and `weeks` to 26 (`tools.py:154`, `184`, `207`, `240`, `264`, `284`). `cycle_id` is typed `int` (`tools.py:290`, `305`).
+- Tool descriptions and server instructions are fixed strings in the code (`tools.py:30-41`), not text from WHOOP.
+- WHOOP error text that reaches a tool result is cut to 300 printable characters with tokens and the client secret blanked out (`client.py:62-85`, `test_token_rotation.py:171`).
+- In local mode the client already runs as you and could read `tokens.json` itself; the server adds no boundary there and doesn't try to.
+
+Free text in results (profile name and email, `sport_name`, the `by_sport` keys of `get_trends` at `summary.py:117-121`, WHOOP error messages) comes from WHOOP or from the account owner and is returned as data.
+
+Residual risk: the server can't stop a model from passing health data to other tools the same client has (web, mail, files), so the client's tool approvals are the control there; `workout_id` and `sleep_id` reach the URL path unchecked (see [Known gaps](#known-gaps)).
+
+### 4. CSRF on the OAuth callback
+
+Hosted (`hosted.py`):
+
+- Starting a sign-in takes the connector secret (`hosted.py:92-102`), so a cross-site form can't link an attacker's WHOOP account.
+- `state` is `secrets.token_urlsafe(16)`, kept in memory for 600 s and removed on first use (`hosted.py:26`, `104-109`, `129`).
+- The state is also set in a `__Host-` cookie that is `Secure`, `HttpOnly`, `SameSite=Lax` and `Path=/` (`hosted.py:68-72`, `115-123`). The callback needs a code and a cookie that matches the state, compared in constant time (`hosted.py:130-132`, `145`). A stray or forged callback leaves a running sign-in's cookie alone (`hosted.py:134-143`).
+- Callback pages are fixed text and echo nothing from the query. Setup pages can't be framed (`X-Frame-Options: DENY`, `hosted.py:28-33`).
+- Tests: another browser's callback is refused (`test_hosted_hardening.py:63`), a state works once (`:71`), missing, forged, truncated and reused states are refused without a token request (`test_hosted_e2e.py:435`), and the cookie attributes are checked (`test_hosted_hardening.py:55`).
+
+Local (`local_auth.py`, `cli.py`):
+
+- `state` is `secrets.token_urlsafe(16)` (`cli.py:112`). The listener binds `127.0.0.1` only and accepts only an `http://localhost` or `http://127.0.0.1` redirect URI (`local_auth.py:48-55`).
+- A request with a missing or wrong state gets a 400 page and doesn't end the wait; the first matching reply wins and later ones get 409 (`local_auth.py:93-106`, `test_signin_hardening.py:65-91`).
+- The listener is up before the browser opens, so a busy port fails before anyone is sent to WHOOP; on Windows it binds the port exclusively (`local_auth.py:32-45`, `137-148`, `test_local_auth.py:60`, `73`).
+- Pages are HTML-escaped and WHOOP's `error` value is cut to printable ASCII before it reaches the terminal (`local_auth.py:58-60`, `125`, `test_signin_hardening.py:93`).
+
+The authorize URL carries no PKCE challenge (`client.py:396-404`); redeeming a code takes the client secret (`client.py:222-233`).
+
+Residual risk: a code intercepted on loopback or in a browser history is useless without the client secret, and anyone who already has the connector secret can start their own hosted sign-in.
+
+### 5. Token refresh races
+
+WHOOP rotates the refresh token on every refresh, and of two simultaneous refreshes with the same token the second fails ([WHOOP's OAuth docs](https://developer.whoop.com/docs/developing/oauth/)).
+
+What the code does today:
+
+- In one process, all callers share one refresh task and wait on it through `asyncio.shield`, so a cancelled tool call still saves the new token (`client.py:267-279`, `test_token_rotation.py:86`, `test_hosted_e2e.py:666`).
+- Across processes, the file is the source of truth: the store re-reads it whenever its mtime, size or inode changes (`client.py:104-126`). On POSIX a refresh holds an `flock` on `tokens.json.lock`, then re-reads and uses another process's fresh token if there is one (`client.py:161-193`, `292-297`, `test_token_rotation.py:111`, `152`).
+- A 401 drops the access token only if no newer one has replaced it (`client.py:146-152`, `349-352`, `test_token_rotation.py:128`). A refresh reply without a refresh token keeps the current one (`client.py:255-265`).
+- New tokens are written at once, `fsync`ed and renamed into place (`config.py:74-77`). A stored rotated token wins over a stale `WHOOP_REFRESH_TOKEN` after a restart (`client.py:299`, `test_hosted_e2e.py:651`).
+- `whoop-mcp logout` waits for the refresh lock before deleting tokens (`cli.py:213-274`).
+
+Residual risk: on Windows, on a file system without `flock`, after the 45 s lock timeout (`client.py:45`, `180-190`), or with two hosted instances on separate volumes, two refreshes can still race and one tool call fails; a crash between WHOOP's reply and the write loses the rotated token and needs a new sign-in.
+
+### 6. Supply chain through dependencies and CI
+
+What the repository does today:
+
+- Direct dependencies are pinned to exact versions in `requirements.txt`, which Docker (`Dockerfile:14-15`), CI and the release build (`release.yml:26`) install. An install of the package itself (`uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp`) resolves the ranges in `pyproject.toml:26-34` instead. Dependabot proposes pip updates weekly and Actions and Docker updates monthly (`.github/dependabot.yml`).
+- `pip-audit -r requirements.txt` runs on pushes to `main`, on pull requests and weekly (`tests.yml:3-8`, `101-110`). CodeQL and OpenSSF Scorecard run on pushes to `main` and weekly (`codeql.yml`, `scorecard.yml`).
+- Workflows default to `contents: read`. Write access is granted per job only where something is published: `packages: write` (`docker-publish.yml:65-67`), `id-token: write` for PyPI Trusted Publishing in the `pypi` environment and for the MCP Registry (`release.yml:48-53`, `66-71`), `contents: write` for the bundle on a release (`mcpb.yml:55-56`), `pages: write` (`docs.yml:52-54`). No PyPI token is stored. No workflow uses `pull_request_target`, so code from a fork's pull request runs without secrets.
+- The publishing workflows pin every action to a commit SHA. The `mcp-publisher` binary is a pinned release whose Sigstore bundle is verified against the registry's own release workflow (`.github/actions/setup-mcp-publisher/action.yml`).
+- Before anything is published, the release checks that the tag matches every version in the repository (`release.yml`, `docker-publish.yml`, `.github/scripts/check_release_metadata.py`).
+
+Residual risk: a malicious release of a transitive dependency, of any dependency within the `pyproject.toml` ranges, of the base image or of a tag-referenced action is picked up at the next build or install, before Dependabot, `pip-audit` or Scorecard can flag it.
+
+## Known gaps
+
+Each is a suggestion, not a change made here.
+
+1. **Free-string IDs go into the request path.** `get_workout` and `get_sleep` build `f"{WORKOUT}/{workout_id}"` and `f"{SLEEP}/{sleep_id}"` from the model's argument (`tools.py:294-302`), so a crafted ID can carry `../`, `?` or `#` into the URL. The host can't change and the token is read-only, so at worst the request reaches another read endpoint of WHOOP's API. Suggestion: parse both with `uuid.UUID(...)` and refuse anything else before building the path.
+2. **An `http://` PUBLIC_URL is accepted.** `app_from_env` checks only that `PUBLIC_URL` is set (`hosted.py:206-207`). Over plain HTTP the connector secret and the WHOOP code cross the network in clear text and the state cookie loses `Secure` and `__Host-` (`hosted.py:71-72`). Suggestion: refuse `http://` unless the host is `localhost` or `127.0.0.1`.
+3. **The connector secret is checked for length only.** `aaaaaaaaaaaaaaaaaaaaaaaa` passes `hosted.py:208`, and nothing slows down repeated `POST /auth` attempts or path guesses. A `secrets.token_urlsafe(32)` value is out of reach of guessing; a hand-typed one may not be. Suggestion: also require a minimum number of distinct characters, so a typed placeholder fails at start.
+4. **The hosted listener accepts any `Host` on every interface.** DNS-rebinding protection is off (`hosted.py:85`) and `HOST` defaults to `0.0.0.0` (`hosted.py:230`, `.env.example:22`), including for `start.sh`, where cloudflared only needs `127.0.0.1`. The secret path still guards the tools. Suggestion: set `HOST=127.0.0.1` in `.env.example` for the tunnel setup, and turn on the SDK's protection with `PUBLIC_URL`'s host in `allowed_hosts` after checking the `Host` header each supported proxy sends.
+5. **No cross-process refresh lock on Windows.** `fcntl` is POSIX-only (`client.py:28-31`, `169-178`), so two clients refreshing at once can spend the same token and one call fails. Suggestion: lock `tokens.json.lock` with `msvcrt.locking` on Windows, keeping the same 45 s timeout.
+6. **The container runs as root.** `Dockerfile:20` says so, to keep a Fly.io volume writable. A bug in the server or a dependency then runs with root inside the container. Suggestion: add a non-root `USER` and give it `/data` (for Fly.io, `chown` the mount at start, then drop privileges).
+7. **Builds are not fully reproducible.** `requirements.txt` pins direct dependencies without hashes, so transitive packages resolve at build time; the base image is a tag (`Dockerfile:1`); and the workflows that publish nothing reference actions by tag (for example `tests.yml:21-22`), unlike the publishing ones. Suggestion: install from a hashed lock file with `pip install --require-hashes`, pin the base image by digest (Dependabot's Docker entry keeps digests current), and pin the remaining actions by SHA.
+8. **Nothing checks the permissions of an existing token or credentials file.** `TokenStore._load` and `saved_credentials` read whatever is there (`client.py:111-117`, `config.py:101-111`), so a `tokens.json` restored from a backup or copied in as 0644 stays readable by others until a refresh rewrites it, and a `credentials.json` like that stays readable. Suggestion: have `whoop-mcp doctor` report a token or credentials file that group or others can read, on POSIX.

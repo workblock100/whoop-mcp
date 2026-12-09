@@ -9,6 +9,9 @@ For a 30-day and a 90-day question, this compares two ways to answer it:
   return one compact summary. Their output here comes from the real functions in
   whoop_mcp/summary.py.
 
+A separate line does the same for workouts alone: get_recent_workouts against
+get_workout_breakdown (build_workout_breakdown in whoop_mcp/summary.py).
+
 The data is invented: a fixed-seed dataset shaped like WHOOP API v2 collection responses
 (field names and decimal places follow the response samples at developer.whoop.com/api).
 Nothing here touches the network or real health data. Standard library only.
@@ -40,6 +43,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from whoop_mcp.summary import (  # noqa: E402  (needs the path set above)
     build_trends,
     build_weekly_summary,
+    build_workout_breakdown,
     iso_week_start,
     week_starts,
 )
@@ -444,6 +448,23 @@ def report() -> str:
                 f"| {len(mondays)} weeks, {cell(weekly)} | {ratio(raw, trends)} "
                 f"| {ratio(raw, weekly)} |"
             )
+    # Workouts alone: every get_recent_workouts page against one get_workout_breakdown result.
+    by_sport = []
+    for days in WINDOWS:
+        workouts = windows[days]["workout"]
+        raw_pages = pages("workout", workouts)
+        raw = sum(json_bytes(page) for page in raw_pages)
+        breakdown = json_bytes(build_workout_breakdown(days, workouts=workouts))
+        by_sport.append(
+            f"{days} days: {len(raw_pages)} list-tool calls, raw {raw:,} bytes "
+            f"(~{tokens(raw):,} tokens), get_workout_breakdown {breakdown:,} bytes "
+            f"(~{tokens(breakdown):,} tokens), {ratio(raw, breakdown)}"
+        )
+    lines += [
+        "",
+        "Workouts by sport (time, strain, kilojoules and heart rate zones), compact JSON: "
+        + "; ".join(by_sport) + ".",
+    ]
     # How much the comparison moves if the client gets JSON indented by 2 spaces instead.
     indented = []
     for days in WINDOWS:

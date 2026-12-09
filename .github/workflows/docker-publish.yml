@@ -6,7 +6,9 @@ name: Docker image
 # packages permission, and build-push-action runs with push: false.
 # A version tag such as v0.2.0 builds it again and pushes ghcr.io/workblock100/whoop-mcp:0.2.0
 # and :latest (pre-release tags such as v0.3.0-rc.1 get only their own tag), signed in with the
-# workflow's GITHUB_TOKEN. Running the image is described in docs/hosted-docker.md.
+# workflow's GITHUB_TOKEN, then a signed GitHub build provenance attestation for the pushed image
+# ("Verifying a release" in docs/security.md). Running the image is described in
+# docs/hosted-docker.md.
 
 on:
   pull_request:
@@ -64,7 +66,9 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      packages: write
+      packages: write      # push the image and its attestation to GHCR
+      id-token: write      # Sigstore signing certificate for the attestation
+      attestations: write  # store the attestation with the repository
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Check the tag matches every version in the repository
@@ -92,6 +96,7 @@ jobs:
           labels: ${{ env.OCI_METADATA }}
           annotations: ${{ env.OCI_METADATA }}
       - name: Build for both platforms and push
+        id: push
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -100,3 +105,13 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           annotations: ${{ steps.meta.outputs.annotations }}
+      # The subject is the multi-arch image index's digest, which every tag above points to.
+      - name: Attest build provenance for the pushed image
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+          # Storage records are only for organization-owned repositories, so this job has no
+          # artifact-metadata permission.
+          create-storage-record: false

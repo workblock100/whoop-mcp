@@ -18,7 +18,9 @@ import argparse
 import asyncio
 import contextlib
 import getpass
+import json
 import os
+import platform
 import secrets
 import sys
 import time
@@ -68,6 +70,7 @@ def _client(client_id: str, client_secret: str) -> WhoopClient:
 def cmd_serve(_args: argparse.Namespace) -> int:
     from mcp.server.fastmcp import FastMCP
 
+    from .resources import register_resources
     from .tools import INSTRUCTIONS, register_tools
 
     creds = load_credentials()
@@ -76,6 +79,7 @@ def cmd_serve(_args: argparse.Namespace) -> int:
         creds = ("", "")
     mcp = FastMCP("whoop", instructions=INSTRUCTIONS)
     register_tools(mcp, _client(*creds))
+    register_resources(mcp)
     mcp.run(transport="stdio")
     return 0
 
@@ -155,15 +159,33 @@ def cmd_auth(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_doctor(_args: argparse.Namespace) -> int:
-    _say(f"whoop-mcp {__version__}")
-    _say(f"Config folder: {config_dir()}")
+def cmd_doctor(args: argparse.Namespace) -> int:
+    as_json = getattr(args, "json", False)
     creds = load_credentials()
-    _say(f"Credentials:   {'found' if creds else 'missing (run whoop-mcp auth)'}")
     tokens = token_path()
-    _say(f"Tokens:        {'found' if tokens.exists() else 'missing (run whoop-mcp auth)'}")
+    result: dict[str, object] = {
+        "version": __version__,
+        "python": platform.python_version(),
+        "platform": sys.platform,
+        "config_dir": str(config_dir()),
+        "credentials": "found" if creds else "missing",
+        "tokens": "found" if tokens.exists() else "missing",
+        "api": "skipped",
+        "api_error": None,
+    }
+
+    def finish(status: int) -> int:
+        if as_json:
+            print(json.dumps(result, indent=2))
+        return status
+
+    if not as_json:
+        _say(f"whoop-mcp {__version__}")
+        _say(f"Config folder: {config_dir()}")
+        _say(f"Credentials:   {'found' if creds else 'missing (run whoop-mcp auth)'}")
+        _say(f"Tokens:        {'found' if tokens.exists() else 'missing (run whoop-mcp auth)'}")
     if not creds or not tokens.exists():
-        return 1
+        return finish(1)
 
     from .client import WhoopAuthError
 
@@ -178,10 +200,15 @@ def cmd_doctor(_args: argparse.Namespace) -> int:
     try:
         asyncio.run(probe())
     except WhoopAuthError as exc:
-        _say(f"WHOOP API:     failed ({exc})")
-        return 1
-    _say("WHOOP API:     OK, read-only access works")
-    return 0
+        result["api"] = "failed"
+        result["api_error"] = str(exc)
+        if not as_json:
+            _say(f"WHOOP API:     failed ({exc})")
+        return finish(1)
+    result["api"] = "ok"
+    if not as_json:
+        _say("WHOOP API:     OK, read-only access works")
+    return finish(0)
 
 
 def cmd_config(_args: argparse.Namespace) -> int:
@@ -301,7 +328,8 @@ def build_parser() -> argparse.ArgumentParser:
     auth.add_argument("--reset", action="store_true", help="ask for new app credentials")
     auth.add_argument("--timeout", type=float, default=300, help=argparse.SUPPRESS)
 
-    sub.add_parser("doctor", help="check that everything is connected")
+    doctor = sub.add_parser("doctor", help="check that everything is connected")
+    doctor.add_argument("--json", action="store_true", help="print the result as JSON on stdout")
     sub.add_parser("config", help="print setup snippets for MCP clients")
 
     logout = sub.add_parser("logout", help="delete stored WHOOP tokens")
