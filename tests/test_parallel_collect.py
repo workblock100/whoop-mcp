@@ -367,33 +367,5 @@ class TokenRefreshTests(ParallelCase):
         self.assertEqual(self.saved()["refresh_token"], "rt-2")
 
 
-
-class TimingMeasurementTests(ParallelCase):  # TEMPORARY: removed before review
-    def test_print_timing(self):
-        import sys
-
-        for tool, args in (
-            ("get_trends", {"days": 90}),
-            ("get_strain_vs_next_night", {"days": 90}),
-            ("get_weekly_summary", {"weeks": 26}),
-        ):
-            for latency in (0.1, 0.3):
-                at_once = SlowWhoop(DATA["full"], delay=latency)
-                mcp = self.server(at_once)
-                began = time.perf_counter()
-                self.call(mcp, tool, args)
-                parallel = time.perf_counter() - began
-                in_turn = SlowWhoop(DATA["full"], delay=latency)
-                mcp = self.server(in_turn)
-                with sequential():
-                    began = time.perf_counter()
-                    self.call(mcp, tool, args)
-                    serial = time.perf_counter() - began
-                print(
-                    f"TIMING {tool} {args} latency={latency}s requests={len(at_once.requests)}: "
-                    f"one after another {serial:.3f}s, side by side {parallel:.3f}s",
-                    file=sys.stderr,
-                )
-
 if __name__ == "__main__":
     unittest.main()
