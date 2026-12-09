@@ -255,7 +255,7 @@ If you prefer pipx: `pipx install git+https://github.com/workblock100/whoop-mcp`
 
 **Cause:** on first run, uv downloads the source, builds it and installs the dependencies (and Python, if needed). Some clients stop waiting before that's done. Codex, for example, waits 10 seconds by default.
 
-**Fix:** run the server once in a terminal so uv caches it: `uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp --version` should print `whoop-mcp <version>`. Then restart the client. For Codex you can also add `startup_timeout_sec = 30` under `[mcp_servers.whoop]` ([Codex guide](clients/codex.md)).
+**Fix:** run the server once in a terminal so uv caches it: `uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp --version` should print `whoop-mcp <version>`. Then restart the client. For Codex you can also add `startup_timeout_sec = 60` under `[mcp_servers.whoop]` ([Codex guide](clients/codex.md)).
 
 ### Running `whoop-mcp` in a terminal seems to hang
 
@@ -308,7 +308,9 @@ It prints one of these messages and stops:
 |---|---|
 | `WHOOP_CLIENT_ID and WHOOP_CLIENT_SECRET are required.` | Set both, for example with `fly secrets set`. |
 | `PUBLIC_URL is required (your deployed https URL, no trailing slash).` | Set `PUBLIC_URL` to the address people reach, such as `https://whoop-mcp-yourname.fly.dev`. |
+| `PUBLIC_URL must start with https://, got '<url>'. Over http the connector secret and WHOOP's sign-in code would cross the network unencrypted; http:// is accepted only for localhost, 127.0.0.1 or [::1], for local development.` | Use the `https://` address people reach. Plain `http://` works only for a server on your own machine. To try hosted mode from a laptop, `start.sh` gives you an `https://` tunnel address. |
 | `MCP_SECRET must be set to a long random string (>=24 chars). Generate with: python -c "import secrets; print(secrets.token_urlsafe(32))"` | Generate one with that command and set it. |
+| `CLIENT_IP_HEADER takes Fly-Client-IP, CF-Connecting-IP or X-Forwarded-For, the header your proxy puts the client's address in; got '<value>'.` | Set the one your proxy sets, or leave it empty. See [step 3 of the Docker guide](hosted-docker.md#3-put-it-behind-https). |
 
 ### "Incorrect connector secret" on `/auth`
 
@@ -338,12 +340,22 @@ It prints one of these messages and stops:
 
 ### claude.ai can't connect, or shows no tools
 
-1. **Check the URL.** It must be `https://YOUR-HOST/<MCP_SECRET>/mcp`, with your real secret and `/mcp` at the end. A wrong secret or a missing `/mcp` gets a 404.
+1. **Check the URL.** It must be `https://YOUR-HOST/<MCP_SECRET>/mcp`, with your real secret and `/mcp` at the end. A wrong secret or a missing `/mcp` gets a 404, and after 20 tries in 15 minutes a 429: see [Too many attempts](#too-many-attempts).
 2. **Check the server is up:** `https://YOUR-HOST/health` should return `{"ok":true}`.
 3. **HTTPS on port 443.** Anthropic's docs say claude.ai only reaches servers on the public internet over HTTPS on port 443.
 4. **Sign-in method.** When adding the connector, choose **No sign-in**. The secret in the URL is what protects it.
 5. **Turn it on in the chat:** **+**, **Connectors**, then the WHOOP connector.
 6. **Plan limits:** on Team and Enterprise plans only Owners and Primary Owners can add custom connectors. See the [claude.ai guide](clients/claude-ai.md).
+
+<a id="too-many-attempts"></a>
+
+### "Too many attempts at the connector secret from your address. Try again in `<n>` minutes."
+
+**Cause:** 20 attempts at the connector secret came from your address within 15 minutes. Each secret entered at `/auth` counts, and so does each request to a connector URL with a wrong secret, such as each time claude.ai tries a connector saved with a mistyped URL. Until the 15 minutes are up, the server answers that address `429` on every path but `/health` and `/auth/callback`, the right connector URL included. With `WHOOP_MCP_LOG=info` the server's log says when an address reaches the limit, without naming it.
+
+If you are locked out though only someone else was guessing, the server counts every request against its proxy's address: it is behind a proxy and doesn't know which header holds the client's address.
+
+**Fix:** correct the connector URL or the secret, then wait the minutes shown, or restart the server, which clears the counts. Behind a proxy, set `CLIENT_IP_HEADER` to the header it puts the client's address in ([step 3 of the Docker guide](hosted-docker.md#3-put-it-behind-https)). On Fly.io the server uses `Fly-Client-IP` without it, and `start.sh` sets `CF-Connecting-IP` for its tunnel.
 
 ### Tools say "No refresh token. Visit /auth on your server to reconnect WHOOP."
 
@@ -360,6 +372,8 @@ It prints one of these messages and stops:
 ### Testing with `start.sh` and a cloudflared tunnel
 
 The tunnel's address changes every time it restarts. `start.sh` updates `PUBLIC_URL` in `.env` for you, but you have to update the redirect URL on your WHOOP app and the connector URL in claude.ai yourself.
+
+`start.sh` runs the server on `127.0.0.1:8080`, so only the tunnel reaches it: another device on your network gets no answer at port 8080 of your computer, so use the tunnel address there too. The script sets `HOST=127.0.0.1` and `CLIENT_IP_HEADER=CF-Connecting-IP` itself, over any values in `.env`.
 
 ### The connector URL leaked
 

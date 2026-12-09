@@ -1,0 +1,31 @@
+{
+  "name": "whoop-mcp",
+  "version": "0.2.0",
+  "description": "Read-only access to your own WHOOP recovery, HRV, sleep, strain and workouts through a local MCP server, plus a weekly review skill. Not affiliated with WHOOP.",
+  "author": {
+    "name": "workblock100",
+    "url": "https://github.com/workblock100"
+  },
+  "homepage": "https://github.com/workblock100/whoop-mcp",
+  "repository": "https://github.com/workblock100/whoop-mcp",
+  "license": "MIT",
+  "keywords": ["whoop", "mcp", "health", "hrv", "sleep", "recovery", "strain", "wearable"],
+  "skills": "./skills/",
+  "mcpServers": "./mcp.json",
+  "interface": {
+    "displayName": "WHOOP MCP (unofficial)",
+    "shortDescription": "Read-only access to your own WHOOP data",
+    "longDescription": "Starts the whoop-mcp server on your computer with uvx. It reads your recovery, HRV, sleep, strain and workouts through WHOOP's developer API with your own developer app and sign-in, and changes nothing in your WHOOP account. The weekly-review skill turns three summary tools into a weekly review. Run whoop-mcp auth once before you install. An independent project, not affiliated with WHOOP, Inc.",
+    "developerName": "workblock100",
+    "category": "Productivity",
+    "capabilities": ["Read"],
+    "websiteURL": "https://github.com/workblock100/whoop-mcp",
+    "privacyPolicyURL": "https://github.com/workblock100/whoop-mcp/blob/main/docs/privacy.md",
+    "defaultPrompt": [
+      "Write my weekly WHOOP review",
+      "How does this morning's recovery compare with my usual range?"
+    ],
+    "composerIcon": "./icon.png",
+    "logo": "./icon.png"
+  }
+}

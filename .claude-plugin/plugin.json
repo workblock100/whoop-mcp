@@ -1,0 +1,25 @@
+{
+  "name": "whoop-mcp",
+  "displayName": "WHOOP (unofficial)",
+  "version": "0.2.0",
+  "description": "Read-only access to your own WHOOP recovery, HRV, sleep, strain and workouts, plus a weekly review skill. Runs locally. Not affiliated with WHOOP.",
+  "author": {
+    "name": "workblock100",
+    "url": "https://github.com/workblock100"
+  },
+  "homepage": "https://github.com/workblock100/whoop-mcp/blob/main/docs/clients/claude-code.md",
+  "repository": "https://github.com/workblock100/whoop-mcp",
+  "license": "MIT",
+  "keywords": ["whoop", "health", "hrv", "sleep", "recovery", "strain", "fitness", "wearable"],
+  "mcpServers": {
+    "whoop": {
+      "type": "stdio",
+      "command": "uvx",
+      "args": ["--from", "git+https://github.com/workblock100/whoop-mcp", "whoop-mcp"],
+      "env": {
+        "WHOOP_CLIENT_ID": "${WHOOP_CLIENT_ID:-}",
+        "WHOOP_CLIENT_SECRET": "${WHOOP_CLIENT_SECRET:-}"
+      }
+    }
+  }
+}

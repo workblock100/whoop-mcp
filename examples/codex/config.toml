@@ -5,6 +5,6 @@
 [mcp_servers.whoop]
 command = "uvx"
 args = ["--from", "git+https://github.com/workblock100/whoop-mcp", "whoop-mcp"]
-# The first start downloads and builds the package. Codex waits 10 seconds by default;
+# The first start downloads and builds the package. Codex waits 30 seconds by default;
 # uncomment this to give it longer.
-# startup_timeout_sec = 30
+# startup_timeout_sec = 60
