@@ -453,6 +453,47 @@ class SleepTimingOutput(_Output):
 
 
 # ---------------------------------------------------------------------------
+# get_workout_breakdown
+# ---------------------------------------------------------------------------
+
+
+@with_config(_STRICT_KEYS)
+class ZoneMinutes(TypedDict):
+    """Minutes per heart rate zone."""
+
+    zone_zero: Number
+    zone_one: Number
+    zone_two: Number
+    zone_three: Number
+    zone_four: Number
+    zone_five: Number
+
+
+@with_config(_STRICT_KEYS)
+class WorkoutGroup(TypedDict):
+    """Scored workouts; null when none has the value."""
+
+    count: int
+    total_minutes: Number | None
+    avg_minutes: Number | None
+    total_strain: Number | None
+    avg_strain: Annotated[Number | None, STRAIN]
+    total_kilojoule: Annotated[Number | None, _doc("kJ")]
+    zone_minutes: ZoneMinutes | None
+
+
+class WorkoutBreakdownOutput(_Output):
+    """Workouts by sport, and totals."""
+
+    window_days: int
+    unscored_skipped: int
+    totals: WorkoutGroup
+    by_sport: dict[str, WorkoutGroup]
+    message: str | None
+    how_to_read: str
+
+
+# ---------------------------------------------------------------------------
 # get_today
 # ---------------------------------------------------------------------------
 

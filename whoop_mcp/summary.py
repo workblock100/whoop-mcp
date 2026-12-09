@@ -924,3 +924,102 @@ def build_sleep_timing(nights: int, sleep: list[dict[str, Any]]) -> dict[str, An
     out["sleep_end"] = clock_spread(ends)
     out["nights"] = rows
     return out
+
+
+# ---------------------------------------------------------------------------
+# Workouts by sport
+# ---------------------------------------------------------------------------
+
+MS_PER_MINUTE = 60_000
+# WHOOP's heart rate zones, as a workout's score.zone_durations names them: zone_<name>_milli.
+HR_ZONES = ("zero", "one", "two", "three", "four", "five")
+
+
+def _workout_minutes(record: dict[str, Any]) -> float | None:
+    """Minutes from a workout's start to its end. None if either is missing or unusable."""
+    start = _parse_time(record.get("start"))
+    end = _parse_time(record.get("end"))
+    if start is None or end is None or end < start:
+        return None
+    return (end - start).total_seconds() / 60
+
+
+def _zone_minutes(score: dict[str, Any]) -> dict[str, float] | None:
+    """Minutes in each heart rate zone. None if the score has no zone duration at all."""
+    zones = score.get("zone_durations")
+    if not isinstance(zones, dict):
+        return None
+    millis = {name: _number(zones.get(f"zone_{name}_milli")) for name in HR_ZONES}
+    if all(value is None for value in millis.values()):
+        return None
+    return {f"zone_{name}": (value or 0.0) / MS_PER_MINUTE for name, value in millis.items()}
+
+
+def _sum(values: list[float]) -> float | None:
+    return _round(sum(values)) if values else None
+
+
+def _workout_group(workouts: list[dict[str, Any]]) -> dict[str, Any]:
+    """Count, minutes, strain, kilojoules and zone minutes for a list of scored workouts.
+
+    Each total and average covers the workouts that have that value, and is None when none has.
+    """
+    minutes = [m for m in (_workout_minutes(r) for r in workouts) if m is not None]
+    strains = [v for v in (_number(r["score"].get("strain")) for r in workouts) if v is not None]
+    kilojoules = [
+        v for v in (_number(r["score"].get("kilojoule")) for r in workouts) if v is not None
+    ]
+    zones = [z for z in (_zone_minutes(r["score"]) for r in workouts) if z is not None]
+    return {
+        "count": len(workouts),
+        "total_minutes": _sum(minutes),
+        "avg_minutes": _round(_avg(minutes)),
+        "total_strain": _sum(strains),
+        "avg_strain": _round(_avg(strains)),
+        "total_kilojoule": _sum(kilojoules),
+        "zone_minutes": (
+            {name: _round(sum(z[name] for z in zones)) for name in zones[0]} if zones else None
+        ),
+    }
+
+
+def build_workout_breakdown(days: int, workouts: list[dict[str, Any]]) -> dict[str, Any]:
+    """Scored workouts grouped by sport, with totals across all sports.
+
+    A workout's sport is its sport_name, or "unknown" without one. Sports come most workouts
+    first, then most minutes, then by name. Unscored workouts (no score, or a score_state other
+    than SCORED) are left out and counted in unscored_skipped.
+    """
+    scored = _scored(workouts)
+    by_sport: dict[str, list[dict[str, Any]]] = {}
+    for record in scored:
+        name = record.get("sport_name")
+        by_sport.setdefault(name if isinstance(name, str) and name else "unknown", []).append(
+            record
+        )
+    groups = [(sport, _workout_group(records)) for sport, records in by_sport.items()]
+    groups.sort(key=lambda item: (-item[1]["count"], -(item[1]["total_minutes"] or 0), item[0]))
+    out: dict[str, Any] = {
+        "window_days": days,
+        "unscored_skipped": len(workouts) - len(scored),
+        "totals": _workout_group(scored),
+        "by_sport": dict(groups),
+        "message": None,
+        "how_to_read": (
+            "by_sport has one entry per sport (WHOOP's sport_name, 'unknown' when missing), "
+            "most workouts first; totals covers every sport. Minutes run from each workout's "
+            "start to its end. Strain is each workout's own strain on WHOOP's 0-21 scale: "
+            "avg_strain is the average per workout, and total_strain adds them up, which is not "
+            "WHOOP's day strain. total_kilojoule adds up the workouts' kilojoule values. "
+            "zone_minutes adds up the minutes in each of WHOOP's heart rate zones, zone_zero to "
+            "zone_five, from each workout's zone_durations, so it need not match total_minutes. "
+            "Each total and average leaves out workouts that lack that value, and is null when "
+            "none has it. Unscored workouts are left out and counted in unscored_skipped."
+        ),
+    }
+    if not scored:
+        out["message"] = (
+            f"No scored workouts in the last {days} days, so there is nothing to break down. "
+            "Try a longer window."
+        )
+    return out

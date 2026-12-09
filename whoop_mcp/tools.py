@@ -16,6 +16,7 @@ from .schemas import (
     TodayOutput,
     TrendsOutput,
     WeeklyOutput,
+    WorkoutBreakdownOutput,
 )
 from .summary import (
     build_baseline_check,
@@ -24,6 +25,7 @@ from .summary import (
     build_strain_vs_next_night,
     build_trends,
     build_weekly_summary,
+    build_workout_breakdown,
     week_starts,
 )
 
@@ -37,7 +39,8 @@ INSTRUCTIONS = (
     "how sleep and recovery after high-strain days compare with other days. "
     "get_sleep_debt compares sleep need with hours asleep, get_baseline_check compares the "
     "latest recovery with the user's own recent baseline, and get_sleep_timing shows how "
-    "regular sleep start and end times are."
+    "regular sleep start and end times are. get_workout_breakdown totals workouts by sport: "
+    "time, strain, kilojoules and minutes in each heart rate zone."
 )
 
 READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=True)
@@ -285,6 +288,26 @@ def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
         start, end = window(nights + 1)
         sleep = await whoop.collect(SLEEP, start, end, nights * 3 + 10)
         return SleepTimingOutput.model_validate(build_sleep_timing(nights, sleep=sleep))
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_workout_breakdown(days: int = 30) -> WorkoutBreakdownOutput:
+        """Workouts by sport over the last N days: count, time, strain, kilojoules, HR zones.
+
+        For each sport and for all sports together: workout count, total and average
+        duration in minutes, total and average workout strain (0-21 per workout), total
+        kilojoules, and minutes in each heart rate zone (zone_zero to zone_five). Pages
+        through the whole window. Unscored workouts are left out and counted in
+        unscored_skipped.
+
+        Args:
+            days: How many days back, 1 to 90. Default 30.
+        """
+        days = max(1, min(days, 90))
+        start, end = window(days)
+        workouts = await whoop.collect(WORKOUT, start, end, days * 3 + 10)
+        return WorkoutBreakdownOutput.model_validate(
+            build_workout_breakdown(days, workouts=workouts)
+        )
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_recovery_for_cycle(cycle_id: int) -> dict[str, Any]:

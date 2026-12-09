@@ -33,6 +33,7 @@ from test_summary_properties import (
     recovery_records,
     sleep_records,
     strain_histories,
+    workout_records,
 )
 
 from whoop_mcp import schemas
@@ -44,6 +45,7 @@ from whoop_mcp.summary import (
     build_strain_vs_next_night,
     build_trends,
     build_weekly_summary,
+    build_workout_breakdown,
     week_starts,
 )
 from whoop_mcp.tools import register_tools
@@ -55,6 +57,7 @@ MODELS: dict[str, type[BaseModel]] = {
     "get_sleep_debt": schemas.SleepDebtOutput,
     "get_baseline_check": schemas.BaselineOutput,
     "get_sleep_timing": schemas.SleepTimingOutput,
+    "get_workout_breakdown": schemas.WorkoutBreakdownOutput,
     "get_today": schemas.TodayOutput,
 }
 
@@ -123,6 +126,12 @@ class OutputSchemaProperties(unittest.TestCase):
     @given(st.lists(sleep_records(), max_size=30), st.integers(5, 90))
     def test_sleep_timing(self, sleep, nights) -> None:
         self.assert_typed_output_matches("get_sleep_timing", build_sleep_timing(nights, sleep))
+
+    @given(st.lists(workout_records(), max_size=30), st.integers(1, 90))
+    def test_workout_breakdown(self, workouts, days) -> None:
+        self.assert_typed_output_matches(
+            "get_workout_breakdown", build_workout_breakdown(days, workouts)
+        )
 
     @given(st.lists(recovery_records(), max_size=40), st.integers(7, 90))
     def test_baseline_check(self, recovery, baseline_days) -> None:

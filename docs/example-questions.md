@@ -38,6 +38,7 @@ Answers come from your own WHOOP data. This page shows no sample output; [Exampl
 |---|---|
 | "List my workouts from the last two weeks with sport, strain and average heart rate." | `get_recent_workouts` |
 | "How much time did I spend in each heart rate zone on my last workout?" | `get_recent_workouts`, then `get_workout` |
+| "What did my training look like over the last 30 days: time, strain and heart rate zones by sport?" | `get_workout_breakdown` |
 | "What was my day strain each day this week?" | `get_recent_cycles` |
 | "What max heart rate, height and weight does WHOOP have for me?" | `get_body_measurements` |
 
