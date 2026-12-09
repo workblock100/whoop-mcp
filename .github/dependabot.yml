@@ -8,8 +8,13 @@ updates:
       # The server is built on the mcp 1.x FastMCP API (pyproject pins mcp<2).
       - dependency-name: mcp
         update-types: ["version-update:semver-major"]
+  # Every action is pinned to a full commit SHA with its version in a comment (# v7.0.1);
+  # Dependabot moves the SHA and the comment together. "/" covers .github/workflows; the
+  # composite actions under .github/actions are listed separately.
   - package-ecosystem: github-actions
-    directory: /
+    directories:
+      - /
+      - /.github/actions/*
     schedule:
       interval: monthly
   - package-ecosystem: docker
