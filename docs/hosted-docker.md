@@ -16,6 +16,8 @@ A workflow publishes the image when a version tag such as `v0.2.0` is pushed. Ea
 
 Until the first release with that workflow, `docker pull` fails with "not found" or "denied". Meanwhile, build the same image from a clone with `docker build -t whoop-mcp .` and use `whoop-mcp` wherever this page says `ghcr.io/workblock100/whoop-mcp:0.2.0`.
 
+A build from the same commit gets the same base image and the same Python packages: the Dockerfile pins `python:3.15-slim` by digest, and pip installs only wheels whose versions and SHA-256 hashes are in [`requirements-lock.txt`](../requirements-lock.txt), dependencies of dependencies included. Dependabot proposes new digests and versions as pull requests.
+
 Pin a version tag for a server you rely on, so it changes only when you choose.
 
 ## What you need
@@ -79,6 +81,13 @@ docker logs whoop-mcp                   # a missing or bad setting is named here
 
 The image also has a Docker health check that requests `/health` inside the container every 30 seconds, so `docker ps` shows the container as `healthy` once the server answers, or `unhealthy` if it stops answering. Docker only reports this: `--restart unless-stopped` restarts the container when it exits, not when it is unhealthy.
 
+### Who the server runs as
+
+The server runs as the user `whoop`, user and group ID 10001, not as root. The container starts as root only to make `/data` and the token file in it that user's, because a volume can be mounted there owned by root: a host folder Docker created, a Fly.io volume, or a volume written by an older image that ran the server as root. [`docker-entrypoint.sh`](../docker-entrypoint.sh) then drops root for good, so the server has no root user or group ID and no capabilities, and can't gain any.
+
+- **A host folder instead of a named volume** (`-v /srv/whoop-mcp:/data`): the first start makes the folder and its `tokens.json` and `tokens.json.lock` owned by 10001:10001 on the host. Other files in it are left alone.
+- **To keep a host folder yours,** add `--user "$(id -u):$(id -g)"`. The entrypoint then changes nothing and the server runs with your IDs, so it can write only to a folder you can. A new named volume starts as a copy of the image's `/data`, which belongs to 10001, so use a host folder with this option.
+
 ## 3. Put it behind HTTPS
 
 Any reverse proxy or platform that terminates TLS works, as long as it serves the site on port 443, passes the request path and the `Host` header through unchanged and doesn't log full request paths: the connector secret is part of the path.
@@ -117,8 +126,8 @@ Treat the connector URL as a password: anyone holding it can read the linked acc
 
 ## Upgrade, rotate, remove
 
-- **Upgrade:** `docker pull` the new version tag, `docker rm -f whoop-mcp`, then run step 2 again with the new tag. The volume keeps WHOOP connected.
+- **Upgrade:** `docker pull` the new version tag, `docker rm -f whoop-mcp`, then run step 2 again with the new tag. The volume keeps WHOOP connected, also when an older image that ran the server as root wrote its token file.
 - **Rotate the secret:** put a new `MCP_SECRET` in the settings file, recreate the container as above, then remove the connector in claude.ai and add it again with the new URL.
 - **Remove everything:** `docker rm -f whoop-mcp && docker volume rm whoop-mcp-data` deletes the server and its tokens. Revoke the app's access in WHOOP too if you like.
 
-Sources: [Working with the Container registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry) (GitHub Docs), [Start containers automatically](https://docs.docker.com/engine/containers/start-containers-automatically/) (Docker docs), [Automatic HTTPS](https://caddyserver.com/docs/automatic-https), [log directive](https://caddyserver.com/docs/caddyfile/directives/log) and [reverse_proxy directive](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy) (Caddy docs), [proxy_set_header](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_set_header) (nginx docs), checked Dec 2026.
+Sources: [Working with the Container registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry) (GitHub Docs), [Start containers automatically](https://docs.docker.com/engine/containers/start-containers-automatically/) (Docker docs), [Secure installs](https://pip.pypa.io/en/stable/topics/secure-installs/) (pip docs), [Automatic HTTPS](https://caddyserver.com/docs/automatic-https), [log directive](https://caddyserver.com/docs/caddyfile/directives/log) and [reverse_proxy directive](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy) (Caddy docs), [proxy_set_header](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_set_header) (nginx docs), checked Dec 2026.
