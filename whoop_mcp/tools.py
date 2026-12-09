@@ -40,7 +40,7 @@ INSTRUCTIONS = (
     "regular sleep start and end times are."
 )
 
-READ_ONLY = ToolAnnotations(readOnlyHint=True, openWorldHint=True)
+READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=True)
 
 RECOVERY = "/developer/v2/recovery"
 SLEEP = "/developer/v2/activity/sleep"
@@ -288,22 +288,38 @@ def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_recovery_for_cycle(cycle_id: int) -> dict[str, Any]:
-        """Get the recovery record tied to a specific cycle id."""
+        """Get the recovery record tied to a specific cycle id.
+
+        Args:
+            cycle_id: A cycle id, from get_recent_cycles or get_today.
+        """
         return await whoop.request(f"{CYCLE}/{cycle_id}/recovery")
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_workout(workout_id: str) -> dict[str, Any]:
-        """Get full detail for a single workout by id (UUID)."""
+        """Get full detail for a single workout by id (UUID).
+
+        Args:
+            workout_id: A workout id, from get_recent_workouts.
+        """
         return await whoop.request(f"{WORKOUT}/{workout_id}")
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_sleep(sleep_id: str) -> dict[str, Any]:
-        """Get full detail for a single sleep activity by id (UUID)."""
+        """Get full detail for a single sleep activity by id (UUID).
+
+        Args:
+            sleep_id: A sleep id, from get_recent_sleep or get_today.
+        """
         return await whoop.request(f"{SLEEP}/{sleep_id}")
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_cycle(cycle_id: int) -> dict[str, Any]:
-        """Get full detail for a single cycle by id."""
+        """Get full detail for a single cycle by id.
+
+        Args:
+            cycle_id: A cycle id, from get_recent_cycles or get_today.
+        """
         return await whoop.request(f"{CYCLE}/{cycle_id}")
 
     @mcp.tool(annotations=READ_ONLY)
