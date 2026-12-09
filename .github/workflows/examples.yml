@@ -367,6 +367,13 @@ jobs:
           (off,) = [t for t in tomls if t.startswith("[plugins.")]
           config.write_text(installed_config + "\n" + off, encoding="utf-8")
           expect("plugin with the guide's [plugins...] table", server(home), enabled=False)
+          # The guide says the plugin's server takes no startup_timeout_sec.
+          longer = off.replace("enabled = false", "startup_timeout_sec = 60")
+          config.write_text(installed_config + "\n" + longer, encoding="utf-8")
+          if (got := server(home)) is not None and got["startup_timeout_sec"] is not None:
+              failures.append("the plugin's server now takes startup_timeout_sec; update the guide")
+          else:
+              print("ok: the plugin's server takes no startup_timeout_sec")
 
           config.write_text(installed_config, encoding="utf-8")
           run(home, "codex plugin remove whoop-mcp@whoop-mcp")
@@ -378,28 +385,3 @@ jobs:
           if failures:
               sys.exit("\n".join(failures))
           print(f"All Codex checks passed with {version}.")
-
-  hol-scanner-probe:
-    # TEMPORARY: measures the awesome-codex-plugins scanner score; removed before review.
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12"
-      - run: |
-          python -m pip install "plugin-scanner==3.61.0"
-          plugin-scanner scan . --format text || true
-          git clone -q https://github.com/hashgraph-online/awesome-codex-plugins "$RUNNER_TEMP/catalog"
-          git -C "$RUNNER_TEMP/catalog" checkout -q 6b51afdf67b4cbb7306fb5bdb3618a56ded9fd8b
-          bundle=$(python "$RUNNER_TEMP/catalog/scripts/prepare-plugin-scan.py" "$PWD" "$RUNNER_TEMP/bundle" workblock100 whoop-mcp "WHOOP MCP")
-          find "$bundle" -type f | sort
-          cat "$bundle/.codex-plugin/plugin.json"
-          plugin-scanner scan "$bundle" --format text || true
-          plugin-scanner scan "$bundle" --format json > "$RUNNER_TEMP/bundle.json" || true
-          jq -c '.. | objects | select(has("ruleId")) | {ruleId, severity, filePath, title, description}' "$RUNNER_TEMP/bundle.json" | sort -u
-          plugin-scanner scan . --format json > "$RUNNER_TEMP/source.json" || true
-          jq -c '.. | objects | select(has("ruleId")) | {ruleId, severity, filePath, title}' "$RUNNER_TEMP/source.json" | sort -u

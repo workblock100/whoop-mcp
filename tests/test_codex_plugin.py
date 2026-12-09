@@ -4,10 +4,11 @@ The plugin is the whole repository: plugin.json (an Agent Plugins 1.0.0 manifest
 reads first), mcp.json (the server it starts), skills/ and .codex-plugin/plugin.json, which Codex
 reads only for its `interface` (the name, descriptions and icon it shows) because plugin.json has
 no `extensions.com.openai`. .agents/plugins/marketplace.json makes the repository a marketplace,
-so `codex plugin marketplace add workblock100/whoop-mcp` works. The rules checked here are the
+so `codex plugin marketplace add workblock100/whoop-mcp` works. Most rules checked here are the
 ones Codex CLI 0.175.0 applies when it loads these files (codex-rs/core-plugins and
-codex-rs/codex-mcp in openai/codex). .github/workflows/examples.yml installs the plugin with the
-current Codex CLI and checks that its server and skill load.
+codex-rs/codex-mcp in openai/codex). The codex-cli job in .github/workflows/examples.yml installs
+the plugin with the current Codex CLI and checks that Codex lists its server and puts its skill
+in the model's prompt.
 """
 import ast
 import json
