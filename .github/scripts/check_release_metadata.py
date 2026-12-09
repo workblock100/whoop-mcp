@@ -55,10 +55,13 @@ def main() -> int:
     parser.add_argument("--dist", type=Path, help="directory of built wheels and sdists to check")
     args = parser.parse_args()
 
-    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    config = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    pyproject = config["project"]
     server = json.loads((ROOT / "server.json").read_text(encoding="utf-8"))
     init = (ROOT / "whoop_mcp" / "__init__.py").read_text(encoding="utf-8")
-    readme = (ROOT / pyproject["readme"]).read_text(encoding="utf-8")
+    # The PyPI description is built from this file by hatch-fancy-pypi-readme.
+    readme_name = config["tool"]["hatch"]["metadata"]["hooks"]["fancy-pypi-readme"]["fragments"][0]["path"]
+    readme = (ROOT / readme_name).read_text(encoding="utf-8")
     problems = []
 
     match = re.search(r'^__version__ = "([^"]+)"$', init, re.MULTILINE)
@@ -84,7 +87,7 @@ def main() -> int:
 
     name = server.get("name", "")
     if not has_mcp_name(readme, name):
-        problems.append(f"{pyproject['readme']} has no 'mcp-name: {name}' line")
+        problems.append(f"{readme_name} has no 'mcp-name: {name}' line")
     if args.dist:
         files = sorted(args.dist.glob("*.whl")) + sorted(args.dist.glob("*.tar.gz"))
         if not files:

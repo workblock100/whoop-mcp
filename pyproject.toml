@@ -1,12 +1,14 @@
 [build-system]
-requires = ["hatchling>=1.27"]
+requires = ["hatchling>=1.27", "hatch-fancy-pypi-readme>=25.1"]
 build-backend = "hatchling.build"
 
 [project]
 name = "mcp-whoop"
 version = "0.2.0"
 description = "Read-only MCP server for your WHOOP data: recovery, sleep, HRV, strain and workouts in Codex, Claude, Cursor and other MCP clients."
-readme = "README.md"
+# The PyPI description: README.md with its relative links made absolute, built by
+# hatch-fancy-pypi-readme (see [tool.hatch.metadata.hooks.fancy-pypi-readme] below).
+dynamic = ["readme"]
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
@@ -88,6 +90,32 @@ packages = ["whoop_mcp"]
 
 [tool.hatch.build.targets.sdist]
 include = ["whoop_mcp", "tests", "README.md", "LICENSE", "CHANGELOG.md", "SECURITY.md"]
+
+# README.md links to docs/, examples/ and LICENSE with relative paths, which work on GitHub but
+# not on pypi.org. The PyPI description is README.md with each relative Markdown link and image
+# rewritten to its absolute URL on main; README.md itself keeps the relative paths. Targets with
+# a scheme (https:, mailto:) and #fragments are left as they are. scripts/check_readme_links.py
+# checks the description in the built wheel and sdist in CI.
+[tool.hatch.metadata.hooks.fancy-pypi-readme]
+content-type = "text/markdown"
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.fragments]]
+path = "README.md"
+
+# Images: the raw file, which PyPI can show.
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '(!\[[^\]]*\])\((?![A-Za-z][A-Za-z0-9+.-]*:|#)([^)\s]+)\)'
+replacement = '\1(https://raw.githubusercontent.com/workblock100/whoop-mcp/main/\2)'
+
+# Folders (a trailing slash): GitHub's folder view.
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '\]\((?![A-Za-z][A-Za-z0-9+.-]*:|#)([^)\s]+)/\)'
+replacement = '](https://github.com/workblock100/whoop-mcp/tree/main/\1)'
+
+# Any other link: the file's page on GitHub.
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '\]\((?![A-Za-z][A-Za-z0-9+.-]*:|#)([^)\s]+)\)'
+replacement = '](https://github.com/workblock100/whoop-mcp/blob/main/\1)'
 
 [tool.mypy]
 files = ["whoop_mcp"]
