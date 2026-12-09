@@ -103,7 +103,8 @@ All notable changes to this project are listed here. The format follows
 
 ### Changed
 - Install instructions use the PyPI package: `uvx mcp-whoop` and `pipx install mcp-whoop` in the
-  README, client guides, one-click links, `.mcp.json` and `whoop-mcp config`.
+  README, docs, examples, one-click links, `.mcp.json`, the Claude Desktop extension's setup steps
+  and `whoop-mcp config`. The README keeps the GitHub form for installing from source.
 - `days` out of range is now an error with a clear message instead of a silent clamp: the list tools
   (`get_recent_recovery`, `_sleep`, `_workouts`, `_cycles`) reject values below 1, and `get_trends`
   rejects values below 1 or above 90 (#47, by jeanluyac-sketch).

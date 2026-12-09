@@ -252,7 +252,7 @@ If you prefer pipx: `pipx install mcp-whoop`, then use `whoop-mcp` (or its full 
 
 ### The first start is slow or times out
 
-**Cause:** on first run, uv downloads the source, builds it and installs the dependencies (and Python, if needed). Some clients stop waiting before that's done. Codex, for example, waits 10 seconds by default.
+**Cause:** on first run, uv downloads and installs the package and its dependencies (and Python, if needed). Some clients stop waiting before that's done. Codex, for example, waits 10 seconds by default.
 
 **Fix:** run the server once in a terminal so uv caches it: `uvx mcp-whoop --version` should print `whoop-mcp <version>`. Then restart the client. For Codex you can also add `startup_timeout_sec = 30` under `[mcp_servers.whoop]` ([Codex guide](clients/codex.md)).
 

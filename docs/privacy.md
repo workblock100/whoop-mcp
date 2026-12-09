@@ -53,7 +53,7 @@ Your MCP client may keep its own logs and chat history, including tool results, 
 ## Delete everything
 
 ```bash
-uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp logout --all
+uvx mcp-whoop logout --all
 ```
 
 This deletes `tokens.json`, `credentials.json` and the lock file; without `--all` it keeps `credentials.json` ([`whoop_mcp/cli.py`](../whoop_mcp/cli.py) `cmd_logout`). It doesn't revoke access at WHOOP or remove the empty config folder. The [FAQ's removal steps](faq.md#how-do-i-remove-it) cover the WHOOP side, your client and hosted deployments. Tool results already sent to a model provider are under that provider's control.
