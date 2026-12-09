@@ -35,6 +35,7 @@ def expected_files() -> set[str]:
         manifest["server"]["entry_point"],
     }
     files |= {p.relative_to(ROOT).as_posix() for p in (ROOT / "whoop_mcp").glob("*.py")}
+    files.add("whoop_mcp/py.typed")  # PEP 561 marker: the package ships type hints
     return files
 
 
