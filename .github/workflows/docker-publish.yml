@@ -114,7 +114,7 @@ jobs:
             -v whoop-ci-data:/data -p 127.0.0.1:8083:8080 whoop-mcp:ci
 
           for name in no-volume bind-mount as-user; do
-            # The image's HEALTHCHECK requests /health inside the container every 30 s.
+            # Wait for the image's own HEALTHCHECK, which requests /health inside the container.
             for _ in $(seq 60); do
               health=$(docker inspect -f '{{.State.Health.Status}}' "$name")
               [ "$health" = starting ] || break
