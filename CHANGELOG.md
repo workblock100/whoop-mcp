@@ -100,6 +100,16 @@ All notable changes to this project are listed here. The format follows
 - PyPI metadata: documentation and source links, keywords, classifiers and a `py.typed` marker.
 - Tests: tool contract tests for the local, demo and hosted servers, WHOOP client edge cases,
   Hypothesis property tests for demo mode, and tests for paths CI coverage missed.
+- `get_sleep_stages` tool: minutes of light, deep (slow wave), REM and awake for each of the last 1
+  to 90 main sleeps and on average, with each stage's share of time in bed, sleep cycles,
+  disturbances and sleep efficiency. Naps and unscored sleeps are left out and counted.
+- `WHOOP_MCP_LOG=info` or `debug` turns on logging to stderr: tool calls, token refreshes, hosted
+  sign-in steps and, at `debug`, each WHOOP request. Tokens, secrets and codes are scrubbed from
+  every line. See "Turn on debug logs" in `docs/troubleshooting.md`.
+- The bug report and setup-question forms ask for the mode, client, OS and `doctor --json` output,
+  and warn against pasting tokens, the Client Secret or a connector URL.
+- The PyPI description gets absolute GitHub links at build time, so the README's links work on
+  pypi.org; CI checks the built wheel and sdist for relative links.
 
 ### Changed
 - Install instructions use the PyPI package: `uvx mcp-whoop` and `pipx install mcp-whoop` in the
@@ -107,7 +117,12 @@ All notable changes to this project are listed here. The format follows
   and `whoop-mcp config`. The README keeps the GitHub form for installing from source.
 - `days` out of range is now an error with a clear message instead of a silent clamp: the list tools
   (`get_recent_recovery`, `_sleep`, `_workouts`, `_cycles`) reject values below 1, and `get_trends`
-  rejects values below 1 or above 90 (#47, by jeanluyac-sketch).
+  rejects values below 1 or above 90 (#47, by jeanluyac-sketch). The other summary tools now do the
+  same, with an error that names the tool, the argument and its range.
+- `get_trends`, `get_strain_vs_next_night` and `get_weekly_summary` read their collections at the
+  same time instead of one after another, with at most 4 WHOOP requests in flight at once.
+- `whoop-mcp doctor` (and `doctor --json`) reports whether the token and credential files are
+  private, and any setting it ignored.
 - Every tool's annotations say `destructiveHint: false` explicitly, as some clients treat a missing
   hint as true.
 - Demo mode shows a record only once its `updated_at` has passed.
@@ -147,7 +162,7 @@ All notable changes to this project are listed here. The format follows
   unshared, instead of being made private after they are created.
 - Hosted mode's setup form refuses oversized bodies before it checks the secret.
 - The token file is the source of truth: each process re-reads it when it changes, a refresh holds
-  a lock file on macOS and Linux, a cancelled tool call can't lose a new refresh token, and a
+  a lock file (on Windows too), a cancelled tool call can't lose a new refresh token, and a
   refresh reply without a refresh token keeps the current one.
 - On Windows, `tokens.json` and `credentials.json` get an access list that lets only your account
   and SYSTEM open them.
@@ -159,6 +174,15 @@ All notable changes to this project are listed here. The format follows
   pages can't be framed, and an `MCP_SECRET` containing `{` or `}` is refused.
 - Error messages quote at most 300 printable characters of WHOOP's reply, with tokens, the code
   and the client secret blanked out.
+- `get_sleep`, `get_workout`, `get_cycle` and `get_recovery_for_cycle` check the id's format before
+  any request, and the WHOOP client refuses a path with `?`, `#`, `%` or `..`, so an id can't reach
+  another API path.
+- Hosted mode answers MCP requests only for `PUBLIC_URL`'s host (plus `EXTRA_ALLOWED_HOSTS`), which
+  stops DNS rebinding, and refuses an `MCP_SECRET` with fewer than 8 different characters.
+- In local mode on macOS and Linux, an existing `tokens.json` or `credentials.json` that others can
+  read is made private when it is loaded, or a warning says how to fix it. A relative
+  `WHOOP_MCP_HOME`, `XDG_CONFIG_HOME` or `APPDATA` is ignored.
+- Every GitHub Action is pinned by commit, and checkouts don't keep the job's token.
 
 ## [0.1.0] - 2026-06-05
 

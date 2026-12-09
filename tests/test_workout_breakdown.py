@@ -197,13 +197,25 @@ class WorkoutBreakdownToolTests(unittest.TestCase):
         self.assertEqual(out["unscored_skipped"], 1)
         self.assertEqual(set(out["by_sport"]), {"running", "cycling"})
 
-    def test_days_are_clamped_and_the_default_is_30(self):
-        for args, days in (({"days": 0}, 1), ({"days": 500}, 90), ({}, 30)):
+    def test_days_take_1_to_90_and_the_default_is_30(self):
+        for args, days in (({"days": 1}, 1), ({"days": 90}, 90), ({}, 30)):
             with self.subTest(args=args):
                 out, fake = self.run_tool({}, args)
                 self.assertEqual(out["window_days"], days)
                 self.assertEqual(self.window(fake), timedelta(days=days))
                 self.assertIsNotNone(out["message"])
+
+    def test_days_outside_1_to_90_are_refused_before_any_call(self):
+        for days in (0, -3, 91, 500):
+            with self.subTest(days=days), tempfile.TemporaryDirectory() as tmp:
+                mcp, fake = make_server(tmp, {})
+                with self.assertRaises(Exception) as ctx:
+                    asyncio.run(mcp.call_tool("get_workout_breakdown", {"days": days}))
+                self.assertIn(
+                    f"get_workout_breakdown takes days from 1 to 90; got {days}.",
+                    str(ctx.exception),
+                )
+                self.assertEqual(fake.calls, [])
 
     def test_reads_at_most_days_times_three_plus_ten_records(self):
         records = [workout(day) for day in range(20)]

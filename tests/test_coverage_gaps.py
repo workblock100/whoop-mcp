@@ -310,7 +310,7 @@ class LogoutWithoutFileLocksTests(CliTestCase):
         self.lock.touch()
 
     def test_windows_removes_a_leftover_lock_file(self):
-        # Refreshes take no file lock on Windows, so a lock file there is only a leftover.
+        # Without fcntl (as on Windows), logout still removes the lock file once it is free.
         with patch.object(cli, "fcntl", None):
             status, err = self.run_cli("logout")
             self.assertEqual(status, 0)

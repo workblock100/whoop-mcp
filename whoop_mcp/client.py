@@ -7,35 +7,53 @@ token). The latest token is persisted to disk so restarts don't lose auth.
 Several processes can share one token file (each MCP client starts its own
 local server), so the file, not memory, is the source of truth: the store
 re-reads it when it changes, and refreshes hold a lock on a sibling `.lock`
-file (POSIX) so two processes never spend the same refresh token.
+file (flock on POSIX, msvcrt.locking on Windows) so two processes never spend the
+same refresh token.
 """
 from __future__ import annotations
 
 import asyncio
 import contextlib
+import errno
 import json
 import os
+import re
+import sys
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
 
 import httpx
 
+from . import log
 from .config import write_private_json
 
-try:  # POSIX only; on Windows the in-process lock and file re-reads still apply.
+try:  # POSIX: refreshes lock the `.lock` file with flock
     import fcntl
 except ImportError:  # pragma: no cover - Windows
     fcntl = None  # type: ignore[assignment]
+
+if sys.platform == "win32":  # Windows: refreshes lock its first byte with msvcrt.locking
+    import msvcrt
 
 WHOOP_API_BASE = "https://api.prod.whoop.com"
 TOKEN_URL = f"{WHOOP_API_BASE}/oauth/oauth2/token"
 AUTH_URL = f"{WHOOP_API_BASE}/oauth/oauth2/auth"
 
+# A WHOOP API path: /-separated segments of RFC 3986 unreserved characters, so nothing in it
+# reads as a host, query, fragment or percent-escape.
+API_PATH = re.compile(r"(?:/[A-Za-z0-9._~-]+)+")
+
 # WHOOP caps collection pages at 25 records.
 MAX_PAGE_SIZE = 25
+
+# Most WHOOP API requests in flight at once, from all tool calls together. WHOOP publishes
+# limits of 100 requests a minute and 10,000 a day
+# (https://developer.whoop.com/docs/developing/rate-limiting/). Summary tools read their
+# collections side by side; this keeps a burst to a few requests, however many calls overlap.
+MAX_CONCURRENT_REQUESTS = 4
 
 # Longest piece of a WHOOP error reply quoted in an exception message.
 MAX_ERROR_DETAIL = 300
@@ -94,6 +112,38 @@ def _json_object(resp: httpx.Response) -> dict[str, Any] | None:
     return data if isinstance(data, dict) else None
 
 
+def _try_lock(fd: int) -> bool:
+    """Take the exclusive refresh lock on `fd` without waiting: False if another holds it.
+
+    Raises OSError when the file system can't lock files. On Windows the lock covers the
+    file's first byte: msvcrt.locking starts at the file position, and nothing moves it from 0.
+    """
+    if sys.platform == "win32":
+        try:
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+        except OSError as exc:
+            if exc.errno == errno.EACCES:  # a locking violation: another descriptor holds it
+                return False
+            raise
+        return True
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return False
+    return True
+
+
+def _unlock(fd: int) -> None:
+    """Release a lock `_try_lock` took, before `fd` is closed.
+
+    Closing the descriptor releases an flock at once. Windows releases a closed file's locks
+    when it gets round to it, and its docs say to unlock before closing.
+    """
+    if sys.platform == "win32":
+        with contextlib.suppress(OSError):  # closing the descriptor still releases it
+            msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+
+
 def _consume_exception(task: asyncio.Task) -> None:
     """Mark a refresh task's exception as seen; its callers already got it, if any were left."""
     if not task.cancelled():
@@ -124,6 +174,7 @@ class TokenStore:
         except (OSError, ValueError):
             data = {}
         self._cache = data if isinstance(data, dict) else {}
+        log.register_tokens(self._cache)
 
     def _reload_if_changed(self) -> None:
         """Pick up tokens another process wrote since this one last read or wrote the file.
@@ -149,6 +200,7 @@ class TokenStore:
     async def update(self, **fields: Any) -> None:
         async with self._lock:
             self._reload_if_changed()
+            log.register_tokens(fields)
             self._cache.update(fields)
             self._save()
 
@@ -169,14 +221,14 @@ class TokenStore:
 
     @contextlib.asynccontextmanager
     async def refresh_lock(self) -> AsyncIterator[None]:
-        """Hold an exclusive lock on `<token file>.lock` while refreshing (POSIX).
+        """Hold an exclusive lock on `<token file>.lock` while refreshing.
 
         WHOOP accepts a refresh token once; a second process refreshing with the same token
-        would fail. Polls a non-blocking flock so the event loop stays free and a cancelled
-        wait leaves nothing behind.
+        would fail. Polls a non-blocking lock (flock on POSIX, msvcrt.locking on Windows) so
+        the event loop stays free and a cancelled wait leaves nothing behind.
         """
         fd = None
-        if fcntl is not None:
+        if fcntl is not None or sys.platform == "win32":
             flags = os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)
             try:
                 fd = os.open(f"{self.path}.lock", flags, 0o600)
@@ -185,20 +237,21 @@ class TokenStore:
         if fd is None:
             yield
             return
+        locked = False
         try:
             deadline = time.monotonic() + REFRESH_LOCK_TIMEOUT
             while True:
                 try:
-                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    locked = _try_lock(fd)
+                except OSError:  # no file locks on this file system: go ahead unlocked
                     break
-                except BlockingIOError:
-                    if time.monotonic() >= deadline:
-                        break
-                    await asyncio.sleep(0.05)
-                except OSError:  # no flock on this filesystem: go ahead unlocked
+                if locked or time.monotonic() >= deadline:
                     break
+                await asyncio.sleep(0.05)
             yield
         finally:
+            if locked:
+                _unlock(fd)
             os.close(fd)  # closing the descriptor releases the lock
 
 
@@ -211,6 +264,7 @@ class WhoopClient:
         bootstrap_refresh_token: str | None = None,
         auth_hint: str = "Visit /auth to complete the WHOOP OAuth flow first.",
     ):
+        log.register_secret(client_secret, bootstrap_refresh_token)
         self.client_id = client_id
         self.client_secret = client_secret
         self.store = token_store
@@ -218,6 +272,7 @@ class WhoopClient:
         self.auth_hint = auth_hint
         self._http = httpx.AsyncClient(timeout=30.0)
         self._refresh_task: asyncio.Task[str] | None = None
+        self._slots: tuple[asyncio.AbstractEventLoop, asyncio.Semaphore] | None = None
 
     async def aclose(self) -> None:
         await self._http.aclose()
@@ -228,6 +283,8 @@ class WhoopClient:
         Every failure, a network one included, raises WhoopAuthError, so a sign-in page can
         show its error instead of failing with a server error.
         """
+        log.register_secret(code, rotating=True)
+        started = time.perf_counter()
         try:
             resp = await self._http.post(
                 TOKEN_URL,
@@ -246,6 +303,8 @@ class WhoopClient:
             raise WhoopAuthError(
                 f"Token exchange failed: could not reach WHOOP ({type(exc).__name__})."
             ) from None
+        log.logger.info("sign-in: WHOOP answered the code exchange with %d in %s",
+                        resp.status_code, log.since(started))
         if resp.status_code >= 400:
             detail = _error_detail(resp, code, self.client_secret)
             raise WhoopAuthError(f"Token exchange failed: {resp.status_code} {detail}")
@@ -300,12 +359,15 @@ class WhoopClient:
             tokens = await self.store.get()
             access = self._usable_access(tokens)
             if access:
+                log.logger.info("token refresh: another process refreshed first; using its token")
                 return access
 
             refresh_token = tokens.get("refresh_token") or self.bootstrap_refresh_token
             if not refresh_token:
                 raise WhoopAuthError(f"No refresh token. {self.auth_hint}")
 
+            log.logger.info("token refresh: started")
+            started = time.perf_counter()
             resp = await self._http.post(
                 TOKEN_URL,
                 data={
@@ -316,6 +378,9 @@ class WhoopClient:
                     "scope": "offline",
                 },
                 headers={"Content-Type": "application/x-www-form-urlencoded"},
+            )
+            log.logger.info(
+                "token refresh: WHOOP answered %d in %s", resp.status_code, log.since(started)
             )
             if resp.status_code >= 400:
                 detail = _error_detail(resp, refresh_token, self.client_secret)
@@ -329,7 +394,19 @@ class WhoopClient:
                     f"Refresh failed: WHOOP's {resp.status_code} reply held no access token."
                 )
             await self._persist_tokens(data, previous_refresh_token=refresh_token)
+            log.logger.info(
+                "token refresh: finished, %s",
+                "new tokens saved" if data.get("refresh_token") else "new access token saved",
+            )
             return data["access_token"]
+
+    def _request_slots(self) -> asyncio.Semaphore:
+        """The semaphore that caps requests in flight. One per event loop, since a semaphore
+        that has made a caller wait can't be used from another loop."""
+        loop = asyncio.get_running_loop()
+        if self._slots is None or self._slots[0] is not loop:
+            self._slots = (loop, asyncio.Semaphore(MAX_CONCURRENT_REQUESTS))
+        return self._slots[1]
 
     async def _access_token(self) -> str:
         access = self._usable_access(await self.store.get())
@@ -343,20 +420,28 @@ class WhoopClient:
         params: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Authenticated GET against the WHOOP API. Retries once on 401 by forcing refresh."""
-        if not path.startswith("/"):
-            # Without the slash the path would run into the host part of the URL, and the
-            # bearer token could go to another server.
-            raise ValueError(f"WHOOP API paths start with '/', got {path[:40]!r}")
+        if not API_PATH.fullmatch(path) or {".", ".."} & set(path.split("/")):
+            # Without the leading slash the path would run into the host part of the URL, and
+            # the bearer token could go to another server. A ?, #, % or a . or .. segment would
+            # let an id the tools didn't check add a query or reach another WHOOP endpoint.
+            raise ValueError(
+                "WHOOP API paths are /-separated segments of letters, digits and -._~ "
+                f"(no . or .. segment); got {path[:40]!r}"
+            )
         url = f"{WHOOP_API_BASE}{path}"
         clean_params = {k: v for k, v in (params or {}).items() if v is not None}
 
         for attempt in range(2):
             access = await self._access_token()
-            resp = await self._http.get(
-                url,
-                params=clean_params,
-                headers={"Authorization": f"Bearer {access}"},
-            )
+            started = time.perf_counter()
+            async with self._request_slots():
+                resp = await self._http.get(
+                    url,
+                    params=clean_params,
+                    headers={"Authorization": f"Bearer {access}"},
+                )
+            log.logger.debug("GET %s params=%s -> %d in %s",
+                             path, clean_params, resp.status_code, log.since(started))
             if resp.status_code == 401 and attempt == 0:
                 # Another process may already have replaced this token; keep its newer one.
                 await self.store.discard_access_token(access)
@@ -407,9 +492,41 @@ class WhoopClient:
             data = await self.page(path, start, end, MAX_PAGE_SIZE, token)
             records.extend(data.get("records", []))
             token = data.get("next_token")
+            log.logger.debug("paging %s: %d records so far, %s",
+                             path, len(records), "more pages" if token else "last page")
             if not token:
                 break
+        if token:
+            log.logger.debug("paging %s: stopped at the %d-record cap", path, max_records)
         return records[:max_records]
+
+    async def collect_all(
+        self, paths: Sequence[str], start: str, end: str, max_records: int = 200
+    ) -> list[list[dict[str, Any]]]:
+        """collect() each path over the same window at once; the lists come back in path order.
+
+        Fails as collecting them one after another would: with the error of the first path, in
+        order, whose collect fails. The paths after a failed one are cancelled at once, and no
+        task is left running when this returns or raises.
+        """
+        tasks = [
+            asyncio.create_task(self.collect(path, start, end, max_records)) for path in paths
+        ]
+
+        def stop_later(done: asyncio.Task[list[dict[str, Any]]]) -> None:
+            # One after another, the paths after a failed one would never have been read.
+            if not done.cancelled() and done.exception() is not None:
+                for task in tasks[tasks.index(done) + 1 :]:
+                    task.cancel()
+
+        for task in tasks:
+            task.add_done_callback(stop_later)
+        try:
+            return [await task for task in tasks]
+        finally:
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
 
     def authorize_url(self, redirect_uri: str, state: str, scopes: list[str] | None = None) -> str:
         params = {

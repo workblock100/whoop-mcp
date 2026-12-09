@@ -121,6 +121,7 @@ More: [example questions](docs/example-questions.md) grouped by theme, and a [pr
 | `get_sleep_debt(nights)` | WHOOP's sleep need against hours asleep, night by night, with hours short, up to 90 nights |
 | `get_baseline_check(baseline_days)` | The latest recovery score, HRV, resting HR, SpO2 and skin temp against your own previous 7 to 90 days. Not a medical alert |
 | `get_sleep_timing(nights)` | Average and spread of your local sleep start and wake times, 5 to 90 nights |
+| `get_sleep_stages(nights)` | Minutes of light, deep (slow wave), REM and awake per night and on average, with each stage's share of time in bed, up to 90 nights |
 | `get_workout_breakdown(days)` | Workouts by sport: count, minutes, strain, kilojoules and time in each heart rate zone, with totals, up to 90 days |
 | `get_recent_recovery`, `get_recent_sleep`, `get_recent_cycles`, `get_recent_workouts` | Raw records, one page of up to 25 per call, with `next_token` for the next page |
 | `get_recovery_for_cycle`, `get_cycle`, `get_sleep`, `get_workout` | One record by id |

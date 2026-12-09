@@ -22,8 +22,8 @@ The latest release and `main` receive security fixes.
   owner-only permissions: mode 0600 on macOS and Linux, and on Windows an access list that lets only the
   user's account and SYSTEM open the file (set where the file system supports access lists).
 - **Token file.** The token file is the source of truth: each server process re-reads it when it
-  changes, before using or updating it, and on macOS and Linux a refresh also holds a lock file, so
-  two processes don't refresh with the same refresh token.
+  changes, before using or updating it, and a refresh also holds a lock file (on Windows, macOS and
+  Linux), so two processes don't refresh with the same refresh token.
 - **No credentials in the repo.** Every user registers their own WHOOP developer app. CI scans the
   pinned dependencies with `pip-audit` on every push and weekly.
 - **Local mode** listens only on loopback during the one-time sign-in: `127.0.0.1`, and `::1` as well

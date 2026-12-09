@@ -8,8 +8,8 @@ WhoopClient and calls the tools through FastMCP.
 
 The golden files in tests/golden/ hold each case's text content as the server returned it
 before the summary tools had output types (main at 6512629), so the tests can show that adding
-the types left the text unchanged. The get_workout_breakdown files hold its text as it was when
-the tool was added.
+the types left the text unchanged. The get_workout_breakdown and get_sleep_stages files hold
+each tool's text as it was when the tool was added.
 """
 from __future__ import annotations
 
@@ -271,6 +271,8 @@ CASES: tuple[tuple[str, str, str, dict[str, Any]], ...] = (
     ("full_sleep_timing_14", "full", "get_sleep_timing", {"nights": 14}),
     ("full_workout_breakdown_30", "full", "get_workout_breakdown", {"days": 30}),
     ("full_workout_breakdown_7", "full", "get_workout_breakdown", {"days": 7}),
+    ("full_sleep_stages_14", "full", "get_sleep_stages", {"nights": 14}),
+    ("full_sleep_stages_3", "full", "get_sleep_stages", {"nights": 3}),
     ("full_today", "full", "get_today", {}),
     ("short_trends", "short", "get_trends", {}),
     ("short_strain", "short", "get_strain_vs_next_night", {}),
@@ -279,6 +281,7 @@ CASES: tuple[tuple[str, str, str, dict[str, Any]], ...] = (
     ("short_baseline", "short", "get_baseline_check", {}),
     ("short_sleep_timing", "short", "get_sleep_timing", {}),
     ("short_workout_breakdown", "short", "get_workout_breakdown", {}),
+    ("short_sleep_stages", "short", "get_sleep_stages", {}),
     ("short_today", "short", "get_today", {}),
     ("empty_trends", "empty", "get_trends", {}),
     ("empty_strain", "empty", "get_strain_vs_next_night", {}),
@@ -287,6 +290,7 @@ CASES: tuple[tuple[str, str, str, dict[str, Any]], ...] = (
     ("empty_baseline", "empty", "get_baseline_check", {}),
     ("empty_sleep_timing", "empty", "get_sleep_timing", {}),
     ("empty_workout_breakdown", "empty", "get_workout_breakdown", {}),
+    ("empty_sleep_stages", "empty", "get_sleep_stages", {}),
     ("empty_today", "empty", "get_today", {}),
     ("errors_today", "errors", "get_today", {}),
 )
@@ -299,6 +303,7 @@ SUMMARY_TOOLS = (
     "get_baseline_check",
     "get_sleep_timing",
     "get_workout_breakdown",
+    "get_sleep_stages",
     "get_today",
 )
 

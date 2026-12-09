@@ -24,6 +24,12 @@ def read_json(name):
 
 MANIFEST = read_json("manifest.json")
 PYPROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+# The files the PyPI description is built from (hatch-fancy-pypi-readme in pyproject.toml).
+README_FILES = [
+    fragment["path"]
+    for fragment in PYPROJECT["tool"]["hatch"]["metadata"]["hooks"]["fancy-pypi-readme"]["fragments"]
+    if "path" in fragment
+]
 WHOOP_ENTRY = read_json(".mcp.json")["mcpServers"]["whoop"]
 
 
@@ -71,7 +77,7 @@ class ManifestTests(unittest.TestCase):
             "manifest.json",
             MANIFEST["icon"],
             "pyproject.toml",
-            PYPROJECT["project"]["readme"],  # uv builds the project, which reads these two
+            *README_FILES,  # uv builds the project, which reads these and the license files
             *PYPROJECT["project"]["license-files"],
             "whoop_mcp",
             MANIFEST["server"]["entry_point"].split("/")[0],

@@ -6,7 +6,6 @@ The fake token endpoint below behaves the same way. Synthetic tokens only.
 """
 import asyncio
 import json
-import os
 import tempfile
 import time
 import unittest
@@ -148,7 +147,6 @@ class TokenRotationTests(unittest.TestCase):
         self.assertEqual(server.api_tokens, ["at-1", "at-2"])
         self.assertEqual(self.saved()["refresh_token"], "rt-2")
 
-    @unittest.skipUnless(os.name == "posix", "the cross-process refresh lock uses flock")
     def test_two_processes_refreshing_at_once_spend_the_token_once(self):
         self.seed(expires_in=-10)
         server = RotatingWhoop(delay=0.2)
