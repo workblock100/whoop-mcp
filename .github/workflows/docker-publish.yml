@@ -3,7 +3,9 @@ name: Docker image
 # Builds the hosted-mode image from the Dockerfile for linux/amd64 and linux/arm64.
 #
 # Pull requests only build it: the build job never logs in to a registry, its token has no
-# packages permission, and build-push-action runs with push: false.
+# packages permission, and build-push-action runs with push: false. It then starts the amd64
+# image three ways (no volume, a root-owned bind mount, --user with a named volume) and checks
+# that each answers /health and that the server process isn't root.
 # A version tag such as v0.2.0 builds it again and pushes ghcr.io/workblock100/whoop-mcp:0.2.0
 # and :latest (pre-release tags such as v0.3.0-rc.1 get only their own tag), signed in with the
 # workflow's GITHUB_TOKEN, then a signed GitHub build provenance attestation for the pushed image
@@ -14,7 +16,6 @@ on:
   pull_request:
   push:
     tags: ["v*"]
-    branches: [container-hardening]  # TEMPORARY
 
 permissions:
   contents: read
@@ -31,18 +32,6 @@ env:
     org.opencontainers.image.licenses=MIT
 
 jobs:
-  lock-temp:  # TEMPORARY
-    if: github.event_name == 'push' && github.ref == 'refs/heads/container-hardening'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: python3 -m pip install uv==0.13.13
-      - run: uv pip compile requirements.txt --universal --python-version 3.15 --generate-hashes -o requirements-lock.txt
-      - run: cat requirements-lock.txt | base64 -w0; echo
-      - run: cat requirements-lock.txt
-
   build:
     name: Build amd64 and arm64 (no push)
     if: github.event_name == 'pull_request'
@@ -51,6 +40,29 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The image installs requirements-lock.txt; the test workflows and local setups install
+      # requirements.txt. Dependabot's pip entry covers both; this catches a hand edit to one.
+      - name: Check requirements-lock.txt has the versions requirements.txt pins
+        shell: python
+        run: |
+          import re
+          import sys
+
+          def pins(path):
+              found = {}
+              for line in open(path, encoding="utf-8"):
+                  match = re.match(r"([A-Za-z0-9._-]+)(\[[^]]*\])?==([^\s;\\]+)", line)
+                  if match:
+                      found[re.sub(r"[-_.]+", "-", match[1]).lower()] = match[3]
+              return found
+
+          locked = pins("requirements-lock.txt")
+          wrong = [(n, v) for n, v in pins("requirements.txt").items() if locked.get(n) != v]
+          for name, version in wrong:
+              print(f"::error file=requirements-lock.txt::{name}: requirements.txt pins "
+                    f"{version}, requirements-lock.txt has {locked.get(name)}. Regenerate it "
+                    "with the uv pip compile command at its top.")
+          sys.exit(1 if wrong else 0)
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
           platforms: arm64
@@ -74,6 +86,69 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           annotations: ${{ steps.meta.outputs.annotations }}
+      - name: Build the amd64 image again into Docker, for the checks below
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: whoop-mcp:ci
+      - name: Start the image three ways and check /health and the server's user
+        run: |
+          set -euo pipefail
+          settings=(-e WHOOP_CLIENT_ID=ci-client-id -e WHOOP_CLIENT_SECRET=ci-client-secret
+                    -e PUBLIC_URL=https://whoop.example.com -e MCP_SECRET="$(openssl rand -hex 32)")
+
+          # A root-owned folder with a root-only tokens.json, as a bind mount Docker creates, a
+          # Fly.io volume or a volume written by the image when it ran as root would be.
+          data="$RUNNER_TEMP/root-owned-data"
+          sudo mkdir -m 0755 "$data"
+          echo '{}' | sudo tee "$data/tokens.json" > /dev/null
+          sudo chmod 0600 "$data/tokens.json"
+          sudo touch "$data/not-the-servers.txt"
+
+          docker run -d --name no-volume "${settings[@]}" -p 127.0.0.1:8081:8080 whoop-mcp:ci
+          docker run -d --name bind-mount "${settings[@]}" -v "$data:/data" \
+            -p 127.0.0.1:8082:8080 whoop-mcp:ci
+          docker run -d --name as-user --user 10001:10001 "${settings[@]}" \
+            -v whoop-ci-data:/data -p 127.0.0.1:8083:8080 whoop-mcp:ci
+
+          for name in no-volume bind-mount as-user; do
+            # The image's HEALTHCHECK requests /health inside the container every 30 s.
+            for _ in $(seq 60); do
+              health=$(docker inspect -f '{{.State.Health.Status}}' "$name")
+              [ "$health" = starting ] || break
+              sleep 2
+            done
+            echo "$name: $health"
+            [ "$health" = healthy ]
+          done
+
+          for port in 8081 8082 8083; do
+            [ "$(curl -fsS "http://127.0.0.1:$port/health")" = '{"ok":true}' ]
+          done
+
+          # PID 1 is the server itself: no user ID, group ID or effective capability of root.
+          for name in no-volume bind-mount as-user; do
+            status=$(docker exec "$name" cat /proc/1/status)
+            echo "$name:"
+            grep -E '^(Name|Uid|Gid|Groups|CapEff|NoNewPrivs):' <<< "$status"
+            grep -qE '^Uid:\s+10001\s+10001\s+10001\s+10001$' <<< "$status"
+            grep -qE '^Gid:\s+10001\s+10001\s+10001\s+10001$' <<< "$status"
+            grep -qE '^CapEff:\s+0+$' <<< "$status"
+          done
+
+          # The entrypoint gave the server's user the folder and the token file, and nothing else.
+          [ "$(sudo stat -c %u:%g "$data")" = 10001:10001 ]
+          [ "$(sudo stat -c %u:%g "$data/tokens.json")" = 10001:10001 ]
+          [ "$(sudo stat -c %u:%g "$data/not-the-servers.txt")" = 0:0 ]
+      - name: Server output, if a check failed
+        if: failure()
+        run: |
+          for name in no-volume bind-mount as-user; do
+            echo "== $name"
+            docker logs "$name" 2>&1 || true
+          done
 
   publish:
     name: Build and push to GHCR
