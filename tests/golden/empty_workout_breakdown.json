@@ -1,0 +1,16 @@
+{
+  "window_days": 30,
+  "unscored_skipped": 0,
+  "totals": {
+    "count": 0,
+    "total_minutes": null,
+    "avg_minutes": null,
+    "total_strain": null,
+    "avg_strain": null,
+    "total_kilojoule": null,
+    "zone_minutes": null
+  },
+  "by_sport": {},
+  "message": "No scored workouts in the last 30 days, so there is nothing to break down. Try a longer window.",
+  "how_to_read": "by_sport has one entry per sport (WHOOP's sport_name, 'unknown' when missing), most workouts first; totals covers every sport. Minutes run from each workout's start to its end. Strain is each workout's own strain on WHOOP's 0-21 scale: avg_strain is the average per workout, and total_strain adds them up, which is not WHOOP's day strain. total_kilojoule adds up the workouts' kilojoule values. zone_minutes adds up the minutes in each of WHOOP's heart rate zones, zone_zero to zone_five, from each workout's zone_durations, so it need not match total_minutes. Each total and average leaves out workouts that lack that value, and is null when none has it. Unscored workouts are left out and counted in unscored_skipped."
+}

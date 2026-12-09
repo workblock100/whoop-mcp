@@ -8,7 +8,8 @@ WhoopClient and calls the tools through FastMCP.
 
 The golden files in tests/golden/ hold each case's text content as the server returned it
 before the summary tools had output types (main at 6512629), so the tests can show that adding
-the types left the text unchanged.
+the types left the text unchanged. The get_workout_breakdown files hold its text as it was when
+the tool was added.
 """
 from __future__ import annotations
 
@@ -49,10 +50,10 @@ def history(days: int) -> dict[str, list[dict[str, Any]]]:
     """Cycles, sleeps (with naps), recoveries and workouts for the `days` days up to NOW.
 
     Values follow simple patterns so every summary has something to say: integers and
-    fractions both appear, a few records are unscored, one night has no timezone_offset and
-    one is in another zone, one workout has no sport_name, the oldest recovery has no SpO2 or
-    skin temperature, and the newest recovery is calibrating, with a low HRV and a high resting
-    heart rate.
+    fractions both appear, a few records are unscored (a walk every twelfth day among them),
+    one night has no timezone_offset and one is in another zone, one workout has no sport_name,
+    the oldest recovery has no SpO2 or skin temperature, and the newest recovery is calibrating,
+    with a low HRV and a high resting heart rate.
     """
     cycles: list[dict[str, Any]] = []
     sleeps: list[dict[str, Any]] = []
@@ -218,6 +219,21 @@ def history(days: int) -> dict[str, list[dict[str, Any]]]:
             if i % 10 == 4:
                 del workout["sport_name"]
             workouts.append(workout)
+        if i % 12 == 7:  # a short walk WHOOP could not score
+            w_start = start + timedelta(hours=12, minutes=15)
+            workouts.append(
+                {
+                    "id": _uuid(0x3018, i),
+                    "user_id": 10129,
+                    "created_at": stamp(w_start + timedelta(minutes=19)),
+                    "updated_at": stamp(w_start + timedelta(minutes=20)),
+                    "start": stamp(w_start),
+                    "end": stamp(w_start + timedelta(minutes=18)),
+                    "timezone_offset": "-05:00",
+                    "sport_name": "walking",
+                    "score_state": "UNSCORABLE",
+                }
+            )
 
     def newest_first(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
         return sorted(records, key=_when, reverse=True)
@@ -253,6 +269,8 @@ CASES: tuple[tuple[str, str, str, dict[str, Any]], ...] = (
     ("full_sleep_debt_3", "full", "get_sleep_debt", {"nights": 3}),
     ("full_baseline_30", "full", "get_baseline_check", {"baseline_days": 30}),
     ("full_sleep_timing_14", "full", "get_sleep_timing", {"nights": 14}),
+    ("full_workout_breakdown_30", "full", "get_workout_breakdown", {"days": 30}),
+    ("full_workout_breakdown_7", "full", "get_workout_breakdown", {"days": 7}),
     ("full_today", "full", "get_today", {}),
     ("short_trends", "short", "get_trends", {}),
     ("short_strain", "short", "get_strain_vs_next_night", {}),
@@ -260,6 +278,7 @@ CASES: tuple[tuple[str, str, str, dict[str, Any]], ...] = (
     ("short_sleep_debt", "short", "get_sleep_debt", {}),
     ("short_baseline", "short", "get_baseline_check", {}),
     ("short_sleep_timing", "short", "get_sleep_timing", {}),
+    ("short_workout_breakdown", "short", "get_workout_breakdown", {}),
     ("short_today", "short", "get_today", {}),
     ("empty_trends", "empty", "get_trends", {}),
     ("empty_strain", "empty", "get_strain_vs_next_night", {}),
@@ -267,6 +286,7 @@ CASES: tuple[tuple[str, str, str, dict[str, Any]], ...] = (
     ("empty_sleep_debt", "empty", "get_sleep_debt", {}),
     ("empty_baseline", "empty", "get_baseline_check", {}),
     ("empty_sleep_timing", "empty", "get_sleep_timing", {}),
+    ("empty_workout_breakdown", "empty", "get_workout_breakdown", {}),
     ("empty_today", "empty", "get_today", {}),
     ("errors_today", "errors", "get_today", {}),
 )
@@ -278,6 +298,7 @@ SUMMARY_TOOLS = (
     "get_sleep_debt",
     "get_baseline_check",
     "get_sleep_timing",
+    "get_workout_breakdown",
     "get_today",
 )
 
