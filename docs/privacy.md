@@ -36,9 +36,11 @@ Nowhere else: the only HTTP client in whoop-mcp builds every URL from WHOOP's AP
 | `tokens.json` | Access token and its expiry time, refresh token, granted scopes | Config folder, or `TOKEN_STORE_PATH` if set. Hosted: `TOKEN_STORE_PATH`, default `./tokens.json` ([`whoop_mcp/hosted.py`](../whoop_mcp/hosted.py)) |
 | `tokens.json.lock` | Nothing. Refreshes lock it on macOS and Linux so two server copies don't refresh at once | Beside the token file |
 
-The config folder is `~/.config/whoop-mcp` (or `$XDG_CONFIG_HOME/whoop-mcp`) on macOS and Linux, `%APPDATA%\whoop-mcp` on Windows, or `WHOOP_MCP_HOME` if set; `whoop-mcp doctor` prints it ([`whoop_mcp/config.py`](../whoop_mcp/config.py)).
+The config folder is `~/.config/whoop-mcp` (or `$XDG_CONFIG_HOME/whoop-mcp`) on macOS and Linux, `%APPDATA%\whoop-mcp` on Windows, or `WHOOP_MCP_HOME` if set; `whoop-mcp doctor` prints it ([`whoop_mcp/config.py`](../whoop_mcp/config.py)). A relative value in any of these variables is ignored and named on stderr, so your tokens don't end up in whatever folder your MCP client starts whoop-mcp in.
 
 **Permissions.** On macOS and Linux the files are mode 0600 (only your account can read them) and the config folder 0700; an existing folder named by `TOKEN_STORE_PATH` keeps its own permissions ([`whoop_mcp/config.py`](../whoop_mcp/config.py) `write_private_json`; [`whoop_mcp/client.py`](../whoop_mcp/client.py) for the lock file). On Windows each file gets an access list for your account and SYSTEM where the file system supports one; verifying that on a real Windows machine is open as [issue #14](https://github.com/workblock100/whoop-mcp/issues/14).
+
+**Files that arrive open to others.** A `tokens.json` or `credentials.json` that you copied in, restored from a backup or unzipped can be readable by other users. On macOS and Linux, local mode sets such a file back to 0600 when it loads it and says so on stderr, or prints a warning if the file isn't yours. On Windows it doesn't check the access list of a file it didn't write. `whoop-mcp doctor` reports both files ([Security](security.md#sign-in-files-and-the-config-folder)).
 
 **Hosted mode** reads the Client ID, Client Secret and `MCP_SECRET` from the environment (or your `.env` file) and never writes them to disk. The OAuth sign-in state lives in memory and in a 10-minute cookie in your browser. Whoever runs the server or its volume can read the token file.
 

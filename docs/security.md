@@ -1,6 +1,34 @@
 <!-- This page is SECURITY.md from the repository root, included when the site is built (scripts/docs_hooks.py), followed by the section below. -->
 <!-- include: SECURITY.md -->
 
+## Sign-in files and the config folder
+
+whoop-mcp writes `tokens.json` and `credentials.json` readable only by you. Two checks cover
+files and settings that whoop-mcp didn't make itself. Both print only to stderr, never to stdout,
+which carries the MCP messages.
+
+- **An existing file that other users can open.** A copy, a restore from a backup or an unzip can
+  leave `tokens.json` or `credentials.json` readable by your group or by everyone. On macOS and
+  Linux, local mode checks each file when it loads it. If group or others have any access and the
+  file is yours, it sets the file to 0600 and says so. If the file belongs to another account, or
+  the change fails, it leaves the file as it is and prints a warning with the `chmod 600` command
+  to run. On Windows it doesn't read the access list of an existing file: a file whoop-mcp writes
+  gets one that lets in only your account and SYSTEM, but a file you copied in keeps the one it
+  came with, so check its Properties > Security tab. Hosted mode doesn't check the file at
+  `TOKEN_STORE_PATH`.
+- **A relative config folder.** A `WHOOP_MCP_HOME`, `XDG_CONFIG_HOME` or `APPDATA` that isn't a
+  full path would put your tokens in whatever folder the MCP client starts whoop-mcp in.
+  whoop-mcp ignores such a value, as the
+  [XDG Base Directory spec](https://specifications.freedesktop.org/basedir/latest/) says to do
+  for its variables, names it once and uses the next folder in line: for `WHOOP_MCP_HOME`, the
+  usual config folder. A `WHOOP_MCP_HOME` that starts with `~/` still counts as a full path.
+
+`whoop-mcp doctor` runs both checks and prints what they find. `whoop-mcp doctor --json` also
+reports them in its JSON: `ignored_settings` lists the variables it ignored, and `tokens_file` and
+`credentials_file` are `private`, `tightened` (it set the file to 0600), `exposed` (other users
+can still open it), `unchecked` (Windows) or `null` (no file). Neither check changes its exit
+status.
+
 ## Verifying a release
 
 For each version tag, the release workflows sign a build provenance attestation with GitHub's
