@@ -216,15 +216,23 @@ jobs:
               result = codex(home, "mcp", "get", "whoop", "--json", cwd=cwd, check=False)
               return json.loads(result.stdout) if result.returncode == 0 else None
 
+          def run(home, command, **kwargs):
+              """A `codex ...` command line from the guide, run as written."""
+              return codex(home, *shlex.split(command)[1:], **kwargs)
+
           def expect(label, got, **want):
+              """Check fields of a `codex mcp get --json` result (command and args: its transport)."""
               if got is None:
                   failures.append(f"{label}: Codex has no server named whoop")
                   return
-              for key, value in want.items():
-                  actual = got["transport"].get(key) if key in ("command", "args") else got.get(key)
-                  if actual != value:
-                      failures.append(f"{label}: {key} is {actual!r}, expected {value!r}")
-              print(f"ok: {label}")
+              wrong = [
+                  f"{label}: {key} is {actual!r}, expected {value!r}"
+                  for key, value in want.items()
+                  if (actual := got["transport"].get(key) if key in ("command", "args") else got.get(key)) != value
+              ]
+              failures.extend(wrong)
+              if not wrong:
+                  print(f"ok: {label}")
 
           version = codex(new_home(), "--version").stdout.strip()
           print(version)
@@ -257,8 +265,6 @@ jobs:
               failures.append(f"{GUIDE}: no check for `{command}`; add one to this job")
           for command in sorted(known - set(commands)):
               failures.append(f"{GUIDE}: `{command}` is checked here but no longer in the guide")
-          def run(home, command, **kwargs):
-              return codex(home, *shlex.split(command)[1:], **kwargs)
 
           # Option 2: `codex mcp add` saves the server, and `codex mcp list` shows it.
           home = new_home()
@@ -287,10 +293,10 @@ jobs:
           (project / ".codex" / "config.toml").write_text(option3, encoding="utf-8")
           trusted = new_home(f'[projects."{project}"]\ntrust_level = "trusted"\n')
           expect("project .codex/config.toml, trusted project", server(trusted, cwd=project), **whoop)
-          untrusted = server(new_home(), cwd=project)
-          print("untrusted project:", untrusted)
-          if untrusted is not None:
+          if server(new_home(), cwd=project) is not None:
               failures.append("project .codex/config.toml was read in a project that is not trusted")
+          else:
+              print("ok: project .codex/config.toml, project not trusted: no server")
 
           # `codex exec` takes the recipe scripts' options. Clap checks every option and value
           # before it acts on --help, so --help at the end makes this a parse check: nothing runs.
@@ -325,48 +331,49 @@ jobs:
               if codex(new_home(), "exec", *bad, "--help", check=False).returncode == 0:
                   failures.append(f"codex exec accepted {shlex.join(bad)} with --help; that check proves nothing")
 
-          # Option 1: add this repository as a marketplace from GitHub and install the plugin.
+          # Option 1: the guide's two plugin commands. The marketplace comes from GitHub as in the
+          # guide, at the branch under test (--ref), since main has the plugin only after a merge.
           (add,) = [c for c in commands if c.startswith("codex plugin marketplace add ")]
-          if shlex.split(add)[-1] != "workblock100/whoop-mcp":
-              failures.append(f"unexpected marketplace source in {add!r}")
+          if shlex.split(add)[4:] != ["workblock100/whoop-mcp"]:
+              failures.append(f"{GUIDE}: the check expects `codex plugin marketplace add workblock100/whoop-mcp`")
+          skill = "whoop-mcp:weekly-review"
           home = new_home()
-          added = codex(home, "plugin", "marketplace", "add", os.environ["PLUGIN_REPO"], "--ref", os.environ["PLUGIN_REF"], "--json")
-          print(added.stdout)
-          print(run(home, "codex plugin add whoop-mcp@whoop-mcp").stdout)
-          listed = run(home, "codex plugin list")
-          print(listed.stdout)
-          if "whoop-mcp@whoop-mcp" not in listed.stdout:
-              failures.append("codex plugin list: whoop-mcp@whoop-mcp missing after install")
-          print(codex(home, "plugin", "list", "--json").stdout)
-          expect("plugin", server(home), enabled=True, **whoop)
-          print("plugin server:", json.dumps(server(home), indent=2))
-          mcp_list = run(home, "codex mcp list")
-          print(mcp_list.stdout)
-          if "whoop" not in mcp_list.stdout:
+          if skill in codex(home, "debug", "prompt-input", "hi").stdout:
+              failures.append(f"{skill} is in the prompt before the plugin is installed; that check proves nothing")
+          codex(home, "plugin", "marketplace", "add", os.environ["PLUGIN_REPO"], "--ref", os.environ["PLUGIN_REF"])
+          run(home, "codex plugin add whoop-mcp@whoop-mcp")
+          print(run(home, "codex plugin list").stdout)
+          installed = json.loads(codex(home, "plugin", "list", "--json").stdout)["installed"]
+          if not any(p["pluginId"] == "whoop-mcp@whoop-mcp" and p["enabled"] for p in installed):
+              failures.append("codex plugin list --json: whoop-mcp@whoop-mcp is not installed and enabled")
+          expect("plugin's server", server(home), enabled=True, **whoop)
+          if "whoop" not in run(home, "codex mcp list").stdout:
               failures.append("codex mcp list: whoop missing after installing the plugin")
-          prompt = codex(home, "debug", "prompt-input", "Write my weekly WHOOP review", check=False)
-          print("debug prompt-input exit", prompt.returncode, prompt.stderr[-2000:])
-          print("skill in prompt input:", "whoop-mcp:weekly-review" in prompt.stdout)
+          # The skill reaches the model: `codex debug prompt-input` prints the model's input
+          # without calling a model.
+          if skill in codex(home, "debug", "prompt-input", "hi").stdout:
+              print(f"ok: {skill} is in the prompt")
+          else:
+              failures.append(f"codex debug prompt-input: no {skill} after installing the plugin")
 
           # A [mcp_servers.whoop] table wins over the plugin's server, as the guide says.
           config = home / "config.toml"
-          plugin_config = config.read_text(encoding="utf-8")
-          print("config.toml after install:\n" + plugin_config)
-          config.write_text(plugin_config + "\n" + option3.replace('"whoop-mcp"]', '"whoop-mcp", "serve"]'), encoding="utf-8")
+          installed_config = config.read_text(encoding="utf-8")
+          changed = option3.replace('"whoop-mcp"]', '"whoop-mcp", "serve"]')
+          config.write_text(installed_config + "\n" + changed, encoding="utf-8")
           expect("plugin and a [mcp_servers.whoop] table", server(home), args=whoop["args"] + ["serve"])
 
           # The guide's table that turns the plugin's server off.
           (off,) = [t for t in tomls if t.startswith("[plugins.")]
-          config.write_text(plugin_config + "\n" + off, encoding="utf-8")
-          print("plugin server turned off:", server(home))
-          off_server = server(home)
-          if off_server is not None and off_server.get("enabled") is not False:
-              failures.append("the guide's [plugins...mcp_servers.whoop] table did not turn the server off")
+          config.write_text(installed_config + "\n" + off, encoding="utf-8")
+          expect("plugin with the guide's [plugins...] table", server(home), enabled=False)
 
-          config.write_text(plugin_config, encoding="utf-8")
-          print(run(home, "codex plugin remove whoop-mcp@whoop-mcp").stdout)
+          config.write_text(installed_config, encoding="utf-8")
+          run(home, "codex plugin remove whoop-mcp@whoop-mcp")
           if server(home) is not None:
               failures.append("codex plugin remove: Codex still has a server named whoop")
+          else:
+              print("ok: codex plugin remove")
 
           if failures:
               sys.exit("\n".join(failures))
@@ -392,3 +399,6 @@ jobs:
           find "$bundle" -type f | sort
           cat "$bundle/.codex-plugin/plugin.json"
           plugin-scanner scan "$bundle" --format text || true
+          plugin-scanner scan "$bundle" --format json > "$RUNNER_TEMP/bundle.json" || true
+          jq -c '.. | objects | select(has("rule_id")) | {rule_id, severity, file_path, title, description}' "$RUNNER_TEMP/bundle.json" | sort -u
+          jq '.. | objects | select(has("skill_trust") or has("skillTrust"))' "$RUNNER_TEMP/bundle.json" | head -80
