@@ -104,9 +104,9 @@ def saved_credentials() -> tuple[str, str] | None:
     if path.exists():
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
+        except (OSError, ValueError):  # unreadable, not UTF-8, or not JSON
             return None
-        if data.get("client_id") and data.get("client_secret"):
+        if isinstance(data, dict) and data.get("client_id") and data.get("client_secret"):
             return data["client_id"], data["client_secret"]
     return None
 
