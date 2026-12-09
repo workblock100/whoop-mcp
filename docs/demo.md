@@ -33,7 +33,7 @@ command = "uvx"
 args = ["--from", "git+https://github.com/workblock100/whoop-mcp", "whoop-mcp", "demo"]
 ```
 
-If Codex gives up while the first launch is still installing, add `startup_timeout_sec = 30` under `[mcp_servers.whoop-demo]`.
+If Codex gives up while the first launch is still installing, add `startup_timeout_sec = 60` under `[mcp_servers.whoop-demo]`.
 
 ### Claude Code
 
