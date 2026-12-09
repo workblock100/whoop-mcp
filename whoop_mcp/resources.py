@@ -89,7 +89,7 @@ The sleep that starts a cycle is the main sleep. The user can also take naps dur
 cycle; WHOOP sets `nap` to true on a sleep that is a nap.
 
 Tools: `get_recent_sleep`, `get_sleep` and `get_today` (`last_sleep`) return these fields;
-`get_trends`, `get_weekly_summary`, `get_sleep_debt`, `get_sleep_timing` and
+`get_trends`, `get_weekly_summary`, `get_sleep_debt`, `get_sleep_timing`, `get_sleep_stages` and
 `get_strain_vs_next_night` summarize them.
 
 Sleep stages are in `score.stage_summary`. WHOOP's stages are light, REM and slow wave sleep,
@@ -108,6 +108,8 @@ which WHOOP also calls deep sleep. Times are in milliseconds (one hour is 3,600,
 
 - whoop-mcp: `hours_asleep` is light plus slow wave (deep) plus REM sleep, in hours. Time
   awake in bed is not counted.
+- whoop-mcp: `get_sleep_stages` gives each stage in minutes and as a share of time in bed, per
+  night and on average, for main sleeps only.
 
 | Metric | API field (in `score`) | Unit | What it is |
 |---|---|---|---|
