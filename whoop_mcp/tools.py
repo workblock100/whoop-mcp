@@ -1,6 +1,7 @@
 """The MCP tools. Shared by local (stdio) mode and hosted (HTTP) mode."""
 from __future__ import annotations
 
+import re
 from datetime import datetime, time, timedelta, timezone
 from typing import Any
 
@@ -50,6 +51,10 @@ SLEEP = "/developer/v2/activity/sleep"
 WORKOUT = "/developer/v2/activity/workout"
 CYCLE = "/developer/v2/cycle"
 
+# WHOOP's v2 API takes sleep and workout ids as UUIDs and cycle ids as int64 numbers.
+UUID_FORMAT = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.I)
+MAX_CYCLE_ID = 2**63 - 1
+
 
 def _iso(dt: datetime) -> str:
     return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
@@ -69,6 +74,39 @@ def _check_range(
     elif not low <= value <= high:
         message = f"{tool} takes {name} from {low} to {high}; got {value}."
         raise ValueError(f"{message} {beyond}" if beyond and value > high else message)
+    return value
+
+
+def _shown(value: Any) -> str:
+    """A rejected argument as an error message shows it: its repr, cut to 40 characters."""
+    try:
+        text = repr(value)
+    except ValueError:  # an int past the length Python will turn into text
+        return "a number too long to show"
+    return text if len(text) <= 40 else f"{text[:40]}..."
+
+
+def _check_uuid(value: Any, kind: str, source: str) -> str:
+    """Return a sleep or workout id in lower case if it is a UUID, else raise a clear error.
+
+    The id goes into the URL path, so anything else (``../``, ``?``, ``#``) is refused before
+    any request is made.
+    """
+    if not isinstance(value, str) or not UUID_FORMAT.fullmatch(value):
+        raise ValueError(
+            f"{kind}_id must be a WHOOP {kind} UUID (hex digits grouped 8-4-4-4-12), "
+            f"from {source}; got {_shown(value)}"
+        )
+    return value.lower()
+
+
+def _check_cycle_id(value: Any) -> int:
+    """Return ``value`` if it can be a WHOOP cycle id, else raise a clear error."""
+    if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= MAX_CYCLE_ID:
+        raise ValueError(
+            "cycle_id must be a WHOOP cycle id, a whole number from 1 to 2^63-1, from "
+            f"get_recent_cycles or get_today; got {_shown(value)}"
+        )
     return value
 
 
@@ -345,7 +383,7 @@ def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
         Args:
             cycle_id: A cycle id, from get_recent_cycles or get_today.
         """
-        return await whoop.request(f"{CYCLE}/{cycle_id}/recovery")
+        return await whoop.request(f"{CYCLE}/{_check_cycle_id(cycle_id)}/recovery")
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_workout(workout_id: str) -> dict[str, Any]:
@@ -354,6 +392,7 @@ def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
         Args:
             workout_id: A workout id, from get_recent_workouts.
         """
+        workout_id = _check_uuid(workout_id, "workout", "get_recent_workouts")
         return await whoop.request(f"{WORKOUT}/{workout_id}")
 
     @mcp.tool(annotations=READ_ONLY)
@@ -363,6 +402,7 @@ def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
         Args:
             sleep_id: A sleep id, from get_recent_sleep or get_today.
         """
+        sleep_id = _check_uuid(sleep_id, "sleep", "get_recent_sleep or get_today")
         return await whoop.request(f"{SLEEP}/{sleep_id}")
 
     @mcp.tool(annotations=READ_ONLY)
@@ -372,7 +412,7 @@ def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
         Args:
             cycle_id: A cycle id, from get_recent_cycles or get_today.
         """
-        return await whoop.request(f"{CYCLE}/{cycle_id}")
+        return await whoop.request(f"{CYCLE}/{_check_cycle_id(cycle_id)}")
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_today() -> TodayOutput:
