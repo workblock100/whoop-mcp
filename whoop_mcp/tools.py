@@ -1,6 +1,7 @@
 """The MCP tools. Shared by local (stdio) mode and hosted (HTTP) mode."""
 from __future__ import annotations
 
+import asyncio
 import re
 from datetime import datetime, time, timedelta, timezone
 from typing import Any
@@ -445,16 +446,32 @@ def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
         Useful as a single 'how am I doing today' lookup.
         """
         start, end = window(2)
-        out: dict[str, Any] = {}
-        for key, path in (
-            ("current_cycle", CYCLE),
-            ("latest_recovery", RECOVERY),
-            ("last_sleep", SLEEP),
-        ):
+
+        async def newest(key: str, path: str) -> dict[str, Any]:
             try:
                 data = await whoop.page(path, start, end, 5)
-                records = data.get("records", [])
-                out[key] = records[0] if records else None
             except WhoopAuthError as exc:
-                out[f"{key}_error"] = str(exc)
+                return {f"{key}_error": str(exc)}
+            records = data.get("records", [])
+            return {key: records[0] if records else None}
+
+        # The three reads run at once, so an expired token is refreshed once for all of them.
+        # Any other error fails the call with the first one in this order, as reading them in
+        # turn would, and no read is left running when this returns or raises.
+        reads = [
+            asyncio.create_task(newest(key, path))
+            for key, path in (
+                ("current_cycle", CYCLE),
+                ("latest_recovery", RECOVERY),
+                ("last_sleep", SLEEP),
+            )
+        ]
+        out: dict[str, Any] = {}
+        try:
+            for read in reads:
+                out.update(await read)
+        finally:
+            for read in reads:
+                read.cancel()
+            await asyncio.gather(*reads, return_exceptions=True)
         return TodayOutput.model_validate(out)
