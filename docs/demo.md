@@ -107,7 +107,7 @@ mcp = FastMCP("whoop-test")
 register_tools(mcp, DemoWhoopClient(now=datetime(2026, 3, 18, 15, 30, tzinfo=timezone.utc)))
 ```
 
-`DemoWhoopClient` answers the same API paths and query parameters as WHOOP (`start`, `end`, `limit` up to 25, `nextToken`), so any tool that uses the client works with it. Passing `now` fixes the clock, so results don't change between runs. Without it, the data follows the real clock. [tests/test_demo.py](../tests/test_demo.py) has examples.
+`DemoWhoopClient` answers the same API paths and query parameters as WHOOP (`start`, `end`, `limit` up to 25, `nextToken`), so any tool that uses the client works with it. Passing `now` fixes the sample data's clock; without it, the data follows the real clock. The tools still count their "last N days" back from the real clock, so to get the same results on every run, also call them inside `with pinned_tool_clock(now):` from `whoop_mcp.demo`. [tests/test_demo.py](../tests/test_demo.py) and [tests/test_demo_clock.py](../tests/test_demo_clock.py) have examples. The `whoop-mcp demo` command fixes both clocks when `WHOOP_MCP_DEMO_NOW` is set to an ISO 8601 date-time, such as `2026-11-29T21:00:00Z`.
 
 ## Switch to your own data
 
