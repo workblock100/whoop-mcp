@@ -12,6 +12,8 @@ import contextlib
 import secrets
 from collections.abc import AsyncIterator
 from datetime import datetime, timezone
+from pathlib import Path
+from urllib.parse import urlsplit
 
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
@@ -21,10 +23,14 @@ from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse
 from starlette.routing import Mount, Route
 
 from .client import TokenStore, WhoopAuthError, WhoopClient
+from .config import write_private_json
 from .tools import INSTRUCTIONS, register_tools
 
 OAUTH_STATE_TTL = 600
 STATE_COOKIE = "whoop_mcp_oauth_state"
+# The setup form sends one short field. Starlette's defaults accept up to 1000 fields of 1 MB
+# each, held in memory, and file uploads of any size, all before the secret is checked.
+AUTH_FORM_LIMITS = {"max_files": 0, "max_fields": 5, "max_part_size": 4096}
 SETUP_HEADERS = {
     "Cache-Control": "no-store",
     "Referrer-Policy": "no-referrer",
@@ -90,7 +96,7 @@ def build_app(
         return HTMLResponse(SETUP_HTML, headers=SETUP_HEADERS)
 
     async def auth_start(request: Request) -> HTMLResponse | RedirectResponse:
-        async with request.form() as form:
+        async with request.form(**AUTH_FORM_LIMITS) as form:
             submitted_secret = form.get("secret")
         if not isinstance(submitted_secret, str) or not secrets.compare_digest(
             submitted_secret.encode(), mcp_secret.encode()
@@ -189,6 +195,25 @@ def build_app(
     )
 
 
+def _check_token_store(path: Path) -> None:
+    """Exit now, not at the first sign-in, if WHOOP tokens can't be saved at `path`.
+
+    A failed save turns the sign-in callback into a server error, or keeps a refreshed token
+    only in memory: WHOOP has already retired the saved one, so the next restart loses access.
+    """
+    try:
+        if path.is_dir():
+            raise IsADirectoryError(f"{path} is a folder")
+        probe = path.with_name(f".{path.name}.write-check")
+        write_private_json(probe, {})  # the same steps as a token save
+        probe.unlink(missing_ok=True)  # another instance starting may have removed it
+    except OSError as exc:
+        raise SystemExit(
+            f"TOKEN_STORE_PATH={path}: WHOOP tokens can't be saved there ({exc}). "
+            "Set it to a file in a folder this server can write, such as a mounted volume."
+        ) from None
+
+
 def app_from_env() -> Starlette:
     """Build the hosted app from environment variables, or exit with a clear message."""
     import os
@@ -196,27 +221,41 @@ def app_from_env() -> Starlette:
     from dotenv import load_dotenv
 
     load_dotenv()
-    client_id = os.environ.get("WHOOP_CLIENT_ID", "")
-    client_secret = os.environ.get("WHOOP_CLIENT_SECRET", "")
-    public_url = os.environ.get("PUBLIC_URL", "").rstrip("/")
-    mcp_secret = os.environ.get("MCP_SECRET", "")
+
+    def setting(name: str) -> str:
+        # A value pasted into an env file or a secret store can pick up spaces or a trailing
+        # newline. In MCP_SECRET either would end up in the connector path and the /auth check.
+        return os.environ.get(name, "").strip()
+
+    client_id = setting("WHOOP_CLIENT_ID")
+    client_secret = setting("WHOOP_CLIENT_SECRET")
+    public_url = setting("PUBLIC_URL").rstrip("/")
+    mcp_secret = setting("MCP_SECRET")
 
     if not client_id or not client_secret:
         raise SystemExit("WHOOP_CLIENT_ID and WHOOP_CLIENT_SECRET are required.")
     if not public_url:
         raise SystemExit("PUBLIC_URL is required (your deployed https URL, no trailing slash).")
+    address = urlsplit(public_url)
+    if address.scheme not in ("https", "http") or not address.netloc:
+        # Without the scheme, WHOOP would get a redirect URL that matches no registered one.
+        raise SystemExit(
+            f"PUBLIC_URL must be a full address starting with https://, got {public_url!r}."
+        )
     if not mcp_secret or len(mcp_secret) < 24 or "{" in mcp_secret or "}" in mcp_secret:
         raise SystemExit(
             "MCP_SECRET must be set to a long random string (>=24 chars, no { or }). "
             'Generate with: python -c "import secrets; print(secrets.token_urlsafe(32))"'
         )
+    token_store_path = os.environ.get("TOKEN_STORE_PATH", "./tokens.json")
+    _check_token_store(Path(token_store_path))
     return build_app(
         client_id=client_id,
         client_secret=client_secret,
         public_url=public_url,
         mcp_secret=mcp_secret,
-        token_store_path=os.environ.get("TOKEN_STORE_PATH", "./tokens.json"),
-        bootstrap_refresh_token=os.environ.get("WHOOP_REFRESH_TOKEN") or None,
+        token_store_path=token_store_path,
+        bootstrap_refresh_token=setting("WHOOP_REFRESH_TOKEN") or None,
     )
 
 
