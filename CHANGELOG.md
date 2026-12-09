@@ -120,7 +120,9 @@ All notable changes to this project are listed here. The format follows
   rejects values below 1 or above 90 (#47, by jeanluyac-sketch). The other summary tools now do the
   same, with an error that names the tool, the argument and its range.
 - `get_trends`, `get_strain_vs_next_night` and `get_weekly_summary` read their collections at the
-  same time instead of one after another, with at most 4 WHOOP requests in flight at once.
+  same time instead of one after another, with at most 4 WHOOP requests in flight at once, and
+  `get_today` reads its cycle, recovery and sleep at once too.
+- Tested on Python 3.11 to 3.15.
 - `whoop-mcp doctor` (and `doctor --json`) reports whether the token and credential files are
   private, and any setting it ignored.
 - The docs' tool lists, example questions, settings and architecture notes match the code again,
