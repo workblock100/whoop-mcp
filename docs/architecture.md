@@ -18,7 +18,7 @@ Both modes call WHOOP's v2 API through the same `WhoopClient`, with the user's o
 | File | Owns | Key names |
 |---|---|---|
 | [`whoop_mcp/tools.py`](../whoop_mcp/tools.py) | The MCP tools, shared by both modes. Turns tool arguments into WHOOP calls. | `register_tools`, `READ_ONLY`, `INSTRUCTIONS`, `window`, path constants `RECOVERY`, `SLEEP`, `WORKOUT`, `CYCLE` |
-| [`whoop_mcp/client.py`](../whoop_mcp/client.py) | Everything that talks to WHOOP: authorize URL, code exchange, token refresh, authenticated GET, paging. Also the token file. | `WhoopClient` (`authorize_url`, `exchange_code`, `request`, `page`, `collect`), `TokenStore`, `WhoopAuthError`, `MAX_PAGE_SIZE`, `DEFAULT_SCOPES` |
+| [`whoop_mcp/client.py`](../whoop_mcp/client.py) | Everything that talks to WHOOP: authorize URL, code exchange, token refresh, authenticated GET, paging. Also the token file. | `WhoopClient` (`authorize_url`, `exchange_code`, `request`, `page`, `collect`, `collect_all`), `TokenStore`, `WhoopAuthError`, `MAX_PAGE_SIZE`, `MAX_CONCURRENT_REQUESTS`, `DEFAULT_SCOPES` |
 | [`whoop_mcp/summary.py`](../whoop_mcp/summary.py) | Pure functions that turn raw records into the summary tools' output. No I/O. | `build_trends`, `build_strain_vs_next_night`, `build_weekly_summary`, `week_starts`, `stats` |
 | [`whoop_mcp/config.py`](../whoop_mcp/config.py) | Local-mode file locations and credential lookup, plus the private-file writer both modes use. | `config_dir`, `token_path`, `credentials_path`, `redirect_uri`, `load_credentials`, `save_credentials`, `write_private_json` |
 | [`whoop_mcp/local_auth.py`](../whoop_mcp/local_auth.py) | The short-lived localhost listener that catches WHOOP's redirect during `whoop-mcp auth`. | `wait_for_callback`, `CallbackError` |
@@ -48,20 +48,21 @@ sequenceDiagram
     C->>F: tools/call get_trends with days=60
     F->>T: get_trends(days=60)
     Note over T: clamp days to 1..90, window(days), cap = days*3+10
-    loop recovery, sleep, cycle, workout (one after another)
-        T->>W: collect(path, start, end, cap)
+    T->>W: collect_all((recovery, sleep, cycle, workout), start, end, cap)
+    par recovery, sleep, cycle and workout side by side, one collect each
         loop until next_token is empty or cap is reached
             W->>S: get() the cached access token
-            opt token missing or expired
+            opt token missing or expired (one refresh, shared by every collect waiting for it)
                 W->>A: POST /oauth/oauth2/token (grant_type refresh_token)
                 A-->>W: new access token and new refresh token
                 W->>S: update() writes tokens.json at once
             end
+            Note over W,A: at most MAX_CONCURRENT_REQUESTS (4) GETs in flight
             W->>A: GET path with start, end, limit=25, nextToken
             A-->>W: records and next_token
         end
-        W-->>T: list of records
     end
+    W-->>T: four lists of records, in the order asked for
     T->>Y: build_trends(days, recovery, sleep, cycles, workouts)
     Y-->>T: summary dict
     T-->>F: dict
@@ -73,8 +74,8 @@ sequenceDiagram
 3. **Three shapes of tool.**
    - *Single record:* `get_profile`, `get_body_measurements`, `get_recovery_for_cycle`, `get_workout`, `get_sleep` and `get_cycle` call `whoop.request(path)` and return WHOOP's JSON unchanged.
    - *One page:* `get_recent_recovery`, `get_recent_sleep`, `get_recent_workouts` and `get_recent_cycles` turn `days` into a UTC window with `window(days)` (at least 1 day) and call `whoop.page(path, start, end, limit, next_token)`. `page` clamps `limit` to 1..25 (`MAX_PAGE_SIZE`; [WHOOP's API reference](https://developer.whoop.com/api/) caps `limit` at 25 on these collections) and sends the token as `nextToken`. The tool returns WHOOP's page as is, `records` plus `next_token`, and the model passes `next_token` back for older records. The server keeps no paging state. `get_today` is a variant: one page of 5 from cycle, recovery and sleep over the last 2 days, keeping the newest record of each. A part whose call raises `WhoopAuthError` comes back as a `<key>_error` message instead of failing the whole tool.
-   - *Summary:* `get_trends`, `get_strain_vs_next_night` and `get_weekly_summary` clamp their argument, call `whoop.collect` once per collection, and pass the lists to a `build_*` function in `summary.py`.
-4. **HTTP and tokens.** `WhoopClient.request` sends a GET with `Authorization: Bearer` and a token from `_access_token`: the cached one while `expires_at` is in the future, otherwise a new one from `_refresh`. A 401 on the first try clears the cached token and retries once, which forces a refresh. Any other error status, or a second 401, raises `WhoopAuthError` with the status, the path and WHOOP's response text. `_refresh` runs one shared `_refresh_once` task that callers await through `asyncio.shield`, so calls that arrive together refresh once and a cancelled tool call can't lose the new token. `_refresh_once` holds `TokenStore.refresh_lock` (an `flock` on `tokens.json.lock` on POSIX) and re-reads the store, so it uses another process's fresh token if there is one, and `_persist_tokens` saves the result with `expires_at` set 60 seconds early. WHOOP issues a new refresh token on each refresh and the next refresh must use it ([WHOOP's OAuth docs](https://developer.whoop.com/docs/developing/oauth/)), so every refresh is written to disk straight away.
+   - *Summary:* `get_trends`, `get_strain_vs_next_night` and `get_weekly_summary` clamp their argument, read their three or four collections at once with `whoop.collect_all`, and pass the lists to a `build_*` function in `summary.py`. `get_sleep_debt`, `get_baseline_check`, `get_sleep_timing` and `get_workout_breakdown` read one collection each with `whoop.collect`. `collect_all` runs one `collect` task per path and returns the lists in path order. It fails as reading them one after another would, with the error of the first path in that order whose `collect` fails; the paths after a failed one are cancelled at once, and no task is left running when it returns or raises. A cancelled tool call cancels every `collect`.
+4. **HTTP and tokens.** `WhoopClient.request` sends a GET with `Authorization: Bearer` and a token from `_access_token`: the cached one while `expires_at` is in the future, otherwise a new one from `_refresh`. Each GET holds one of `MAX_CONCURRENT_REQUESTS` (4) slots, shared by every tool call on the client, so a burst stays small; a token refresh holds none. Reading collections side by side sends the same requests as one after another, only sooner, so it counts the same against WHOOP's limits of 100 requests a minute and 10,000 a day ([WHOOP's rate limiting docs](https://developer.whoop.com/docs/developing/rate-limiting/)). A 401 on the first try clears the cached token and retries once, which forces a refresh. Any other error status, or a second 401, raises `WhoopAuthError` with the status, the path and WHOOP's response text. `_refresh` runs one shared `_refresh_once` task that callers await through `asyncio.shield`, so calls that arrive together refresh once and a cancelled tool call can't lose the new token. `_refresh_once` holds `TokenStore.refresh_lock` (an `flock` on `tokens.json.lock` on POSIX) and re-reads the store, so it uses another process's fresh token if there is one, and `_persist_tokens` saves the result with `expires_at` set 60 seconds early. WHOOP issues a new refresh token on each refresh and the next refresh must use it ([WHOOP's OAuth docs](https://developer.whoop.com/docs/developing/oauth/)), so every refresh is written to disk straight away.
 5. **Paging.** `collect` calls `page` with `limit=25`, follows `next_token` until WHOOP returns an empty one ([WHOOP's pagination docs](https://developer.whoop.com/docs/developing/pagination/)), and stops once it holds `max_records`, returning at most that many.
 6. **Back.** The `summary.py` functions return plain dicts. FastMCP sends the returned dict back as the tool result, which the tests read as `structuredContent`. An exception, usually `WhoopAuthError`, comes back as an error result whose text includes the exception message.
 
@@ -234,7 +235,7 @@ How they fit together:
 
 Work through this list in order. Each item matches what the existing tools do.
 
-- [ ] **Pick the shape.** A single record (`whoop.request`), one page (`window` plus `whoop.page`, with `days`, `limit` and `next_token` arguments) or a summary (`whoop.collect` plus a pure function in `summary.py`). If the answer spans weeks, make it a summary.
+- [ ] **Pick the shape.** A single record (`whoop.request`), one page (`window` plus `whoop.page`, with `days`, `limit` and `next_token` arguments) or a summary (`whoop.collect`, or `whoop.collect_all` for several collections at once, plus a pure function in `summary.py`). If the answer spans weeks, make it a summary.
 - [ ] **Register it inside `register_tools`** in `whoop_mcp/tools.py` as an `async def` returning `dict[str, Any]`, decorated with `@mcp.tool(annotations=READ_ONLY)`. `test_all_tools_are_read_only` fails without it. Read only through `request`, `page` and `collect`, which send GET requests: the server has no write path and must not gain one.
 - [ ] **Reuse a path constant** (`RECOVERY`, `SLEEP`, `WORKOUT`, `CYCLE`) where one fits, or add one next to them for a new collection. If WHOOP needs a scope that is not in `DEFAULT_SCOPES`, adding it means every existing user must tick it in their WHOOP app and run `whoop-mcp auth` again, so raise it in the pull request first.
 - [ ] **Write the docstring for the model.** FastMCP sends it as the tool description. Make the first line a complete one-line summary (`manifest.json` repeats it), say what the result contains and that times are UTC, and give each argument's range and default under `Args:`, for example "How many days back, 1 to 90. Default 30."
