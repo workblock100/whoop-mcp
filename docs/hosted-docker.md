@@ -31,11 +31,12 @@ The server reads these environment variables:
 |---|---|---|
 | `WHOOP_CLIENT_ID` | yes | Your WHOOP app's Client ID |
 | `WHOOP_CLIENT_SECRET` | yes | Your WHOOP app's Client Secret |
-| `PUBLIC_URL` | yes | The public HTTPS address, no trailing slash: `https://whoop.example.com`. The server tells WHOOP to send you back to `PUBLIC_URL/auth/callback`, so it must match your app's redirect URL exactly |
+| `PUBLIC_URL` | yes | The public HTTPS address, no trailing slash: `https://whoop.example.com`. The server tells WHOOP to send you back to `PUBLIC_URL/auth/callback`, so it must match your app's redirect URL exactly. The server refuses an `http://` address unless its host is `localhost`, `127.0.0.1` or `[::1]` |
 | `MCP_SECRET` | yes | A random string of at least 24 characters, using only URL-safe characters. It becomes part of the connector URL and is the password for `/auth`. The server refuses one with fewer than 8 different characters, such as a typed placeholder |
 | `TOKEN_STORE_PATH` | no | Where WHOOP tokens are saved. The image sets `/data/tokens.json`; keep it inside the volume. The server stops at start if it can't save a file in that folder |
 | `WHOOP_REFRESH_TOKEN` | no | A refresh token from an earlier sign-in, used only while the token file holds none, so a fresh volume can skip `/auth` |
 | `EXTRA_ALLOWED_HOSTS` | no | Other host names the connector URL is reached at, comma-separated, such as a second domain: `whoop.example.org,whoop-mcp.internal`. A name matches on any port; `name:8080` matches that port only. See [step 3](#3-put-it-behind-https) |
+| `CLIENT_IP_HEADER` | no | The header your HTTPS proxy puts the client's address in, so the limit on attempts at the connector secret counts each client on its own: `X-Forwarded-For` behind Caddy or nginx as in [step 3](#3-put-it-behind-https), `CF-Connecting-IP` behind a Cloudflare tunnel. Empty, every request counts against the address it came from, here the proxy's |
 | `HOST` | no | Address the server binds inside the container. Default `0.0.0.0` |
 | `PORT` | no | Port the server listens on inside the container. Default `8080` |
 
@@ -53,6 +54,7 @@ WHOOP_CLIENT_ID=your-client-id
 WHOOP_CLIENT_SECRET=your-client-secret
 PUBLIC_URL=https://whoop.example.com
 MCP_SECRET=paste-the-random-string-here
+CLIENT_IP_HEADER=X-Forwarded-For
 ```
 
 The file holds two secrets, so make it readable only by you: `chmod 600 whoop-mcp.env`.
@@ -85,6 +87,8 @@ Any reverse proxy or platform that terminates TLS works, as long as it serves th
 
 The MCP endpoint answers only requests whose `Host` header is `PUBLIC_URL`'s host, on any port, or a name in `EXTRA_ALLOWED_HOSTS`. Anything else gets `421 Invalid Host header`, so a web page that points its own domain at your server (DNS rebinding) can't use the connector. `/health` and the sign-in pages answer any host, so health checks that ask `127.0.0.1` or an internal name keep working. If the connector gets 421 through your proxy, make the proxy pass the client's `Host` through, or add the name it sends to `EXTRA_ALLOWED_HOSTS`.
 
+The server also slows down guessing the connector secret. Each secret entered at `/auth` and each request to a path that could be a connector URL but isn't counts as an attempt. After 20 attempts from one client address within 15 minutes, that address gets `429 Too Many Requests`, with a `Retry-After` header, on every path but `/health` and `/auth/callback` until the 15 minutes are up. The server reads the client's address from the header named in `CLIENT_IP_HEADER`, which must be one your proxy sets. Without it, every request seems to come from the proxy, so someone guessing at your URL would lock you out too. The counts are kept in memory, so a restart clears them.
+
 With [Caddy](https://caddyserver.com/) installed on the same machine, this whole `Caddyfile` is enough:
 
 ```
@@ -93,9 +97,9 @@ whoop.example.com {
 }
 ```
 
-Caddy gets and renews the certificate itself once the domain's A/AAAA records point at the machine and ports 80 and 443 are open. It writes no access log unless you add a `log` directive, so leave that out. It passes the `Host` header and streamed responses straight through.
+Caddy gets and renews the certificate itself once the domain's A/AAAA records point at the machine and ports 80 and 443 are open. It writes no access log unless you add a `log` directive, so leave that out. It passes the `Host` header and streamed responses straight through. It sets `X-Forwarded-For` to the client's address itself and, unless you configure `trusted_proxies`, ignores any value the client sends, so `CLIENT_IP_HEADER=X-Forwarded-For` works as it is.
 
-With nginx, add `proxy_set_header Host $host;`, since nginx otherwise sends the upstream address (`127.0.0.1:8080`) as the host. Turn off `proxy_buffering` for this site so streamed responses aren't held back, and keep the path out of its access log.
+With nginx, add `proxy_set_header Host $host;`, since nginx otherwise sends the upstream address (`127.0.0.1:8080`) as the host. Add `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;` too: it adds the client's address at the end of the header, which is the entry the server reads. Without it nginx passes on whatever the client sent, and a client could name a new address for each guess. Turn off `proxy_buffering` for this site so streamed responses aren't held back, and keep the path out of its access log.
 
 Then check from anywhere: `curl -s https://whoop.example.com/health`.
 
