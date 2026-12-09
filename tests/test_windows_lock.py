@@ -3,7 +3,7 @@
 WHOOP spends a refresh token when it answers, so two processes refreshing with the same one
 lock the user out of one of them. Refreshes lock the file with msvcrt.locking on Windows and
 flock on POSIX, and `whoop-mcp logout` waits on the same lock. These tests hold both to one
-contract; they are what runs the Windows lock in CI (the Windows and macOS workflow).
+contract, and CI runs them on Windows and macOS (os-matrix.yml) as well as Linux.
 Synthetic tokens only.
 """
 import asyncio
@@ -36,7 +36,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RECOVERY = "/developer/v2/recovery"
 
 # One whoop-mcp process: it waits for the go file, then makes one API call that needs a refresh.
-# Its fake WHOOP holds each refresh open for HOLD seconds, and with it the refresh lock.
+# Its fake WHOOP keeps each refresh open for `hold` seconds, and with it the refresh lock.
 CHILD = """
 import asyncio, json, os, sys, time
 import httpx
@@ -49,9 +49,9 @@ async def whoop(request):
     if request.url.path == "/oauth/oauth2/token":
         refreshes.append(request)
         await asyncio.sleep(hold)
-        token = f"{os.getpid()}"
+        pid = os.getpid()
         return httpx.Response(200, json={
-            "access_token": f"at-{token}", "refresh_token": f"rt-{token}", "expires_in": 3600,
+            "access_token": f"at-{pid}", "refresh_token": f"rt-{pid}", "expires_in": 3600,
         })
     return httpx.Response(200, json={"records": []})
 
