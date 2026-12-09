@@ -2,6 +2,7 @@
 
 Everything whoop-mcp says about either goes to stderr: stdout is the MCP channel.
 """
+import asyncio
 import io
 import json
 import os
@@ -16,14 +17,35 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-from whoop_mcp import cli, config
+from private_files import assert_owner_only, windows_access
+from whoop_mcp import cli, client, config
+from whoop_mcp.client import TokenStore
 
 ROOT = Path(__file__).resolve().parents[1]
 POSIX = os.name == "posix"
+# Windows SIDs: Everyone, the Users group, Administrators; then made-up accounts for the
+# tests that replace the access list reads.
+EVERYONE, USERS, ADMINISTRATORS = "S-1-1-0", "S-1-5-32-545", "S-1-5-32-544"
+ME, SOMEONE_ELSE = "S-1-5-21-1000-2000-3000-1001", "S-1-5-21-1000-2000-3000-1002"
 
 
 def mode(path: Path) -> int:
     return stat.S_IMODE(path.stat().st_mode)
+
+
+def open_to_others(path: Path, text: str = '{"refresh_token": "synthetic"}') -> Path:
+    """A secrets file as a copy, a backup restore or an unzip can leave it: others can read it.
+
+    POSIX: mode 0644. Windows: an entry that lets Everyone read it, beside the entries it
+    inherits from its folder.
+    """
+    path.write_text(text, encoding="utf-8")
+    if POSIX:
+        os.chmod(path, 0o644)
+    else:
+        subprocess.run(["icacls", str(path), "/grant", f"*{EVERYONE}:R"], check=True,
+                       capture_output=True)
+    return path
 
 
 class SafetyTestCase(unittest.TestCase):
@@ -233,21 +255,206 @@ class OpenFileTests(SafetyTestCase):
         self.assertEqual(mode(path), 0o644)
 
 
-class WindowsTests(SafetyTestCase):
-    def test_windows_files_are_not_checked_and_doctor_says_so(self):
+class SimulatedWindowsTests(SafetyTestCase):
+    """What ensure_private decides on Windows, with the access list calls replaced: runs on
+    every system. WindowsAccessListTests runs the real calls on Windows."""
+
+    def setUp(self):
+        super().setUp()
         os.environ["WHOOP_MCP_HOME"] = str(self.tmp)
-        path = self.tmp / "tokens.json"
-        path.write_text("{}", encoding="utf-8")
-        before = mode(path)
-        with patch.object(sys, "platform", "win32"):
-            self.assertEqual(self.quietly(config.ensure_private, path), ("unchecked", "", ""))
-            self.assertEqual(config.ensure_private(self.tmp / "missing.json"), None)
+        self.path = self.tmp / "tokens.json"
+        self.path.write_text('{"refresh_token": "synthetic"}', encoding="utf-8")
+        self.enterContext(patch.object(sys, "platform", "win32"))
+        # Elevated, as on CI: new files are owned by Administrators, not by your account.
+        sids = {config.TOKEN_USER: ME, config.TOKEN_OWNER: ADMINISTRATORS}
+        self.enterContext(patch.object(config, "_windows_token_sid", sids.__getitem__))
+        self.made_private = self.enterContext(patch.object(config, "_make_windows_private"))
+
+    def access_list(self, owner, others):
+        """Make every existing file read as owned by `owner` and open to `others`."""
+        def read(path):
+            return (owner, list(others)) if path.exists() else None
+        return patch.object(config, "_windows_access", read)
+
+    def test_a_list_of_you_and_system_only_is_private(self):
+        with self.access_list(ME, []):
+            self.assertEqual(self.quietly(config.ensure_private, self.path), ("private", "", ""))
+            self.assertIsNone(config.ensure_private(self.tmp / "missing.json"))
+        self.made_private.assert_not_called()
+
+    def test_a_file_you_own_gets_the_list_whoop_mcp_gives_its_own(self):
+        for owner in (ME, ADMINISTRATORS):  # your account, or the owner your new files get
+            with self.subTest(owner=owner), self.access_list(owner, [EVERYONE, USERS]):
+                config._notice.cache_clear()
+                self.made_private.reset_mock()
+                found, out, err = self.quietly(config.ensure_private, self.path)
+                self.assertEqual((found, out), ("tightened", ""))
+                self.made_private.assert_called_once_with(self.path)
+                self.assertIn(
+                    f"other users could open {self.path} (access list not limited to you and "
+                    "SYSTEM); changed it to you and SYSTEM only.", err,
+                )
+
+    def test_a_file_someone_else_owns_gets_the_icacls_command_that_fixes_it(self):
+        with self.access_list(SOMEONE_ELSE, [EVERYONE, USERS, EVERYONE, None]):
+            found, out, err = self.quietly(config.ensure_private, self.path)
+        self.assertEqual((found, out), ("exposed", ""))
+        self.made_private.assert_not_called()
+        self.assertIn(f"warning: other users can open {self.path} (access list not limited to "
+                      "you and SYSTEM), and the file isn't yours", err)
+        self.assertIn(
+            f'Have its owner run: icacls "{self.path}" /inheritance:r /grant:r *{ME}:F '
+            f"*S-1-5-18:F /remove:g *{EVERYONE} *{USERS}\n", err,
+        )
+
+    def test_a_list_that_cannot_be_changed_is_reported(self):
+        self.made_private.side_effect = PermissionError(13, "Access is denied")
+        with self.access_list(ME, [USERS]):
+            found, out, err = self.quietly(config.ensure_private, self.path)
+        self.assertEqual((found, out), ("exposed", ""))
+        self.assertIn("changing that failed (Access is denied). Run: icacls", err)
+
+    def test_doctor_json_reports_windows_files_as_it_does_posix_ones(self):
+        with self.access_list(ME, [USERS]):
+            status, out, err = self.doctor("--json")
+        self.assertEqual(status, 1)  # no credentials, so no WHOOP call
+        data = json.loads(out)  # stdout is the JSON alone
+        self.assertEqual((data["tokens_file"], data["credentials_file"]), ("tightened", None))
+        self.assertIn(f"other users could open {self.path}", err)
+
+    def test_an_access_list_that_cannot_be_read_is_unchecked_and_doctor_says_so(self):
+        def unreadable(path):
+            if path.exists():
+                raise PermissionError(5, "Access is denied")
+            return None
+
+        with patch.object(config, "_windows_access", unreadable):
+            self.assertEqual(self.quietly(config.ensure_private, self.path), ("unchecked", "", ""))
             status, out, err = self.doctor()
             _, json_out, _ = self.doctor("--json")
-        self.assertEqual(mode(path), before)  # nothing was changed
+        self.made_private.assert_not_called()
         self.assertEqual(out, "")
-        self.assertIn("Permissions:   not checked on Windows", err)
+        self.assertIn("Permissions:   not checked (Windows couldn't read a file's access list)", err)
         self.assertEqual(json.loads(json_out)["tokens_file"], "unchecked")
+
+
+@unittest.skipUnless(os.name == "nt", "Windows access lists")
+class WindowsAccessListTests(SafetyTestCase):
+    """The real access list calls, checked with .NET's reading of the list (private_files.py)."""
+
+    def setUp(self):
+        super().setUp()
+        os.environ["WHOOP_MCP_HOME"] = str(self.tmp)
+
+    def test_a_file_whoop_mcp_wrote_is_private(self):
+        path = config.token_path()
+        config.write_private_json(path, {"refresh_token": "synthetic"})
+        self.assertEqual(self.quietly(config.ensure_private, path), ("private", "", ""))
+        self.assertIsNone(config.ensure_private(self.tmp / "missing.json"))
+
+    def test_a_file_you_own_gets_the_list_whoop_mcp_gives_its_own(self):
+        path = open_to_others(config.token_path())
+        self.assertIn(f"{EVERYONE},Allow,inherited:False", windows_access(path)[2])
+        found, out, err = self.quietly(config.ensure_private, path)
+        self.assertEqual((found, out), ("tightened", ""))
+        self.assertIn(f"other users could open {path} (access list not limited to you and "
+                      "SYSTEM); changed it to you and SYSTEM only.", err)
+        assert_owner_only(self, path)
+        self.assertEqual(json.loads(path.read_text(encoding="utf-8")),
+                         {"refresh_token": "synthetic"})
+        self.assertEqual(self.quietly(config.ensure_private, path), ("private", "", ""))
+
+    def test_a_file_someone_else_owns_gets_an_icacls_command_that_works(self):
+        path = open_to_others(config.token_path())
+        read = config._windows_access
+
+        def someone_elses(file):
+            access = read(file)
+            return access and (SOMEONE_ELSE, access[1])
+
+        with patch.object(config, "_windows_access", someone_elses):
+            found, out, err = self.quietly(config.ensure_private, path)
+        self.assertEqual((found, out), ("exposed", ""))
+        self.assertIn(f"{EVERYONE},Allow,inherited:False", windows_access(path)[2])  # unchanged
+        self.assertIn("the file isn't yours", err)
+        command = err.split("Have its owner run: ", 1)[1].strip()
+        self.assertTrue(command.startswith(f'icacls "{path}" /inheritance:r '), command)
+        done = subprocess.run(command, shell=True, capture_output=True, text=True, timeout=60)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        assert_owner_only(self, path)
+
+    def test_doctor_json_reports_each_file(self):
+        # One file at a time: with both, doctor would call WHOOP.
+        for name, key in (("tokens.json", "tokens_file"), ("credentials.json", "credentials_file")):
+            with self.subTest(file=name):
+                config._notice.cache_clear()
+                path = open_to_others(self.tmp / name)
+                status, out, err = self.doctor("--json")
+                self.assertEqual(status, 1)
+                self.assertEqual(json.loads(out)[key], "tightened")
+                self.assertIn(f"other users could open {path}", err)
+                assert_owner_only(self, path)
+                _, out, err = self.doctor("--json")
+                self.assertEqual(json.loads(out)[key], "private")
+                self.assertEqual(err, "")
+                path.unlink()
+
+
+class TokenStoreTests(SafetyTestCase):
+    """TokenStore checks its file the first time it finds it, so hosted mode's TOKEN_STORE_PATH
+    is checked as local mode's token file is, and on every system."""
+
+    def check_calls(self):
+        return self.enterContext(patch.object(client, "ensure_private", wraps=config.ensure_private))
+
+    def test_hosted_mode_checks_the_token_store_path(self):
+        from whoop_mcp import hosted
+
+        path = open_to_others(self.tmp / "tokens.json")
+        _, out, err = self.quietly(lambda: hosted.build_app(
+            client_id="test-client", client_secret="test-client-secret",
+            public_url="https://whoop.example", mcp_secret="test-only-placeholder-secret-value",
+            token_store_path=str(path),
+        ))
+        self.assertEqual(out, "")
+        self.assertIn(f"other users could open {path}", err)
+        assert_owner_only(self, path)
+
+    def test_local_mode_checks_the_token_file_once(self):
+        os.environ["WHOOP_MCP_HOME"] = str(self.tmp)
+        path = open_to_others(config.token_path())
+        checks = self.check_calls()
+        whoop, out, err = self.quietly(cli._client, "synthetic-id", "synthetic-secret")
+        self.addCleanup(asyncio.run, whoop.aclose())
+        checks.assert_called_once_with(path)
+        self.assertEqual(out, "")
+        self.assertEqual(err.count("other users could open"), 1)
+        assert_owner_only(self, path)
+
+    def test_the_file_is_checked_once_not_on_each_re_read(self):
+        path = open_to_others(self.tmp / "tokens.json")
+        checks = self.check_calls()
+        store, out, err = self.quietly(TokenStore, path)
+        assert_owner_only(self, path)
+        for token in ("synthetic-2", "synthetic-three"):
+            config.write_private_json(path, {"refresh_token": token})  # another process's refresh
+            self.assertEqual(asyncio.run(store.get())["refresh_token"], token)
+        checks.assert_called_once_with(path)
+        self.assertEqual(out, "")
+        self.assertEqual(err.count("other users could open"), 1)
+
+    def test_a_store_made_before_the_file_exists_checks_it_when_it_appears(self):
+        path = self.tmp / "tokens.json"
+        checks = self.check_calls()
+        store = TokenStore(path)
+        open_to_others(path)  # copied in while the server runs
+        tokens, out, err = self.quietly(asyncio.run, store.get())
+        self.assertEqual(tokens["refresh_token"], "synthetic")
+        asyncio.run(store.get())  # unchanged on disk: not read, not checked
+        self.assertEqual(checks.call_count, 2)  # no file at first, then the copied one
+        self.assertEqual(out, "")
+        self.assertIn(f"other users could open {path}", err)
+        assert_owner_only(self, path)
 
 
 class StdioServerTests(SafetyTestCase):
@@ -258,13 +465,11 @@ class StdioServerTests(SafetyTestCase):
         launch.mkdir()
         folder = base / "whoop-mcp"
         folder.mkdir(parents=True)
-        tokens, creds = folder / "tokens.json", folder / "credentials.json"
-        tokens.write_text('{"refresh_token": "synthetic"}', encoding="utf-8")
-        creds.write_text('{"client_id": "synthetic-id", "client_secret": "synthetic-secret"}',
-                         encoding="utf-8")
-        if POSIX:
-            os.chmod(tokens, 0o644)
-            os.chmod(creds, 0o644)
+        tokens = open_to_others(folder / "tokens.json")
+        creds = open_to_others(
+            folder / "credentials.json",
+            '{"client_id": "synthetic-id", "client_secret": "synthetic-secret"}',
+        )
         env = dict(os.environ, PYTHONPATH=str(ROOT), WHOOP_MCP_HOME="whoop-data",
                    XDG_CONFIG_HOME=str(base), APPDATA=str(base))
         server = subprocess.Popen(
@@ -304,10 +509,9 @@ class StdioServerTests(SafetyTestCase):
         self.assertIn("ignoring WHOOP_MCP_HOME='whoop-data'", err)
         self.assertNotIn("no WHOOP credentials", err)  # found in the usual folder
         self.assertEqual(list(launch.iterdir()), [])
-        if POSIX:
-            self.assertIn(f"other users could open {tokens}", err)
-            self.assertIn(f"other users could open {creds}", err)
-            self.assertEqual((mode(tokens), mode(creds)), (0o600, 0o600))
+        for path in (tokens, creds):  # each said once
+            self.assertEqual(err.count(f"other users could open {path}"), 1, err)
+            assert_owner_only(self, path)
 
 
 if __name__ == "__main__":

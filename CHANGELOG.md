@@ -183,8 +183,8 @@ All notable changes to this project are listed here. The format follows
   another API path.
 - Hosted mode answers MCP requests only for `PUBLIC_URL`'s host (plus `EXTRA_ALLOWED_HOSTS`), which
   stops DNS rebinding, and refuses an `MCP_SECRET` with fewer than 8 different characters.
-- In local mode on macOS and Linux, an existing `tokens.json` or `credentials.json` that others can
-  read is made private when it is loaded, or a warning says how to fix it. A relative
+- An existing `tokens.json` or `credentials.json` that others can read is made private when it is
+  loaded, in local and hosted mode and on Windows too, or a warning says how to fix it. A relative
   `WHOOP_MCP_HOME`, `XDG_CONFIG_HOME` or `APPDATA` is ignored.
 - Every GitHub Action is pinned by commit, and checkouts don't keep the job's token.
 - Hosted mode refuses an `http://` `PUBLIC_URL` except for `localhost`, `127.0.0.1` or `[::1]`, and
