@@ -445,6 +445,7 @@ RANGES: dict[str, tuple[str, int, int]] = {
     "get_sleep_debt": ("nights", 1, 90),
     "get_baseline_check": ("baseline_days", 7, 90),
     "get_sleep_timing": ("nights", 5, 90),
+    "get_sleep_stages": ("nights", 1, 90),
 }
 # Each tool's arguments, in the ranges its description allows. Tools that take a record id
 # get one from the sample data (ID_ARGUMENTS).

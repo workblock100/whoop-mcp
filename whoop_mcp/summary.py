@@ -1023,3 +1023,131 @@ def build_workout_breakdown(days: int, workouts: list[dict[str, Any]]) -> dict[s
             "Try a longer window."
         )
     return out
+
+
+# ---------------------------------------------------------------------------
+# Time in each sleep stage
+# ---------------------------------------------------------------------------
+
+# The stages in a sleep's score.stage_summary, each a total in milliseconds, and the names used
+# for them here. WHOOP's API reference calls the second one Slow Wave Sleep (SWS); this summary
+# calls it deep, as get_recent_sleep's description does.
+SLEEP_STAGES = (
+    ("light", "total_light_sleep_time_milli"),
+    ("deep", "total_slow_wave_sleep_time_milli"),
+    ("rem", "total_rem_sleep_time_milli"),
+    ("awake", "total_awake_time_milli"),
+)
+
+
+def _minutes(value: Any) -> float | None:
+    millis = _number(value)
+    return millis / MS_PER_MINUTE if millis is not None else None
+
+
+def _share(part: float | None, whole: float | None) -> float | None:
+    """part as a percent of whole. None without both, or when whole is not above zero."""
+    if part is None or whole is None or whole <= 0:
+        return None
+    return 100 * part / whole
+
+
+def sleep_stage_row(record: dict[str, Any]) -> dict[str, Any]:
+    """Stage minutes and shares for one scored sleep, unrounded.
+
+    in_bed_minutes and each <stage>_minutes come from score.stage_summary, and each <stage>_pct
+    is that stage's minutes as a percent of time in bed. sleep_cycles, disturbances and
+    sleep_efficiency_percentage are WHOOP's own values, a count staying an int. Anything the
+    record lacks is None. woke_on is the local date the sleep ended, from the record's
+    timezone_offset (UTC without one).
+    """
+    score = record["score"]
+    stages = score.get("stage_summary")
+    stages = stages if isinstance(stages, dict) else {}
+    in_bed = _minutes(stages.get("total_in_bed_time_milli"))
+    minutes = {name: _minutes(stages.get(field)) for name, field in SLEEP_STAGES}
+    woke, _ = local_time(record.get("end"), record.get("timezone_offset"))
+    cycles = stages.get("sleep_cycle_count")
+    disturbances = stages.get("disturbance_count")
+    return {
+        "sleep_id": record.get("id"),
+        "woke_on": woke.date().isoformat() if woke is not None else None,
+        "in_bed_minutes": in_bed,
+        **{f"{name}_minutes": value for name, value in minutes.items()},
+        **{f"{name}_pct": _share(value, in_bed) for name, value in minutes.items()},
+        "sleep_cycles": cycles if _number(cycles) is not None else None,
+        "disturbances": disturbances if _number(disturbances) is not None else None,
+        "sleep_efficiency_percentage": _number(score.get("sleep_efficiency_percentage")),
+    }
+
+
+def _has_stages(row: dict[str, Any]) -> bool:
+    """Time in bed above zero and every stage's minutes present."""
+    return (row["in_bed_minutes"] or 0) > 0 and all(
+        row[f"{name}_minutes"] is not None for name, _ in SLEEP_STAGES
+    )
+
+
+def _stage_average(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Averages per night over rows that all pass _has_stages.
+
+    Each <stage>_pct is the stage's share of all the rows' time in bed together, which is the
+    average minutes in that stage as a percent of the average minutes in bed.
+    """
+    in_bed = sum(r["in_bed_minutes"] for r in rows)
+    out: dict[str, Any] = {"in_bed_minutes": _round(in_bed / len(rows))}
+    for name, _ in SLEEP_STAGES:
+        out[f"{name}_minutes"] = _round(mean(r[f"{name}_minutes"] for r in rows))
+    for name, _ in SLEEP_STAGES:
+        out[f"{name}_pct"] = _round(_share(sum(r[f"{name}_minutes"] for r in rows), in_bed))
+    for name in ("sleep_cycles", "disturbances", "sleep_efficiency_percentage"):
+        out[name] = _round(_avg(r[name] for r in rows))
+    return out
+
+
+def build_sleep_stages(nights: int, sleep: list[dict[str, Any]]) -> dict[str, Any]:
+    """Minutes and shares of time in bed in each sleep stage over the newest N main sleeps.
+
+    Naps and unscored main sleeps are left out and counted over the same span as the nights
+    shown: from the start of the oldest night shown onwards, or the whole list when no night
+    is shown.
+    """
+    main = _main_sleeps(sleep, nights)
+    rows = [sleep_stage_row(record) for record in main]
+    complete = [r for r in rows if _has_stages(r)]
+    since = _timestamp(main[0]) if main else ""
+    span = [r for r in sleep if _timestamp(r) >= since]
+    main_in_span = [r for r in span if not r.get("nap")]
+    out: dict[str, Any] = {
+        "nights_requested": nights,
+        "nights_with_data": len(complete),
+        "unscored_skipped": len(main_in_span) - len(_scored(main_in_span)),
+        "naps_left_out": len(span) - len(main_in_span),
+        "average": _stage_average(complete) if complete else None,
+        "nights": [
+            {key: _round(value) if isinstance(value, float) else value for key, value in r.items()}
+            for r in rows
+        ],
+        "message": None,
+        "how_to_read": (
+            "One row per main sleep, oldest first, from WHOOP's stage totals for that sleep: "
+            "in_bed_minutes is WHOOP's time in bed, and light_minutes, deep_minutes (WHOOP's "
+            "slow wave sleep, SWS), rem_minutes and awake_minutes are the time in each stage. "
+            "light_pct, deep_pct, rem_pct and awake_pct are each stage's share of time in bed, "
+            "in percent; they need not add up to exactly 100, because WHOOP's time in bed need "
+            "not equal the four stages added up. sleep_cycles and disturbances are WHOOP's "
+            "counts for the sleep, and sleep_efficiency_percentage is WHOOP's share of time in "
+            "bed spent asleep. average covers the nights_with_data nights that have time in bed "
+            "and every stage: minutes and counts per night, and each stage's share of all their "
+            "time in bed together. woke_on is the local date the sleep ended. Naps are left out "
+            "and counted in naps_left_out, and unscored main sleeps in unscored_skipped, over "
+            "the same span as the nights shown. Minutes, percentages and averages are rounded "
+            "to one decimal place."
+        ),
+    }
+    if not complete:
+        out["message"] = (
+            "Not enough data: no scored main sleep in this window has time in bed and sleep "
+            "stage totals. Try more nights."
+        )
+    return out

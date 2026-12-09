@@ -68,6 +68,10 @@
       "description": "Workouts by sport over the last N days: count, time, strain, kilojoules, HR zones."
     },
     {
+      "name": "get_sleep_stages",
+      "description": "Time in each sleep stage (light, deep, REM, awake) per night and on average."
+    },
+    {
       "name": "get_recent_recovery",
       "description": "Get recovery records from the last N days, newest first."
     },
