@@ -169,13 +169,16 @@ def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
         days = _check_days(days, 90)
         start, end = window(days)
         cap = days * 3 + 10
+        recovery, sleep, cycles, workouts = await whoop.collect_all(
+            (RECOVERY, SLEEP, CYCLE, WORKOUT), start, end, cap
+        )
         return TrendsOutput.model_validate(
             build_trends(
                 days,
-                recovery=await whoop.collect(RECOVERY, start, end, cap),
-                sleep=await whoop.collect(SLEEP, start, end, cap),
-                cycles=await whoop.collect(CYCLE, start, end, cap),
-                workouts=await whoop.collect(WORKOUT, start, end, cap),
+                recovery=recovery,
+                sleep=sleep,
+                cycles=cycles,
+                workouts=workouts,
             )
         )
 
@@ -199,12 +202,15 @@ def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
         days = max(1, min(days, 90))
         start, end = window(days)
         cap = days * 3 + 10
+        cycles, sleep, recovery = await whoop.collect_all(
+            (CYCLE, SLEEP, RECOVERY), start, end, cap
+        )
         return StrainOutput.model_validate(
             build_strain_vs_next_night(
                 days,
-                cycles=await whoop.collect(CYCLE, start, end, cap),
-                sleep=await whoop.collect(SLEEP, start, end, cap),
-                recovery=await whoop.collect(RECOVERY, start, end, cap),
+                cycles=cycles,
+                sleep=sleep,
+                recovery=recovery,
             )
         )
 
@@ -225,12 +231,15 @@ def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
         first = datetime.combine(mondays[0], time.min, tzinfo=timezone.utc)
         start, end = _iso(first), _iso(now)
         cap = ((now - first).days + 1) * 3 + 10
+        recovery, sleep, cycles, workouts = await whoop.collect_all(
+            (RECOVERY, SLEEP, CYCLE, WORKOUT), start, end, cap
+        )
         return WeeklyOutput.model_validate(
             build_weekly_summary(
-                recovery=await whoop.collect(RECOVERY, start, end, cap),
-                sleep=await whoop.collect(SLEEP, start, end, cap),
-                cycles=await whoop.collect(CYCLE, start, end, cap),
-                workouts=await whoop.collect(WORKOUT, start, end, cap),
+                recovery=recovery,
+                sleep=sleep,
+                cycles=cycles,
+                workouts=workouts,
                 starts=mondays,
             )
         )
