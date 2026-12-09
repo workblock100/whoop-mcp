@@ -112,7 +112,7 @@ sequenceDiagram
     CLI->>W: authorize_url(redirect, state)
     CLI->>B: webbrowser.open(url), link also printed to stderr
     CLI->>L: wait_for_callback(redirect, state, timeout 300 s)
-    Note over L: listens on 127.0.0.1 at the redirect port
+    Note over L: listens on loopback (127.0.0.1, and ::1 for localhost) at the redirect port
     B->>WO: consent page, user approves
     WO-->>B: redirect to the localhost callback with code and state
     B->>L: GET /callback with code and state
@@ -127,8 +127,8 @@ sequenceDiagram
 ```
 
 - **Credentials.** `WHOOP_CLIENT_ID` and `WHOOP_CLIENT_SECRET`, when set, skip the prompts. `--reset` asks again even if a file is saved.
-- **Redirect URL.** `--redirect-uri`, else `WHOOP_REDIRECT_URI`, else `http://localhost:8765/callback` (`DEFAULT_REDIRECT_URI`). It must match the WHOOP app exactly. `_listen_address` refuses anything that is not `http` on `localhost` or `127.0.0.1`, and always binds `127.0.0.1`.
-- **Listener.** `wait_for_callback` runs an `HTTPServer` on a daemon thread. Other paths get a 404. The first request to the callback path ends the wait: a wrong `state`, an `error` or a missing `code` becomes a `CallbackError`. The handler logs nothing (`log_message`), and the server shuts down after that request or after the timeout.
+- **Redirect URL.** `--redirect-uri`, else `WHOOP_REDIRECT_URI`, else `http://localhost:8765/callback` (`DEFAULT_REDIRECT_URI`). It must match the WHOOP app exactly. `_listen_address` refuses anything that is not `http` on `localhost` or `127.0.0.1`. It binds `127.0.0.1`, and for `localhost` also `::1` where the machine has IPv6 loopback, so no other program can catch a browser that tries `::1` first.
+- **Listener.** `wait_for_callback` runs a `ThreadingHTTPServer` per address on daemon threads, so a connection that sends nothing can't hold up the redirect. Other paths get a 404, and requests without this sign-in's `state` get an error page and are ignored. The first request with the right `state` ends the wait: an `error` or a missing `code` becomes a `CallbackError`. The handler logs nothing (`log_message`), and the servers shut down after that request or after the timeout.
 - **Scopes.** `authorize_url` asks for `DEFAULT_SCOPES`: the six `read:` scopes plus `offline`, which WHOOP requires before it issues a refresh token.
 - **Output.** Status messages go to stderr through `_say`. Only `cmd_config` prints its snippets to stdout, and `cmd_serve` writes nothing to stdout but MCP messages.
 
@@ -190,7 +190,7 @@ sequenceDiagram
 
 - **`config_dir()`**: `$WHOOP_MCP_HOME`, else `%APPDATA%\whoop-mcp` on Windows, else `$XDG_CONFIG_HOME/whoop-mcp` or `~/.config/whoop-mcp`.
 - **Token file.** `TokenStore` holds `access_token`, `refresh_token`, `expires_at` and `scope` in memory behind an `asyncio.Lock`, re-reads the file when its mtime, size or inode has changed, and rewrites the whole file on each `update`. A file that is not valid JSON is treated as empty, so the next call asks the user to sign in again.
-- **Permissions.** Both files go through `write_private_json`: on POSIX it sets a folder it creates, and whoop-mcp's own config folder, to `0700` (another existing folder is left alone), writes a `tempfile` in the same folder (created `0600`, flushed and fsynced) and renames it over the target, so a reader never sees half a file. `tests/test_config_and_cli.py` and `tests/test_server.py` check for `0600`. On Windows, `_restrict_to_current_user` gives the temporary file an access list that lets only the current account and SYSTEM open it, and stops it inheriting from the folder, before any secret is written.
+- **Permissions.** Both files go through `write_private_json`: on POSIX it sets a folder it creates, and whoop-mcp's own config folder, to `0700` (another existing folder is left alone), writes a `tempfile` in the same folder (created `0600`, flushed and fsynced) and renames it over the target, so a reader never sees half a file. `tests/test_config_and_cli.py` and `tests/test_server.py` check for `0600`. On Windows, `_create_private_file` creates the temporary file with `CreateFileW`, an access list that lets only the current account and SYSTEM open it and inherits nothing from the folder, and no sharing, so no other handle on it can exist when the secrets go in.
 - **Removal.** `whoop-mcp logout` deletes the token file; `--all` also deletes `credentials.json`. Neither revokes access at WHOOP.
 
 ## What is deliberately not stored
