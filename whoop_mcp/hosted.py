@@ -24,6 +24,7 @@ from starlette.routing import Mount, Route
 
 from .client import TokenStore, WhoopAuthError, WhoopClient
 from .config import write_private_json
+from .resources import register_resources
 from .tools import INSTRUCTIONS, register_tools
 
 OAUTH_STATE_TTL = 600
@@ -91,6 +92,7 @@ def build_app(
         transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
     )
     register_tools(mcp, whoop)
+    register_resources(mcp)
 
     async def setup(_request: Request) -> HTMLResponse:
         return HTMLResponse(SETUP_HTML, headers=SETUP_HEADERS)
