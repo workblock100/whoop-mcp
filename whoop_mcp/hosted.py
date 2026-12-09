@@ -7,13 +7,18 @@ Single-user deployment:
 - The instance owner starts WHOOP OAuth at /auth using the connector secret.
 - The MCP endpoint answers only requests addressed to PUBLIC_URL's host (or another host the
   owner lists), so a web page that points its own domain at this server can't use it.
+- Guessing the secret is slowed down: a client address that makes too many attempts at it gets
+  429 for the rest of a 15-minute window.
 """
 from __future__ import annotations
 
 import contextlib
+import ipaddress
+import math
 import re
 import secrets
-from collections.abc import AsyncIterator, Sequence
+import time
+from collections.abc import AsyncIterator, Callable, Sequence
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -21,8 +26,9 @@ from urllib.parse import urlsplit
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.applications import Starlette
+from starlette.middleware import Middleware
 from starlette.requests import Request
-from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse
+from starlette.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from starlette.routing import Mount, Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
@@ -33,6 +39,8 @@ from .resources import register_resources
 from .tools import INSTRUCTIONS, register_tools
 
 OAUTH_STATE_TTL = 600
+# app_from_env refuses a shorter MCP_SECRET, so a shorter first path segment can't be a guess.
+MIN_SECRET_LENGTH = 24
 # A placeholder typed by hand ("changeme" three times) passes the length check. Fewer than
 # 8 different characters turn up in under 1 in 10**32 values of secrets.token_urlsafe(32)
 # (43 characters) and about 1 in 10**19 of `openssl rand -hex 32` (64 characters).
@@ -41,6 +49,25 @@ MIN_SECRET_CHARACTERS = 8
 # an optional port.
 HOST_ENTRY = re.compile(r"(?:[a-z0-9._-]+|\[[0-9a-f:.]+\])(?::[0-9]+)?")
 STATE_COOKIE = "whoop_mcp_oauth_state"
+# PUBLIC_URL may start with http:// only for these hosts, for local development. Anywhere else
+# the connector secret and WHOOP's authorization code would cross the network unencrypted.
+LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
+# Attempts at the connector secret (each POST /auth, and each request to a path that could be
+# a connector URL but isn't) allowed from one client address in a window that starts at its
+# first attempt. Past that the address gets 429 for the rest of the window, on every path but
+# UNLIMITED_PATHS and the right connector URL included: otherwise a blocked guesser could still
+# tell the right secret from wrong ones.
+ATTEMPT_LIMIT = 20
+ATTEMPT_WINDOW = 15 * 60  # seconds
+# Addresses counted at once, so requests from many addresses can't use up memory. Past this,
+# the address whose window ends first is forgotten.
+MAX_TRACKED_ADDRESSES = 10_000
+# Still answered for a blocked address: the platform's health checks, and the last step of a
+# sign-in that has already passed the secret.
+UNLIMITED_PATHS = ("/health", "/auth/callback")
+# The headers CLIENT_IP_HEADER can name: where a proxy in front of the server puts the
+# client's address. Without one, attempts are counted per connection address.
+CLIENT_IP_HEADERS = ("fly-client-ip", "cf-connecting-ip", "x-forwarded-for")
 # The setup form sends one short field. Starlette's defaults accept up to 1000 fields of 1 MB
 # each, held in memory, and file uploads of any size, all before the secret is checked.
 AUTH_FORM_LIMITS = {"max_files": 0, "max_fields": 5, "max_part_size": 4096}
@@ -88,6 +115,134 @@ def host_patterns(public_url: str, extra_hosts: Sequence[str] = ()) -> list[str]
     return patterns
 
 
+class AttemptLimiter:
+    """Counts attempts at the connector secret per client address, in memory.
+
+    An address's window starts at its first attempt and lasts `window` seconds. Once it has
+    made `limit` attempts in it, `retry_after` gives the seconds left until the window ends.
+    """
+
+    def __init__(
+        self,
+        limit: int = ATTEMPT_LIMIT,
+        window: float = ATTEMPT_WINDOW,
+        max_addresses: int = MAX_TRACKED_ADDRESSES,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self.limit = limit
+        self.window = window
+        self.max_addresses = max_addresses
+        self.clock = clock
+        # address -> (window end, attempts). A new window is always added at the end, so the
+        # first entry is the one that ends first.
+        self.windows: dict[str, tuple[float, int]] = {}
+
+    def retry_after(self, address: str) -> int:
+        """Seconds until `address` may try again: 0 unless it has used up its attempts."""
+        ends, attempts = self.windows.get(address, (0.0, 0))
+        left = ends - self.clock()
+        return math.ceil(left) if attempts >= self.limit and left > 0 else 0
+
+    def record(self, address: str) -> bool:
+        """Count an attempt from `address`; True if it was the last one its window allows."""
+        now = self.clock()
+        ends, attempts = self.windows.get(address, (0.0, 0))
+        if ends <= now:
+            self.windows.pop(address, None)
+            while self.windows:
+                first = next(iter(self.windows))
+                if self.windows[first][0] > now and len(self.windows) < self.max_addresses:
+                    break
+                del self.windows[first]
+            ends, attempts = now + self.window, 0
+        self.windows[address] = (ends, attempts + 1)
+        return attempts + 1 == self.limit
+
+
+def _address_key(text: str) -> str | None:
+    """`text` as the address attempts are counted against, or None if it isn't an IP address.
+
+    An IPv6 address counts as its /64 network: one home or server usually has a whole /64, so
+    counting single addresses would let one client try again from billions of them.
+    """
+    try:
+        address = ipaddress.ip_address(text.strip())
+    except ValueError:
+        return None
+    if isinstance(address, ipaddress.IPv6Address):
+        if address.ipv4_mapped:
+            return str(address.ipv4_mapped)
+        return str(ipaddress.IPv6Network((address, 64), strict=False))
+    return str(address)
+
+
+def client_address(scope: Scope, header: str | None = None) -> str:
+    """The client address a request's attempts are counted against.
+
+    `header` is where the proxy in front of the server puts the client's address. The last
+    address in it is the one that proxy added: anything before it came from the client. If the
+    header is missing or holds no IP address, the connection's own address is used.
+    """
+    if header:
+        name = header.lower().encode("latin-1")
+        values = [value for key, value in scope["headers"] if key == name]
+        if values:
+            address = _address_key(values[-1].decode("latin-1").rsplit(",", 1)[-1])
+            if address:
+                return address
+    peer = scope.get("client")
+    host = peer[0] if peer else ""
+    return _address_key(host) or host
+
+
+class _LimitAttempts:
+    """Answers 429 to a client address that has used up its attempts at the connector secret."""
+
+    def __init__(
+        self, app: ASGIApp, mcp_secret: str, limiter: AttemptLimiter, header: str | None
+    ) -> None:
+        self.app = app
+        self.secret = mcp_secret.encode()
+        self.limiter = limiter
+        self.header = header
+
+    def is_attempt(self, scope: Scope) -> bool:
+        path: str = scope["path"]
+        if path == "/auth":
+            return scope["method"] == "POST"
+        first = path[1:].split("/", 1)[0]
+        return len(first) >= MIN_SECRET_LENGTH and not secrets.compare_digest(
+            first.encode("utf-8", "replace"), self.secret
+        )
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or scope["path"] in UNLIMITED_PATHS:
+            await self.app(scope, receive, send)
+            return
+        address = client_address(scope, self.header)
+        wait = self.limiter.retry_after(address)
+        if wait:
+            minutes = math.ceil(wait / 60)
+            response = PlainTextResponse(
+                "Too many attempts at the connector secret from your address. "
+                f"Try again in {minutes} minute{'' if minutes == 1 else 's'}.",
+                status_code=429,
+                headers={**SETUP_HEADERS, "Retry-After": str(wait)},
+            )
+            await response(scope, receive, send)
+            return
+        # Counted before the request is handled, with no await in between, so requests sent all
+        # at once can't each pass the check before any of them is counted.
+        if self.is_attempt(scope) and self.limiter.record(address):
+            log.logger.warning(
+                "limit: %d attempts at the connector secret from one address; it gets 429 for "
+                "the rest of its %d-minute window",
+                self.limiter.limit,
+                math.ceil(self.limiter.window / 60),
+            )
+        await self.app(scope, receive, send)
+
+
 def _without_origin(app: ASGIApp) -> ASGIApp:
     """Hide the Origin header from the MCP SDK's request check, leaving its Host check on.
 
@@ -112,6 +267,8 @@ def build_app(
     token_store_path: str,
     bootstrap_refresh_token: str | None = None,
     extra_hosts: Sequence[str] = (),
+    client_ip_header: str | None = None,
+    limiter: AttemptLimiter | None = None,
 ) -> Starlette:
     if not mcp_secret or "{" in mcp_secret or "}" in mcp_secret:
         # Starlette reads {name} in a route path as a parameter, which would turn that part
@@ -262,6 +419,14 @@ def build_app(
             Route("/health", health),
             Mount(f"/{mcp_secret}", app=_without_origin(mcp_app)),
         ],
+        middleware=[
+            Middleware(
+                _LimitAttempts,
+                mcp_secret=mcp_secret,
+                limiter=limiter or AttemptLimiter(),
+                header=client_ip_header,
+            )
+        ],
         lifespan=lifespan,
     )
 
@@ -313,7 +478,18 @@ def app_from_env() -> Starlette:
         raise SystemExit(
             f"PUBLIC_URL must be a full address starting with https://, got {public_url!r}."
         )
-    if not mcp_secret or len(mcp_secret) < 24 or "{" in mcp_secret or "}" in mcp_secret:
+    if address.scheme == "http" and address.hostname not in LOCAL_HOSTS:
+        raise SystemExit(
+            f"PUBLIC_URL must start with https://, got {public_url!r}. Over http the connector "
+            "secret and WHOOP's sign-in code would cross the network unencrypted; http:// is "
+            "accepted only for localhost, 127.0.0.1 or [::1], for local development."
+        )
+    if (
+        not mcp_secret
+        or len(mcp_secret) < MIN_SECRET_LENGTH
+        or "{" in mcp_secret
+        or "}" in mcp_secret
+    ):
         raise SystemExit(
             "MCP_SECRET must be set to a long random string (>=24 chars, no { or }). "
             'Generate with: python -c "import secrets; print(secrets.token_urlsafe(32))"'
@@ -332,6 +508,19 @@ def app_from_env() -> Starlette:
                 "EXTRA_ALLOWED_HOSTS takes host names separated by commas, such as "
                 f"whoop.internal or whoop.internal:8080, without https:// or a path; got {host!r}."
             )
+    client_ip_header = setting("CLIENT_IP_HEADER")
+    if client_ip_header and client_ip_header.lower() not in CLIENT_IP_HEADERS:
+        raise SystemExit(
+            "CLIENT_IP_HEADER takes Fly-Client-IP, CF-Connecting-IP or X-Forwarded-For, the "
+            f"header your proxy puts the client's address in; got {client_ip_header!r}."
+        )
+    if not client_ip_header and setting("FLY_APP_NAME"):
+        # Fly.io sets FLY_APP_NAME on its Machines, and its proxy sets Fly-Client-IP.
+        client_ip_header = "Fly-Client-IP"
+    log.logger.info(
+        "hosted: attempts at the connector secret are counted per %s",
+        f"address in {client_ip_header}" if client_ip_header else "connection address",
+    )
     token_store_path = os.environ.get("TOKEN_STORE_PATH", "./tokens.json")
     _check_token_store(Path(token_store_path))
     return build_app(
@@ -342,6 +531,7 @@ def app_from_env() -> Starlette:
         token_store_path=token_store_path,
         bootstrap_refresh_token=setting("WHOOP_REFRESH_TOKEN") or None,
         extra_hosts=extra_hosts,
+        client_ip_header=client_ip_header or None,
     )
 
 
