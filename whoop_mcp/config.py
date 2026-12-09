@@ -4,9 +4,12 @@ Standard library only, so the CLI can explain problems before any heavy imports.
 """
 from __future__ import annotations
 
+import functools
 import json
 import os
 import secrets
+import shlex
+import stat
 import sys
 import tempfile
 from pathlib import Path
@@ -17,16 +20,46 @@ DEFAULT_REDIRECT_URI = "http://localhost:8765/callback"
 def config_dir() -> Path:
     """Folder for tokens and saved credentials.
 
-    Order: $WHOOP_MCP_HOME, then the platform's usual config folder.
+    Order: $WHOOP_MCP_HOME, then the platform's usual config folder: $APPDATA on Windows,
+    else $XDG_CONFIG_HOME, else ~/.config. A variable that holds a relative path is ignored,
+    as the XDG Base Directory spec says for its own: it would put your tokens in whatever
+    folder the MCP client starts whoop-mcp in. Each one ignored is named once on stderr.
     """
-    override = os.environ.get("WHOOP_MCP_HOME")
-    if override:
-        return Path(override).expanduser()
+    folder, ignored = _resolve_config_dir()
+    for name in ignored:
+        _notice(
+            f"ignoring {name}={os.environ[name]!r}: it isn't a full path, so it would depend "
+            f"on the folder whoop-mcp starts in. Using {folder}."
+        )
+    return folder
+
+
+def ignored_settings() -> list[str]:
+    """The variables config_dir() ignores because they hold a relative path."""
+    return _resolve_config_dir()[1]
+
+
+def _resolve_config_dir() -> tuple[Path, list[str]]:
+    ignored: list[str] = []
+
+    def absolute(name: str, expand_user: bool = False) -> Path | None:
+        value = os.environ.get(name)
+        if not value:
+            return None
+        path = Path(value).expanduser() if expand_user else Path(value)
+        if path.is_absolute():
+            return path
+        ignored.append(name)
+        return None
+
+    override = absolute("WHOOP_MCP_HOME", expand_user=True)
+    if override is not None:
+        return override, ignored
     if sys.platform == "win32":
-        base = os.environ.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")
-        return Path(base) / "whoop-mcp"
-    base = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
-    return Path(base) / "whoop-mcp"
+        base = absolute("APPDATA") or Path.home() / "AppData" / "Roaming"
+    else:
+        base = absolute("XDG_CONFIG_HOME") or Path.home() / ".config"
+    return base / "whoop-mcp", ignored
 
 
 def token_path() -> Path:
@@ -42,6 +75,50 @@ def credentials_path() -> Path:
 
 def redirect_uri() -> str:
     return os.environ.get("WHOOP_REDIRECT_URI", DEFAULT_REDIRECT_URI)
+
+
+@functools.cache
+def _notice(message: str) -> None:
+    """Say something once per process on stderr, never stdout: stdout is the MCP channel."""
+    print(f"whoop-mcp: {message}", file=sys.stderr)
+
+
+def ensure_private(path: Path) -> str | None:
+    """Check that other users can't open an existing secrets file; return what was found.
+
+    A file that was copied, restored from a backup or unzipped can arrive readable by others,
+    and stays so until whoop-mcp next rewrites it. On POSIX, if group or others have any
+    access, a file you own is set to 0600; one you don't own, or can't change, is left as it
+    is. Either is said once on stderr.
+
+    Returns None when there is no file, else "private", "tightened" or "exposed"; on Windows
+    "unchecked": it doesn't read access lists there. write_private_json gives each file it
+    writes an owner-only list, but a file put there another way keeps the list it came with.
+    """
+    if sys.platform == "win32":
+        return "unchecked" if path.exists() else None
+    try:
+        info = path.stat()
+    except OSError:  # no file, or its folder can't be read: nothing to load either
+        return None
+    mode = stat.S_IMODE(info.st_mode)
+    if not mode & 0o077:
+        return "private"
+    if info.st_uid == os.geteuid():
+        try:
+            os.chmod(path, 0o600)
+        except OSError as exc:
+            problem, fix = f"changing that failed ({exc.strerror or exc})", "Run"
+        else:
+            _notice(f"other users could open {path} (mode {mode:04o}); changed it to 0600.")
+            return "tightened"
+    else:
+        problem, fix = "the file isn't yours, so whoop-mcp can't change that", "Have its owner run"
+    _notice(
+        f"warning: other users can open {path} (mode {mode:04o}), and {problem}. "
+        f"{fix}: chmod 600 {shlex.quote(str(path))}"
+    )
+    return "exposed"
 
 
 def write_private_json(path: Path, data: dict) -> None:
@@ -92,9 +169,13 @@ def load_credentials() -> tuple[str, str] | None:
 
 
 def saved_credentials() -> tuple[str, str] | None:
-    """Return (client_id, client_secret) from credentials.json alone, ignoring the environment."""
+    """Return (client_id, client_secret) from credentials.json alone, ignoring the environment.
+
+    The file is checked with ensure_private first.
+    """
     path = credentials_path()
     if path.exists():
+        ensure_private(path)
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):  # unreadable, not UTF-8, or not JSON

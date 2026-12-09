@@ -27,6 +27,7 @@ Answers come from your own WHOOP data. This page shows no sample output; [Exampl
 | Question | Tool |
 |---|---|
 | "Break down last night's sleep: light, deep, REM and awake time." | `get_recent_sleep`, then `get_sleep` for full detail |
+| "How much deep and REM sleep am I getting? Show each night of the last two weeks and the average." | `get_sleep_stages` |
 | "Did I take any naps this week?" | `get_recent_sleep` |
 | "What was my average time asleep and sleep efficiency over the last 30 days?" | `get_trends` |
 | "Am I building up sleep debt? How much sleep did I need each night this week, and how much did I get?" | `get_sleep_debt` |
@@ -64,5 +65,5 @@ Answers come from your own WHOOP data. This page shows no sample output; [Exampl
 - `get_sleep_timing` reports local clock times, using the time zone WHOOP recorded with each sleep.
 - List tools return up to 25 records per page. For longer windows the client passes `next_token` to get older pages.
 - `get_cycle`, `get_sleep` and `get_workout` fetch one record by id, usually as a follow-up to a list.
-- All times are in UTC, except the local clock times and dates that `get_sleep_timing` and `get_sleep_debt` report.
+- All times are in UTC, except the local clock times and dates that `get_sleep_timing`, `get_sleep_debt` and `get_sleep_stages` report.
 - This server returns your data. It does not diagnose or give medical advice.

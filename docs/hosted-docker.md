@@ -32,9 +32,10 @@ The server reads these environment variables:
 | `WHOOP_CLIENT_ID` | yes | Your WHOOP app's Client ID |
 | `WHOOP_CLIENT_SECRET` | yes | Your WHOOP app's Client Secret |
 | `PUBLIC_URL` | yes | The public HTTPS address, no trailing slash: `https://whoop.example.com`. The server tells WHOOP to send you back to `PUBLIC_URL/auth/callback`, so it must match your app's redirect URL exactly |
-| `MCP_SECRET` | yes | A random string of at least 24 characters, using only URL-safe characters. It becomes part of the connector URL and is the password for `/auth` |
+| `MCP_SECRET` | yes | A random string of at least 24 characters, using only URL-safe characters. It becomes part of the connector URL and is the password for `/auth`. The server refuses one with fewer than 8 different characters, such as a typed placeholder |
 | `TOKEN_STORE_PATH` | no | Where WHOOP tokens are saved. The image sets `/data/tokens.json`; keep it inside the volume. The server stops at start if it can't save a file in that folder |
 | `WHOOP_REFRESH_TOKEN` | no | A refresh token from an earlier sign-in, used only while the token file holds none, so a fresh volume can skip `/auth` |
+| `EXTRA_ALLOWED_HOSTS` | no | Other host names the connector URL is reached at, comma-separated, such as a second domain: `whoop.example.org,whoop-mcp.internal`. A name matches on any port; `name:8080` matches that port only. See [step 3](#3-put-it-behind-https) |
 | `HOST` | no | Address the server binds inside the container. Default `0.0.0.0` |
 | `PORT` | no | Port the server listens on inside the container. Default `8080` |
 
@@ -80,7 +81,9 @@ The image also has a Docker health check that requests `/health` inside the cont
 
 ## 3. Put it behind HTTPS
 
-Any reverse proxy or platform that terminates TLS works, as long as it serves the site on port 443, passes the request path through unchanged and doesn't log full request paths: the connector secret is part of the path.
+Any reverse proxy or platform that terminates TLS works, as long as it serves the site on port 443, passes the request path and the `Host` header through unchanged and doesn't log full request paths: the connector secret is part of the path.
+
+The MCP endpoint answers only requests whose `Host` header is `PUBLIC_URL`'s host, on any port, or a name in `EXTRA_ALLOWED_HOSTS`. Anything else gets `421 Invalid Host header`, so a web page that points its own domain at your server (DNS rebinding) can't use the connector. `/health` and the sign-in pages answer any host, so health checks that ask `127.0.0.1` or an internal name keep working. If the connector gets 421 through your proxy, make the proxy pass the client's `Host` through, or add the name it sends to `EXTRA_ALLOWED_HOSTS`.
 
 With [Caddy](https://caddyserver.com/) installed on the same machine, this whole `Caddyfile` is enough:
 
@@ -90,9 +93,9 @@ whoop.example.com {
 }
 ```
 
-Caddy gets and renews the certificate itself once the domain's A/AAAA records point at the machine and ports 80 and 443 are open. It writes no access log unless you add a `log` directive, so leave that out. It also passes streamed responses straight through.
+Caddy gets and renews the certificate itself once the domain's A/AAAA records point at the machine and ports 80 and 443 are open. It writes no access log unless you add a `log` directive, so leave that out. It passes the `Host` header and streamed responses straight through.
 
-With nginx, turn off `proxy_buffering` for this site so streamed responses aren't held back, and keep the path out of its access log.
+With nginx, add `proxy_set_header Host $host;`, since nginx otherwise sends the upstream address (`127.0.0.1:8080`) as the host. Turn off `proxy_buffering` for this site so streamed responses aren't held back, and keep the path out of its access log.
 
 Then check from anywhere: `curl -s https://whoop.example.com/health`.
 
@@ -118,4 +121,4 @@ Treat the connector URL as a password: anyone holding it can read the linked acc
 - **Rotate the secret:** put a new `MCP_SECRET` in the settings file, recreate the container as above, then remove the connector in claude.ai and add it again with the new URL.
 - **Remove everything:** `docker rm -f whoop-mcp && docker volume rm whoop-mcp-data` deletes the server and its tokens. Revoke the app's access in WHOOP too if you like.
 
-Sources: [Working with the Container registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry) (GitHub Docs), [Start containers automatically](https://docs.docker.com/engine/containers/start-containers-automatically/) (Docker docs), [Automatic HTTPS](https://caddyserver.com/docs/automatic-https) and [log directive](https://caddyserver.com/docs/caddyfile/directives/log) (Caddy docs), checked Dec 2026.
+Sources: [Working with the Container registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry) (GitHub Docs), [Start containers automatically](https://docs.docker.com/engine/containers/start-containers-automatically/) (Docker docs), [Automatic HTTPS](https://caddyserver.com/docs/automatic-https), [log directive](https://caddyserver.com/docs/caddyfile/directives/log) and [reverse_proxy directive](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy) (Caddy docs), [proxy_set_header](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_set_header) (nginx docs), checked Dec 2026.
