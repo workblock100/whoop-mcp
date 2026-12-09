@@ -20,6 +20,7 @@ Start with `whoop-mcp doctor`. It checks your credentials, your tokens and one l
 - [Your client doesn't show the tools](#your-client-doesnt-show-the-tools)
 - [Windows](#windows)
 - [Hosted mode and claude.ai custom connectors](#hosted-mode-and-claudeai-custom-connectors)
+- [Turn on debug logs](#turn-on-debug-logs)
 - [Still stuck](#still-stuck)
 
 ## Reading `whoop-mcp doctor`
@@ -364,12 +365,37 @@ The tunnel's address changes every time it restarts. `start.sh` updates `PUBLIC_
 
 Anyone holding the full URL can read the linked account's data. Set a new `MCP_SECRET`, redeploy, then remove the connector in claude.ai and add it again with the new URL.
 
+## Turn on debug logs
+
+When an error doesn't say enough, set `WHOOP_MCP_LOG` in the server's environment and restart it:
+
+- `info`: one line for each tool call (name, arguments, OK or failed, time taken), each token refresh and, in hosted mode, each sign-in step, including why a callback was refused.
+- `debug`: also each WHOOP request (path, query, status, time taken) and each page a summary tool reads.
+- Unset or `off` (the default): nothing.
+
+For a local client, add it to the server's `env` the same way as `WHOOP_MCP_HOME` [above](#doctor-works-in-a-terminal-but-the-client-says-whoop-isnt-connected), for example `"env": { "WHOOP_MCP_LOG": "debug" }`, then restart the client and read its log ([where each client keeps it](#your-client-doesnt-show-the-tools)). For hosted mode, set it like the other variables (in `.env`, or `fly secrets set WHOOP_MCP_LOG=debug` on Fly.io) and read the server's output (`fly logs`). `whoop-mcp doctor` and `whoop-mcp auth` print their own messages and don't use it.
+
+Logs go to stderr only; stdout stays reserved for MCP messages. A refresh in the middle of a call looks like this:
+
+```text
+2026-12-09 14:03:11,402 whoop-mcp DEBUG tool get_recent_recovery(days=7, limit=25, next_token=None) started
+2026-12-09 14:03:11,500 whoop-mcp DEBUG GET /developer/v2/recovery params={'start': '2026-12-02T14:03:11.000Z', 'end': '2026-12-09T14:03:11.000Z', 'limit': 25} -> 401 in 96 ms
+2026-12-09 14:03:11,501 whoop-mcp INFO token refresh: started
+2026-12-09 14:03:11,725 whoop-mcp INFO token refresh: WHOOP answered 200 in 224 ms
+2026-12-09 14:03:11,727 whoop-mcp INFO token refresh: finished, new tokens saved
+2026-12-09 14:03:11,836 whoop-mcp DEBUG GET /developer/v2/recovery params={'start': '2026-12-02T14:03:11.000Z', 'end': '2026-12-09T14:03:11.000Z', 'limit': 25} -> 200 in 108 ms
+2026-12-09 14:03:11,837 whoop-mcp INFO tool get_recent_recovery(days=7, limit=25, next_token=None) ok in 435 ms
+```
+
+The logs never contain tokens, your Client Secret, authorization codes, the connector secret or `Authorization` headers ([what is never logged](security.md#what-the-debug-logs-never-contain)), and no records from WHOOP's replies. They do contain tool arguments, record ids in paths and dates, so look a log over before you share it, and set `WHOOP_MCP_LOG` back to `off` when you're done.
+
 ## Still stuck
 
 Open a [setup question or bug report](https://github.com/workblock100/whoop-mcp/issues/new/choose). The form asks for:
 
 - **Mode:** local, demo or hosted.
 - **Client** and its version, and your **operating system**.
+- **A [debug log](#turn-on-debug-logs)**, if you have one. Look it over first: it holds tool arguments and record ids.
 - **The output of `whoop-mcp doctor --json`.** It holds no secrets and none of your WHOOP data: the whoop-mcp and Python versions, your platform, the config folder path (which may show your username), whether credentials and tokens were found (never their values), and whether a test call to WHOOP worked, with the error if it didn't. With uvx, run `uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp doctor --json`. For a hosted server in Docker, run `docker exec <container> python -m whoop_mcp doctor --json`, since the image has no `whoop-mcp` command.
 
 Never paste OAuth tokens, your Client Secret or a hosted connector URL: its path holds your `MCP_SECRET`, and anyone with the URL can read your WHOOP data. If the URL matters, write it as `https://YOUR-HOST/<MCP_SECRET>/mcp`. Leave out real health data too.

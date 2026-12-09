@@ -27,6 +27,7 @@ from urllib.parse import urlencode
 
 import httpx
 
+from . import log
 from .config import write_private_json
 
 try:  # POSIX: refreshes lock the `.lock` file with flock
@@ -173,6 +174,7 @@ class TokenStore:
         except (OSError, ValueError):
             data = {}
         self._cache = data if isinstance(data, dict) else {}
+        log.register_tokens(self._cache)
 
     def _reload_if_changed(self) -> None:
         """Pick up tokens another process wrote since this one last read or wrote the file.
@@ -198,6 +200,7 @@ class TokenStore:
     async def update(self, **fields: Any) -> None:
         async with self._lock:
             self._reload_if_changed()
+            log.register_tokens(fields)
             self._cache.update(fields)
             self._save()
 
@@ -261,6 +264,7 @@ class WhoopClient:
         bootstrap_refresh_token: str | None = None,
         auth_hint: str = "Visit /auth to complete the WHOOP OAuth flow first.",
     ):
+        log.register_secret(client_secret, bootstrap_refresh_token)
         self.client_id = client_id
         self.client_secret = client_secret
         self.store = token_store
@@ -279,6 +283,8 @@ class WhoopClient:
         Every failure, a network one included, raises WhoopAuthError, so a sign-in page can
         show its error instead of failing with a server error.
         """
+        log.register_secret(code, rotating=True)
+        started = time.perf_counter()
         try:
             resp = await self._http.post(
                 TOKEN_URL,
@@ -297,6 +303,8 @@ class WhoopClient:
             raise WhoopAuthError(
                 f"Token exchange failed: could not reach WHOOP ({type(exc).__name__})."
             ) from None
+        log.logger.info("sign-in: WHOOP answered the code exchange with %d in %s",
+                        resp.status_code, log.since(started))
         if resp.status_code >= 400:
             detail = _error_detail(resp, code, self.client_secret)
             raise WhoopAuthError(f"Token exchange failed: {resp.status_code} {detail}")
@@ -351,12 +359,15 @@ class WhoopClient:
             tokens = await self.store.get()
             access = self._usable_access(tokens)
             if access:
+                log.logger.info("token refresh: another process refreshed first; using its token")
                 return access
 
             refresh_token = tokens.get("refresh_token") or self.bootstrap_refresh_token
             if not refresh_token:
                 raise WhoopAuthError(f"No refresh token. {self.auth_hint}")
 
+            log.logger.info("token refresh: started")
+            started = time.perf_counter()
             resp = await self._http.post(
                 TOKEN_URL,
                 data={
@@ -367,6 +378,9 @@ class WhoopClient:
                     "scope": "offline",
                 },
                 headers={"Content-Type": "application/x-www-form-urlencoded"},
+            )
+            log.logger.info(
+                "token refresh: WHOOP answered %d in %s", resp.status_code, log.since(started)
             )
             if resp.status_code >= 400:
                 detail = _error_detail(resp, refresh_token, self.client_secret)
@@ -380,6 +394,10 @@ class WhoopClient:
                     f"Refresh failed: WHOOP's {resp.status_code} reply held no access token."
                 )
             await self._persist_tokens(data, previous_refresh_token=refresh_token)
+            log.logger.info(
+                "token refresh: finished, %s",
+                "new tokens saved" if data.get("refresh_token") else "new access token saved",
+            )
             return data["access_token"]
 
     def _request_slots(self) -> asyncio.Semaphore:
@@ -415,12 +433,15 @@ class WhoopClient:
 
         for attempt in range(2):
             access = await self._access_token()
+            started = time.perf_counter()
             async with self._request_slots():
                 resp = await self._http.get(
                     url,
                     params=clean_params,
                     headers={"Authorization": f"Bearer {access}"},
                 )
+            log.logger.debug("GET %s params=%s -> %d in %s",
+                             path, clean_params, resp.status_code, log.since(started))
             if resp.status_code == 401 and attempt == 0:
                 # Another process may already have replaced this token; keep its newer one.
                 await self.store.discard_access_token(access)
@@ -471,8 +492,12 @@ class WhoopClient:
             data = await self.page(path, start, end, MAX_PAGE_SIZE, token)
             records.extend(data.get("records", []))
             token = data.get("next_token")
+            log.logger.debug("paging %s: %d records so far, %s",
+                             path, len(records), "more pages" if token else "last page")
             if not token:
                 break
+        if token:
+            log.logger.debug("paging %s: stopped at the %d-record cap", path, max_records)
         return records[:max_records]
 
     async def collect_all(
