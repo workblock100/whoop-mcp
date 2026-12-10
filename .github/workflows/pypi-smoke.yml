@@ -3,8 +3,8 @@ name: PyPI install
 # Installs the newest mcp-whoop from PyPI the two ways the README gives, `uvx mcp-whoop` and
 # `pipx install mcp-whoop`, on Linux, macOS and Windows. Then it checks that `--version` prints
 # that version, that `doctor` runs on a fresh install, and that `demo` serves over stdio. The
-# package job in tests.yml and the build job in release.yml check the wheel and sdist they build;
-# this checks what PyPI serves, with the newest dependencies pyproject.toml allows.
+# package job in tests.yml and the build job in release.yml check the wheel and sdist they build
+# before the upload; this checks what PyPI serves to users.
 #
 # After a release it runs once the Release workflow has succeeded, so its pypi job has uploaded.
 # A `release: published` trigger would not work: release.yml and mcpb.yml create the GitHub
@@ -28,8 +28,8 @@ permissions:
 jobs:
   version:
     name: Find the version to expect
-    # A Release run that failed before its upload has nothing new on PyPI. Re-running it to
-    # success starts this workflow again; the weekly run covers one that failed after the upload.
+    # Only a Release run that succeeded is sure to have uploaded. After one that failed, the next
+    # weekly or manual run checks whatever PyPI has.
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -110,6 +110,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0  # the release tags, to list the files the package should hold
+      # uv and pipx both install mcp-whoop with this Python (doctor's JSON shows which one).
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
@@ -194,7 +195,7 @@ jobs:
       # imports; whoop-mcp, mcp-whoop and python -m whoop_mcp print the version; and
       # `whoop-mcp demo` answers the official MCP Python SDK client over stdio (initialize,
       # tools/list and two tool calls, each result marked as sample data).
-      - name: demo serves over stdio, with scripts/smoke_installed_package.py
+      - name: Check the installed environment and its demo server over stdio
         timeout-minutes: 10
         run: |
           if ! files="$(git ls-tree -r --name-only "v$VERSION" -- whoop_mcp)" || [ -z "$files" ]; then
