@@ -36,6 +36,9 @@ All notable changes to this project are listed here. The format follows
   consent, an old WHOOP tab, a busy port, no browser or SSH, WHOOP unreachable), and warns when
   WHOOP grants fewer scopes or no refresh token. `doctor` reports a busy sign-in port, scopes
   missing from the saved sign-in, a missing refresh token and an unreachable WHOOP the same way.
+- `whoop-mcp auth` and its messages point to the WHOOP Developer Dashboard, where apps are made,
+  and its last line names `whoop-mcp add`. The Windows docs say `where.exe uvx`, which works in
+  PowerShell, where `where` is another command.
 
 ## [0.2.0] - 2026-12-10
 

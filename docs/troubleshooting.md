@@ -93,7 +93,7 @@ Restart the client afterwards. Other clients have a similar setting; check their
 
 These steps follow WHOOP's developer docs (links at the bottom of this section).
 
-- **Where:** sign in at <https://developer.whoop.com> with your WHOOP account. The dashboard asks you to create a Team before your first app.
+- **Where:** sign in to the WHOOP Developer Dashboard at <https://developer-dashboard.whoop.com> with your WHOOP account. The dashboard asks you to create a Team before your first app.
 - **Limit:** you can create up to 5 apps.
 - **Redirect URL:** each app needs at least one, and WHOOP says "The redirect URI on your OAuth authorization request must match the value in the Developer Dashboard." For local mode, add exactly `http://localhost:8765/callback`. You can add more than one, for example a hosted-mode URL as well.
 - **Scopes:** tick all six read scopes: profile, body measurement, cycles, recovery, sleep, workout. whoop-mcp asks for every one of them (`read:profile`, `read:body_measurement`, `read:cycles`, `read:sleep`, `read:recovery`, `read:workout`) plus `offline`, which WHOOP requires before it issues a refresh token.
@@ -116,7 +116,7 @@ WHOOP's developer docs don't list the errors its sign-in can return. The error c
 ### WHOOP shows an error page, or `auth` times out
 
 ```text
-Not connected: Timed out before WHOOP sent your browser back to http://localhost:8765/callback. If WHOOP showed an error page instead of asking you to approve, set a Redirect URL of exactly http://localhost:8765/callback on your app at https://developer.whoop.com, then run `whoop-mcp auth` again. If that URL is already there, the Client ID is wrong: run `whoop-mcp auth --reset` and paste both again.
+Not connected: Timed out before WHOOP sent your browser back to http://localhost:8765/callback. If WHOOP showed an error page instead of asking you to approve, set a Redirect URL of exactly http://localhost:8765/callback on your app at https://developer-dashboard.whoop.com, then run `whoop-mcp auth` again. If that URL is already there, the Client ID is wrong: run `whoop-mcp auth --reset` and paste both again.
 ```
 
 If you press Ctrl+C while `auth` waits, the same message starts with "Stopped" instead of "Timed out". `auth` says so on the line "Waiting for WHOOP (5 minutes). If WHOOP shows an error page instead of asking you to approve, press Ctrl+C to see what to fix."
@@ -170,7 +170,7 @@ Not connected: You didn't approve access on WHOOP's page (access_denied). Run `w
 `invalid_scope`, when your app doesn't allow every scope whoop-mcp asks for:
 
 ```text
-Not connected: Your WHOOP app doesn't allow all the data whoop-mcp reads (invalid_scope). In your app at https://developer.whoop.com, tick all six read scopes (profile, body measurement, cycles, recovery, sleep, workout), save it, then run `whoop-mcp auth` again.
+Not connected: Your WHOOP app doesn't allow all the data whoop-mcp reads (invalid_scope). In your app at https://developer-dashboard.whoop.com, tick all six read scopes (profile, body measurement, cycles, recovery, sleep, workout), save it, then run `whoop-mcp auth` again.
 ```
 
 If your app's scope list also offers `offline`, tick it too: WHOOP issues a refresh token only with it.
@@ -187,7 +187,7 @@ A reply with neither a code nor an error:
 Not connected: WHOOP sent your browser back without a sign-in code. Run `whoop-mcp auth` again.
 ```
 
-Any other code, such as `unauthorized_client` or `invalid_request`, comes with WHOOP's own description, if it sent one: "Not connected: WHOOP did not grant access (`<code>`: `<WHOOP's description>`). Check the Client ID and the Redirect URL of your app at https://developer.whoop.com, then run `whoop-mcp auth --reset` and paste both again."
+Any other code, such as `unauthorized_client` or `invalid_request`, comes with WHOOP's own description, if it sent one: "Not connected: WHOOP did not grant access (`<code>`: `<WHOOP's description>`). Check the Client ID and the Redirect URL of your app at https://developer-dashboard.whoop.com, then run `whoop-mcp auth --reset` and paste both again."
 
 ### WHOOP refused to swap the code for tokens
 
@@ -196,7 +196,7 @@ You approved, but WHOOP refused to give `auth` tokens for the code.
 A wrong Client ID or Client Secret, the usual reason (a stray character from pasting, or the secret of a different app):
 
 ```text
-Not connected: WHOOP didn't accept your Client ID and Client Secret (invalid_client). Copy both again from your app at https://developer.whoop.com, then run `whoop-mcp auth --reset` and paste both again.
+Not connected: WHOOP didn't accept your Client ID and Client Secret (invalid_client). Copy both again from your app at https://developer-dashboard.whoop.com, then run `whoop-mcp auth --reset` and paste both again.
 ```
 
 A code that expired or was used already:
@@ -218,7 +218,7 @@ Anything else shows WHOOP's reply: "Not connected: Token exchange failed: `<stat
 Some read scopes missing (here `read:workout`):
 
 ```text
-Warning: WHOOP didn't grant read:workout, so tools that read that data fail. In your app at https://developer.whoop.com, tick all six read scopes (profile, body measurement, cycles, recovery, sleep, workout), save it, then run `whoop-mcp auth` again.
+Warning: WHOOP didn't grant read:workout, so tools that read that data fail. In your app at https://developer-dashboard.whoop.com, tick all six read scopes (profile, body measurement, cycles, recovery, sleep, workout), save it, then run `whoop-mcp auth` again.
 ```
 
 No refresh token:
@@ -331,7 +331,7 @@ Source: <https://developer.whoop.com/docs/developing/rate-limiting> (checked Dec
 
 **Cause:** uv isn't installed, or your shell can't find it yet.
 
-**Fix:** install uv from <https://docs.astral.sh/uv/getting-started/installation/>, then open a new terminal. The standalone installer puts `uv` and `uvx` in `~/.local/bin` (Windows: `%USERPROFILE%\.local\bin`) and can add that folder to your shell's `PATH`. Homebrew, WinGet and pipx put it elsewhere; `which uvx` (macOS, Linux) or `where uvx` (Windows) shows where.
+**Fix:** install uv from <https://docs.astral.sh/uv/getting-started/installation/>, then open a new terminal. The standalone installer puts `uv` and `uvx` in `~/.local/bin` (Windows: `%USERPROFILE%\.local\bin`) and can add that folder to your shell's `PATH`. Homebrew, WinGet and pipx put it elsewhere; `which uvx` (macOS, Linux) or `where.exe uvx` (Windows) shows where.
 
 If you prefer pipx: `pipx install mcp-whoop`, then use `whoop-mcp` (or its full path) as the client's `command` with no `args`.
 
@@ -339,7 +339,7 @@ If you prefer pipx: `pipx install mcp-whoop`, then use `whoop-mcp` (or its full 
 
 **Cause:** apps started from the Dock, Start menu or a launcher often get a shorter `PATH` than your terminal, so they don't see `~/.local/bin` or Homebrew's folder.
 
-**Fix:** replace `"uvx"` in the client config with the full path that `which uvx` or `where uvx` prints, for example `"/Users/you/.local/bin/uvx"`. On Windows, see [Windows](#windows) for how to write the path in JSON.
+**Fix:** replace `"uvx"` in the client config with the full path that `which uvx` or `where.exe uvx` prints, for example `"/Users/you/.local/bin/uvx"`. On Windows, see [Windows](#windows) for how to write the path in JSON.
 
 ### "Git executable not found. Ensure that Git is installed and available."
 

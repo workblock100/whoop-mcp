@@ -476,8 +476,8 @@ jobs:
         run: |
           . (Join-Path $env:RUNNER_TEMP 'walk.ps1')
           $start = Get-Date
-          # Some client guides say `where uvx` for Windows. In PowerShell `where` is an alias of
-          # Where-Object, so it prints nothing there; `where.exe` finds uvx.
+          # The guides say `where.exe uvx` for Windows: in PowerShell `where` is an alias of
+          # Where-Object, so `where uvx` prints nothing there, while `where.exe` finds uvx.
           Invoke-Walk 'New terminal: find uvx, first run of mcp-whoop' @(
             'where uvx', 'where.exe uvx', 'uvx mcp-whoop --version'
           )
