@@ -258,7 +258,7 @@ class SignInTests(CliTestCase):
         with patch.dict(os.environ, ENV_CREDENTIALS):
             status, err = self.auth(Browser())
         self.assertEqual(status, 1)
-        self.assertIn("Not connected: Token exchange failed: 400 invalid_grant", err)
+        self.assertIn("Not connected: WHOOP didn't accept the sign-in code (invalid_grant)", err)
         self.assertFalse(config.token_path().exists())
         self.assertFalse(config.credentials_path().exists())
         self.assertNotIn(CLIENT_SECRET, err)
