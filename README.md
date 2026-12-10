@@ -52,7 +52,7 @@ powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | ie
 
 Other ways, such as Homebrew or WinGet, are on [uv's installation page](https://docs.astral.sh/uv/getting-started/installation/). The installer says `everything's installed!`, then that you need to restart your shell.
 
-**So open a new terminal window.** The one you installed from can't find `uvx` yet: it says `command not found`, or `not recognized` on Windows. In the new one, run:
+**So open a new terminal window.** The one you installed from can't find `uvx` yet: there it says the command isn't found, or on Windows isn't recognized. In the new one, run:
 
 ```bash
 uvx mcp-whoop --version
@@ -69,7 +69,7 @@ Each user brings their own app, so no WHOOP credentials ever live in this repo. 
 1. Sign in to the [WHOOP Developer Dashboard](https://developer-dashboard.whoop.com) with the same sign-in as your WHOOP account.
 2. Before your first app, the dashboard asks you to create a team. Any name works.
 3. Create an app. Under redirect URLs, add exactly `http://localhost:8765/callback`: `http`, not `https`, with no slash at the end.
-4. Tick all six read scopes: profile, body measurement, cycles, recovery, sleep, workout. If the list also offers `offline`, tick it too: WHOOP issues the refresh token that keeps you signed in only with it.
+4. Tick all six read scopes: profile, body measurement, cycles, recovery, sleep, workout. If the list also offers `offline`, tick it too: without that scope WHOOP issues no refresh token, and you'd have to sign in again each time the short-lived access token expires.
 5. WHOOP's form may also ask for an app name, contact email and privacy policy URL. Its [App Approval](https://developer.whoop.com/docs/developing/app-approval/) page asks for these to be filled in and accurate when you request more members than the Sandbox tier allows, which a personal app doesn't need.
 6. Click **Create** at the bottom of the form. WHOOP shows the app's Client ID and Client Secret. Keep them handy, and keep the Secret to yourself. You can see both again by opening the app from the Apps section.
 
@@ -93,7 +93,7 @@ Waiting for WHOOP (5 minutes)...
 
 Your browser opens WHOOP's consent page (if it doesn't, open the link yourself). Approve it, and the terminal says `Connected. Tokens saved to ...`. The tokens go in your config folder, readable only by you: `~/.config/whoop-mcp` on macOS and Linux, `%APPDATA%\whoop-mcp` on Windows.
 
-Check it with `uvx mcp-whoop doctor`. Once you're signed in, its last line is `WHOOP API:     OK, read-only access works`. Before that, it stops early and exits with status 1, which is expected:
+Check it with `uvx mcp-whoop doctor`. Once you're signed in, its last line is `WHOOP API:     OK, read-only access works`. Before you sign in, it stops early and says what's missing, which is expected:
 
 ```text
 whoop-mcp 0.2.0
