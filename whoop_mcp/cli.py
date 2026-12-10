@@ -70,8 +70,7 @@ def _client(client_id: str, client_secret: str) -> WhoopClient:
 
 
 def cmd_serve(_args: argparse.Namespace) -> int:
-    from mcp.server.fastmcp import FastMCP
-
+    from ._sdk import Server, server_kwargs
     from .resources import register_resources
     from .tools import INSTRUCTIONS, register_tools
 
@@ -79,7 +78,7 @@ def cmd_serve(_args: argparse.Namespace) -> int:
     if creds is None:
         _say(f"whoop-mcp: no WHOOP credentials found. {LOCAL_HINT}")
         creds = ("", "")
-    mcp = FastMCP("whoop", instructions=INSTRUCTIONS)
+    mcp = Server("whoop", **server_kwargs(INSTRUCTIONS))
     register_tools(mcp, _client(*creds))
     register_resources(mcp)
     mcp.run(transport="stdio")

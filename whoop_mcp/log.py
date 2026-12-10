@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
 if TYPE_CHECKING:
-    from mcp.server.fastmcp import FastMCP
+    from ._sdk import Server
 
 ENV_VAR = "WHOOP_MCP_LOG"
 LEVELS = {"debug": logging.DEBUG, "info": logging.INFO}
@@ -139,7 +139,7 @@ def since(started: float) -> str:
     return f"{(time.perf_counter() - started) * 1000:.0f} ms"
 
 
-def trace_tool_calls(mcp: FastMCP) -> None:
+def trace_tool_calls(mcp: Server) -> None:
     """Apply WHOOP_MCP_LOG and, if logs are on, log each call of the tools `mcp` registers next.
 
     Each call logs the tool's name, its arguments, whether it worked and how long it took.
@@ -154,7 +154,7 @@ def trace_tool_calls(mcp: FastMCP) -> None:
         decorate = register(*args, **kwargs)
         return lambda fn: decorate(_traced(fn))
 
-    vars(mcp)["tool"] = tool  # an instance attribute, so it stands in for FastMCP.tool
+    mcp.__dict__["tool"] = tool  # an instance attribute, so it stands in for FastMCP.tool
 
 
 def _traced(fn: Callable[..., Any]) -> Callable[..., Any]:
