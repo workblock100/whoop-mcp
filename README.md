@@ -1,6 +1,8 @@
 # WHOOP MCP
 
 [![Tests](https://github.com/workblock100/whoop-mcp/actions/workflows/tests.yml/badge.svg)](https://github.com/workblock100/whoop-mcp/actions/workflows/tests.yml)
+[![PyPI](https://img.shields.io/pypi/v/mcp-whoop)](https://pypi.org/project/mcp-whoop/)
+[![PyPI install](https://github.com/workblock100/whoop-mcp/actions/workflows/pypi-smoke.yml/badge.svg)](https://github.com/workblock100/whoop-mcp/actions/workflows/pypi-smoke.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
 [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/workblock100/whoop-mcp?quickstart=1)

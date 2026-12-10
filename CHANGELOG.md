@@ -5,6 +5,11 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- A weekly check that installs the newest `mcp-whoop` from PyPI with `uvx` and with `pipx` on
+  Linux, macOS and Windows, then runs `--version`, `doctor` and the demo server over stdio. It
+  also runs after each release (`.github/workflows/pypi-smoke.yml`).
+
 ### Changed
 - Install instructions use the PyPI package: `uvx mcp-whoop` and `pipx install mcp-whoop` in the
   README, docs, examples, one-click links, `.mcp.json`, the Claude Desktop extension's setup steps
