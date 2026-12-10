@@ -43,7 +43,7 @@ If the file already has an `mcpServers` object, add only the `whoop` entry insid
 
 The docs' field table marks `"type": "stdio"` as required, though some of their examples leave it out. Including it is the safe choice.
 
-`command` must be on your system path or be a full path. If `uvx` is not found, use the full path from `which uvx` (macOS, Linux) or `where uvx` (Windows).
+`command` must be on your system path or be a full path. If `uvx` is not found, use the full path from `which uvx` (macOS, Linux) or `where.exe uvx` (Windows).
 
 ## Check it
 

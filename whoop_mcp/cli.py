@@ -123,7 +123,10 @@ def cmd_auth(args: argparse.Namespace) -> int:
     # whoop-mcp without those variables couldn't refresh the tokens this sign-in saves.
     unsaved = creds is not None and saved_credentials() != creds
     if creds is None:
-        _say("Paste the Client ID and Client Secret from your app at https://developer.whoop.com")
+        _say(
+            "Paste the Client ID and Client Secret from your app at "
+            "https://developer-dashboard.whoop.com"
+        )
         client_id = os.environ.get("WHOOP_CLIENT_ID") or input("WHOOP Client ID: ").strip()
         client_secret = os.environ.get("WHOOP_CLIENT_SECRET") or getpass.getpass(
             "WHOOP Client Secret (hidden): "

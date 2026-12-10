@@ -31,7 +31,7 @@ MAX_ERROR_CODE = 64
 # Longest part of WHOOP's `error_description` shown with an error code this module doesn't know.
 MAX_ERROR_DESCRIPTION = 200
 
-DASHBOARD = "https://developer.whoop.com"
+DASHBOARD = "https://developer-dashboard.whoop.com"
 SCOPE_FIX = (
     f"In your app at {DASHBOARD}, tick all six read scopes (profile, body measurement, cycles, "
     "recovery, sleep, workout), save it, then run `whoop-mcp auth` again."

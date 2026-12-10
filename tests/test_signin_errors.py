@@ -153,8 +153,8 @@ class SignInErrorTests(CliTestCase):
         self.assertEqual(status, 1)
         self.assertIn("Not connected: WHOOP didn't accept your Client ID and Client Secret "
                       "(invalid_client). Copy both again from your app at "
-                      "https://developer.whoop.com, then run `whoop-mcp auth --reset` and paste "
-                      "both again.", err)
+                      "https://developer-dashboard.whoop.com, then run "
+                      "`whoop-mcp auth --reset` and paste both again.", err)
         self.assert_no_secrets(err)
         self.assertFalse(config.token_path().exists())
 
