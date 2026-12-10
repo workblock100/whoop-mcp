@@ -15,7 +15,15 @@ The numbers are invented. They describe no real person and say nothing about any
 
 ## Add it to your client
 
-Each snippet adds a server named `whoop-demo`, so it can sit next to a real `whoop` entry. The first launch downloads the package, which can take a few seconds. For each client's menus, logs and troubleshooting, see the [client guides](clients/README.md). You can skip their "Before you start" steps: demo mode needs no WHOOP app and no `whoop-mcp auth`.
+Each snippet runs `uvx`, which comes with [uv](https://docs.astral.sh/uv/). If you don't have it yet, [install uv](../README.md#install-uv-first) and open a new terminal. Then run this once, so uv downloads the package before your client first starts it:
+
+```bash
+uvx mcp-whoop --version
+```
+
+You should see `whoop-mcp 0.2.0`, or a newer version, on the last line.
+
+Each snippet adds a server named `whoop-demo`, so it can sit next to a real `whoop` entry. For each client's menus, logs and troubleshooting, see the [client guides](clients/README.md). You can skip their "Before you start" steps: demo mode needs no WHOOP app and no `whoop-mcp auth`.
 
 ### Codex
 
