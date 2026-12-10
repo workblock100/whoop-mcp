@@ -62,11 +62,7 @@ If you installed the plugin and also have a `[mcp_servers.whoop]` table from opt
 
 ## If it does not start
 
-<<<<<<< HEAD
-- The first launch downloads the package and its dependencies, which can take a while. Codex waits 10 seconds by default. To give it longer, add `startup_timeout_sec = 30` under `[mcp_servers.whoop]`.
-=======
 - The first launch downloads the package, which can take a while. Codex waits 30 seconds for a server to start. To give a server from option 2 or 3 longer, add `startup_timeout_sec = 60` under `[mcp_servers.whoop]`. The plugin's server has no such setting: run step 2 of the Quickstart first, so the package is already downloaded.
->>>>>>> origin/main
 - Run the same command with `doctor` at the end in a terminal to check credentials and tokens:
 
   ```bash
