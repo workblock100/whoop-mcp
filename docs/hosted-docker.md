@@ -38,7 +38,7 @@ The server reads these environment variables:
 | `TOKEN_STORE_PATH` | no | Where WHOOP tokens are saved. The image sets `/data/tokens.json`; keep it inside the volume. The server stops at start if it can't save a file in that folder |
 | `WHOOP_REFRESH_TOKEN` | no | A refresh token from an earlier sign-in, used only while the token file holds none, so a fresh volume can skip `/auth` |
 | `EXTRA_ALLOWED_HOSTS` | no | Other host names the connector URL is reached at, comma-separated, such as a second domain: `whoop.example.org,whoop-mcp.internal`. A name matches on any port; `name:8080` matches that port only. See [step 3](#3-put-it-behind-https) |
-| `EXTRA_ALLOWED_ORIGINS` | no | Web origins that may send requests besides `PUBLIC_URL`'s, comma-separated, each `https://` or `http://`, a host and an optional port, with no path: `https://claude.ai,https://app.example.org`. A request whose `Origin` header names any other gets 403. See [step 3](#3-put-it-behind-https) |
+| `EXTRA_ALLOWED_ORIGINS` | no | Origins of other web clients that may send requests, comma-separated, each `https://` or `http://`, a host and an optional port, with no path: `https://app.example.org,http://localhost:3000`. `PUBLIC_URL`'s origin and claude.ai's (`https://claude.ai`) are always allowed. A request whose `Origin` header names any other gets 403. See [step 3](#3-put-it-behind-https) |
 | `CLIENT_IP_HEADER` | no | The header your HTTPS proxy puts the client's address in, so the limit on attempts at the connector secret counts each client on its own: `X-Forwarded-For` behind Caddy or nginx as in [step 3](#3-put-it-behind-https), `CF-Connecting-IP` behind a Cloudflare tunnel. Empty, every request counts against the address it came from, here the proxy's |
 | `HOST` | no | Address the server binds inside the container. Default `0.0.0.0` |
 | `PORT` | no | Port the server listens on inside the container. Default `8080` |
@@ -58,10 +58,9 @@ WHOOP_CLIENT_SECRET=your-client-secret
 PUBLIC_URL=https://whoop.example.com
 MCP_SECRET=paste-the-random-string-here
 CLIENT_IP_HEADER=X-Forwarded-For
-EXTRA_ALLOWED_ORIGINS=https://claude.ai
 ```
 
-`EXTRA_ALLOWED_ORIGINS=https://claude.ai` is there in case claude.ai's connector sends that `Origin`; [step 3](#3-put-it-behind-https) explains. The file holds two secrets, so make it readable only by you: `chmod 600 whoop-mcp.env`.
+The file holds two secrets, so make it readable only by you: `chmod 600 whoop-mcp.env`.
 
 ## 2. Run the container
 
@@ -98,9 +97,9 @@ Any reverse proxy or platform that terminates TLS works, as long as it serves th
 
 The MCP endpoint answers only requests whose `Host` header is `PUBLIC_URL`'s host, on any port, or a name in `EXTRA_ALLOWED_HOSTS`. Anything else gets `421 Invalid Host header`, so a web page that points its own domain at your server (DNS rebinding) can't use the connector. `/health` and the sign-in pages answer any host, so health checks that ask `127.0.0.1` or an internal name keep working. If the connector gets 421 through your proxy, make the proxy pass the client's `Host` through, or add the name it sends to `EXTRA_ALLOWED_HOSTS`.
 
-Browsers add an `Origin` header to what a web page sends. The server answers such a request only if that origin is `PUBLIC_URL`'s (`https://whoop.example.com`) or one in `EXTRA_ALLOWED_ORIGINS`; anything else gets `403 Invalid Origin header` on every path but `/health` and `/auth/callback`. That is the check the MCP spec requires of a Streamable HTTP server, against the same DNS rebinding. Requests without `Origin` are answered as before: MCP clients that run as programs, `curl`, and your browser opening `/auth`. An MCP client that runs as a web page and connects straight to the server sends its page's origin, so list that origin in `EXTRA_ALLOWED_ORIGINS`.
+Browsers add an `Origin` header to what a web page sends. The server answers such a request only if that origin is `PUBLIC_URL`'s (`https://whoop.example.com`), claude.ai's (`https://claude.ai`) or one in `EXTRA_ALLOWED_ORIGINS`; anything else gets `403 Invalid Origin header` on every path but `/health` and `/auth/callback`. That is the check the MCP spec requires of a Streamable HTTP server, against the same DNS rebinding. Requests without `Origin` are answered as before: MCP clients that run as programs, `curl`, and your browser opening `/auth`. Any other MCP client that runs as a web page and connects straight to the server sends its page's origin, so list that origin in `EXTRA_ALLOWED_ORIGINS`.
 
-Anthropic's connector docs warn that a strict `Origin` check can make Claude's connections fail, but don't say which `Origin`, if any, Claude's requests carry. `https://claude.ai` is the value developers of other MCP servers report, so the example settings list it; leave it out if you don't use claude.ai. If claude.ai still can't connect, start the server with `WHOOP_MCP_LOG=info`: each refused request logs a line starting `origin: refused` that names the origin to add.
+Anthropic's connector docs warn that a strict `Origin` check can make Claude's connections fail, but don't say which `Origin`, if any, Claude's requests carry. `https://claude.ai` is the value developers of other MCP servers report, so the server allows it without any setting. If claude.ai still can't connect, start the server with `WHOOP_MCP_LOG=info`: each refused request logs a line starting `origin: refused` that names the origin to add to `EXTRA_ALLOWED_ORIGINS`.
 
 The server also slows down guessing the connector secret. Each secret entered at `/auth` and each request to a path that could be a connector URL but isn't counts as an attempt. After 20 attempts from one client address within 15 minutes, that address gets `429 Too Many Requests`, with a `Retry-After` header, on every path but `/health` and `/auth/callback` until the 15 minutes are up. The server reads the client's address from the header named in `CLIENT_IP_HEADER`, which must be one your proxy sets. Without it, every request seems to come from the proxy, so someone guessing at your URL would lock you out too. The counts are kept in memory, so a restart clears them.
 

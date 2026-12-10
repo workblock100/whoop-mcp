@@ -842,12 +842,12 @@ class OriginHeaderTests(HostedTestCase):
     one comes from a program, not a page. /health and /auth/callback don't check it."""
 
     LISTED = "https://client.example"  # passed as an EXTRA_ALLOWED_ORIGINS entry
+    CLAUDE = "https://claude.ai"  # allowed by default, without an EXTRA_ALLOWED_ORIGINS entry
     REFUSED = (
         "https://rebind.attacker.example",
         f"https://{PUBLIC_HOST}.attacker.example",
         f"http://{PUBLIC_HOST}",  # PUBLIC_URL's host with another scheme
         f"https://{PUBLIC_HOST}:8443",  # or another port
-        "https://claude.ai",  # allowed only when listed in EXTRA_ALLOWED_ORIGINS
         "null",  # a sandboxed frame, a local file, a form posted under no-referrer
         "",
     )
@@ -859,7 +859,7 @@ class OriginHeaderTests(HostedTestCase):
     def test_no_origin_or_an_allowed_one_reaches_the_mcp_endpoint(self):
         client = self.start(extra_origins=[self.LISTED])
         self.sign_in(client)
-        for origin in (None, PUBLIC_URL, f"{PUBLIC_URL}:443", self.LISTED):
+        for origin in (None, PUBLIC_URL, f"{PUBLIC_URL}:443", self.LISTED, self.CLAUDE):
             with self.subTest(origin=origin):
                 session = McpSession(client, self.endpoint)
                 if origin is not None:

@@ -10,8 +10,8 @@ Single-user deployment:
 - Guessing the secret is slowed down: a client address that makes too many attempts at it gets
   429 for the rest of a 15-minute window.
 - A request with an Origin header, which browsers add to what a web page sends, is answered only
-  if that Origin is PUBLIC_URL's or one the owner lists, as the MCP spec's Streamable HTTP
-  transport requires. MCP clients that aren't web pages send no Origin and pass.
+  if that Origin is PUBLIC_URL's, https://claude.ai or one the owner lists, as the MCP spec's
+  Streamable HTTP transport requires. MCP clients that aren't web pages send no Origin and pass.
 """
 from __future__ import annotations
 
@@ -74,6 +74,11 @@ UNLIMITED_PATHS = ("/health", "/auth/callback")
 # Answered whatever Origin a request carries: the platform's health checks, and the callback,
 # a navigation from WHOOP's sign-in that the state cookie already ties to the owner's browser.
 ORIGIN_UNCHECKED_PATHS = ("/health", "/auth/callback")
+# Origins always allowed besides PUBLIC_URL's and EXTRA_ALLOWED_ORIGINS. Hosted mode is for
+# claude.ai custom connectors, and developers of other MCP servers report that claude.ai sends
+# this Origin. Allowing Anthropic's own origin doesn't weaken the DNS-rebinding protection,
+# which is about pages on origins an attacker controls.
+CLAUDE_ORIGINS = ("https://claude.ai",)
 # The headers CLIENT_IP_HEADER can name: where a proxy in front of the server puts the
 # client's address. Without one, attempts are counted per connection address.
 CLIENT_IP_HEADERS = ("fly-client-ip", "cf-connecting-ip", "x-forwarded-for")
@@ -360,7 +365,7 @@ def build_app(
         allowed_hosts=host_patterns(public_url, extra_hosts),
     )
     # Checked on every path but ORIGIN_UNCHECKED_PATHS. A wrong Origin gets 403.
-    origins = allowed_origins(public_url, extra_origins)
+    origins = allowed_origins(public_url, [*CLAUDE_ORIGINS, *extra_origins])
     redirect_uri = f"{public_url}/auth/callback"
     oauth_states: dict[str, float] = {}
     # The sign-in is tied to the browser that entered the secret (RFC 9700, section 2.1):
