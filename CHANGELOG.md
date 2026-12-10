@@ -5,7 +5,14 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
-## [0.2.0] - 2026-12-07
+### Changed
+- Install instructions use the PyPI package: `uvx mcp-whoop` and `pipx install mcp-whoop` in the
+  README, docs, examples, one-click links, `.mcp.json`, the Claude Desktop extension's setup steps
+  and `whoop-mcp config`. The README keeps the GitHub form for installing from source.
+- `get_today` reads its cycle, recovery and sleep at once instead of one after another.
+- Tested on Python 3.11 to 3.15.
+
+## [0.2.0] - 2026-12-10
 
 ### Added
 - Local mode: `whoop-mcp` runs over stdio for Codex, Claude Desktop, Claude Code, Cursor and other
@@ -115,9 +122,6 @@ All notable changes to this project are listed here. The format follows
   pypi.org; CI checks the built wheel and sdist for relative links.
 
 ### Changed
-- Install instructions use the PyPI package: `uvx mcp-whoop` and `pipx install mcp-whoop` in the
-  README, docs, examples, one-click links, `.mcp.json`, the Claude Desktop extension's setup steps
-  and `whoop-mcp config`. The README keeps the GitHub form for installing from source.
 - `days` out of range is now an error with a clear message instead of a silent clamp: the list tools
   (`get_recent_recovery`, `_sleep`, `_workouts`, `_cycles`) reject values below 1, and `get_trends`
   rejects values below 1 or above 90 (#47, by jeanluyac-sketch). The other summary tools now do the
