@@ -28,13 +28,14 @@ Both modes call WHOOP's v2 API through the same `WhoopClient`, with the user's o
 | [`whoop_mcp/demo.py`](../whoop_mcp/demo.py) | Demo mode: the same tools on built-in sample data, with no network. | `DemoWhoopClient`, `build_demo_server`, `run_demo` |
 | [`whoop_mcp/resources.py`](../whoop_mcp/resources.py) | The `whoop://glossary` resource, registered wherever the tools are. | `register_resources`, `GLOSSARY` |
 | [`whoop_mcp/log.py`](../whoop_mcp/log.py) | Opt-in diagnostic logs on stderr (`WHOOP_MCP_LOG`), with secrets scrubbed. | `configure`, `trace_tool_calls`, `RedactSecrets`, `register_secret` |
+| [`whoop_mcp/_sdk.py`](../whoop_mcp/_sdk.py) | The only module that imports the MCP SDK's server side: `FastMCP` on mcp 1.x, `MCPServer` on 2.x. Its `Server` keeps 1.x's tool error texts and compact `outputSchema`s on both majors. | `Server`, `server_kwargs`, `http_app`, `ToolError`, `MCP_MAJOR` |
 | `whoop_mcp/__init__.py`, `whoop_mcp/__main__.py` | `__version__`. `python -m whoop_mcp` runs `cli.main`. | |
 | [`server.py`](../server.py) | Hosted entry point that Docker and Fly.io run: `app = app_from_env()`. | |
 | [`whoop_client.py`](../whoop_client.py) | Re-exports `whoop_mcp.client` for older hosted installs. | |
 | [`mcpb/server.py`](../mcpb/server.py) | Claude Desktop extension entry point: runs `main(["serve"])` from the bundled source. | |
 | [`manifest.json`](../manifest.json), [`server.json`](../server.json), [`.mcp.json`](../.mcp.json) | Claude Desktop extension manifest (with the tools list), MCP Registry entry, and the stdio config the install links use. | |
 
-Imports point one way. `summary.py`, `config.py`, `local_auth.py` and `log.py` use the standard library only. `client.py` adds httpx and imports `log.py` and `write_private_json` from `config.py`. `schemas.py` adds pydantic. `tools.py` adds the `mcp` SDK and imports `client.py`, `log.py`, `schemas.py` and `summary.py`. `resources.py` imports only the `mcp` SDK. `hosted.py` adds Starlette and imports `client.py`, `config.py`, `log.py`, `resources.py` and `tools.py`; it imports uvicorn and python-dotenv inside `run_hosted` and `app_from_env`. `demo.py` imports `client.py`, `resources.py` and `tools.py`. `cli.py` imports `config.py` at the top and everything else inside the command that needs it.
+Imports point one way. `summary.py`, `config.py`, `local_auth.py` and `log.py` use the standard library only. `client.py` adds httpx and imports `log.py` and `write_private_json` from `config.py`. `schemas.py` adds pydantic. `_sdk.py` adds the `mcp` SDK's server side and imports `client.py`. `tools.py` adds `mcp.types` and imports `_sdk.py`, `client.py`, `log.py`, `schemas.py` and `summary.py`. `resources.py` imports only `_sdk.py`. `hosted.py` adds Starlette and imports `_sdk.py`, `client.py`, `config.py`, `log.py`, `resources.py` and `tools.py`; it imports uvicorn and python-dotenv inside `run_hosted` and `app_from_env`. `demo.py` imports `_sdk.py`, `client.py`, `resources.py` and `tools.py`. `cli.py` imports `config.py` at the top and everything else inside the command that needs it.
 
 ## The request path
 
@@ -73,7 +74,7 @@ sequenceDiagram
     F-->>C: tool result (structuredContent)
 ```
 
-1. **Startup.** In local mode, `cmd_serve` gets the app credentials from `load_credentials()`, builds `FastMCP("whoop", instructions=INSTRUCTIONS)`, calls `register_tools(mcp, whoop)` and `register_resources(mcp)`, and runs `mcp.run(transport="stdio")`. With no credentials it still starts, so a client can list the tools, and every call fails with the hint to run `whoop-mcp auth` (`StdioLaunchTests` checks this). In hosted mode, `build_app` does the same with `mcp.streamable_http_app()` mounted at `/{MCP_SECRET}`, so the endpoint is `/<MCP_SECRET>/mcp`.
+1. **Startup.** In local mode, `cmd_serve` gets the app credentials from `load_credentials()`, builds `Server("whoop", **server_kwargs(INSTRUCTIONS))` from `_sdk.py`, calls `register_tools(mcp, whoop)` and `register_resources(mcp)`, and runs `mcp.run(transport="stdio")`. With no credentials it still starts, so a client can list the tools, and every call fails with the hint to run `whoop-mcp auth` (`StdioLaunchTests` checks this). In hosted mode, `build_app` does the same with `http_app(mcp, transport_security)` mounted at `/{MCP_SECRET}`, so the endpoint is `/<MCP_SECRET>/mcp`.
 2. **Dispatch.** FastMCP builds each tool's input schema from the function signature and uses the docstring as its description, then awaits the function. Every tool closes over the one `WhoopClient`.
 3. **Three shapes of tool.**
    - *Single record:* `get_profile`, `get_body_measurements`, `get_recovery_for_cycle`, `get_workout`, `get_sleep` and `get_cycle` call `whoop.request(path)` and return WHOOP's JSON unchanged.
