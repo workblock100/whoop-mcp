@@ -19,20 +19,20 @@ A read-only [Model Context Protocol](https://modelcontextprotocol.io/) server fo
 `whoop-mcp demo` runs the same server, with the same tools, on built-in sample data for a fictional person. It needs no sign-in and makes no network connections. With [uv](https://docs.astral.sh/uv/) installed, add it to Claude Code:
 
 ```bash
-claude mcp add --transport stdio whoop-demo -- uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp demo
+claude mcp add --transport stdio whoop-demo -- uvx mcp-whoop demo
 ```
 
 or to Codex:
 
 ```bash
-codex mcp add whoop-demo -- uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp demo
+codex mcp add whoop-demo -- uvx mcp-whoop demo
 ```
 
-Ask "Give me a week-by-week table of my recovery, sleep and strain for the last two months." Every tool result says it is sample data. The first start downloads and builds the package, so it can take a while. [docs/demo.md](docs/demo.md) has the Claude Desktop and Cursor snippets.
+Ask "Give me a week-by-week table of my recovery, sleep and strain for the last two months." Every tool result says it is sample data. The first start downloads the package, so it can take a few seconds. [docs/demo.md](docs/demo.md) has the Claude Desktop and Cursor snippets.
 
 ## Quickstart (about 5 minutes)
 
-You need Python 3.11+ and [uv](https://docs.astral.sh/uv/) (or pipx). Until `mcp-whoop` is on PyPI, the commands below install from GitHub.
+You need Python 3.11+ and [uv](https://docs.astral.sh/uv/) (or pipx). The package is `mcp-whoop` on PyPI.
 
 ### 1. Create your WHOOP developer app
 
@@ -48,12 +48,14 @@ New apps start in WHOOP's Sandbox tier, which allows up to 10 members. A persona
 ### 2. Connect your account (one time)
 
 ```bash
-uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp auth
+uvx mcp-whoop auth
 ```
 
 Paste the Client ID and Secret when asked. Your browser opens WHOOP's consent page, and once you approve, the tokens are saved to your config folder, readable only by you: `~/.config/whoop-mcp` on macOS and Linux, `%APPDATA%\whoop-mcp` on Windows.
 
-Prefer pipx? `pipx install git+https://github.com/workblock100/whoop-mcp`, then run `whoop-mcp auth`.
+Prefer pipx? `pipx install mcp-whoop`, then run `whoop-mcp auth`.
+
+**Install from source.** To run unreleased changes from `main`, use `uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp` wherever this guide says `uvx mcp-whoop`, or `pipx install git+https://github.com/workblock100/whoop-mcp`.
 
 ### 3. Add it to your MCP client
 
@@ -64,7 +66,7 @@ One-click options: a [Claude Desktop extension](docs/clients/claude-desktop.md#o
 **Codex CLI**
 
 ```bash
-codex mcp add whoop -- uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp
+codex mcp add whoop -- uvx mcp-whoop
 ```
 
 or in `~/.codex/config.toml`:
@@ -72,7 +74,7 @@ or in `~/.codex/config.toml`:
 ```toml
 [mcp_servers.whoop]
 command = "uvx"
-args = ["--from", "git+https://github.com/workblock100/whoop-mcp", "whoop-mcp"]
+args = ["mcp-whoop"]
 ```
 
 or as a [Codex plugin](docs/clients/codex.md#option-1-the-plugin), with a weekly review skill: `codex plugin marketplace add workblock100/whoop-mcp`, then `codex plugin add whoop-mcp@whoop-mcp`.
@@ -80,7 +82,7 @@ or as a [Codex plugin](docs/clients/codex.md#option-1-the-plugin), with a weekly
 **Claude Code**
 
 ```bash
-claude mcp add whoop -- uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp
+claude mcp add whoop -- uvx mcp-whoop
 ```
 
 or as a [Claude Code plugin](docs/clients/claude-code.md#or-install-the-plugin), with the same skill: `/plugin marketplace add workblock100/whoop-mcp`, then `/plugin install whoop-mcp@whoop-mcp`.
@@ -92,7 +94,7 @@ or as a [Claude Code plugin](docs/clients/claude-code.md#or-install-the-plugin),
   "mcpServers": {
     "whoop": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/workblock100/whoop-mcp", "whoop-mcp"]
+      "args": ["mcp-whoop"]
     }
   }
 }

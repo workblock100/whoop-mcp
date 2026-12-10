@@ -13,9 +13,9 @@ Do steps 1 and 2 of the [Quickstart](../../README.md#quickstart-about-5-minutes)
 
 ## One-click install
 
-[Install WHOOP MCP in VS Code](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522whoop%2522%252C%2522type%2522%253A%2522stdio%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522--from%2522%252C%2522git%252Bhttps%253A%252F%252Fgithub.com%252Fworkblock100%252Fwhoop-mcp%2522%252C%2522whoop-mcp%2522%255D%257D)
+[Install WHOOP MCP in VS Code](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522whoop%2522%252C%2522type%2522%253A%2522stdio%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522mcp-whoop%2522%255D%257D)
 
-The link opens VS Code's page for the server, where you review it before installing. The docs don't say which of the two config files below it writes to. It uses the same `git+` install command as the options below. Once `mcp-whoop` is on PyPI, the link will switch to the shorter `uvx mcp-whoop`.
+The link opens VS Code's page for the server, where you review it before installing. The docs don't say which of the two config files below it writes to. It uses the same `uvx mcp-whoop` command as the options below.
 
 ## Option 1: Copilot config
 
@@ -27,7 +27,7 @@ In a chat session that uses the Copilot harness, run **Chat: Open Customizations
     "whoop": {
       "type": "stdio",
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/workblock100/whoop-mcp", "whoop-mcp"],
+      "args": ["mcp-whoop"],
       "tools": ["*"]
     }
   }
@@ -46,7 +46,7 @@ Use this only if you already keep MCP servers in `.vscode/mcp.json` or in your p
     "whoop": {
       "type": "stdio",
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/workblock100/whoop-mcp", "whoop-mcp"]
+      "args": ["mcp-whoop"]
     }
   }
 }
@@ -55,7 +55,7 @@ Use this only if you already keep MCP servers in `.vscode/mcp.json` or in your p
 Or add it to your profile config from a terminal:
 
 ```bash
-code --add-mcp '{"name":"whoop","type":"stdio","command":"uvx","args":["--from","git+https://github.com/workblock100/whoop-mcp","whoop-mcp"]}'
+code --add-mcp '{"name":"whoop","type":"stdio","command":"uvx","args":["mcp-whoop"]}'
 ```
 
 ## Check it

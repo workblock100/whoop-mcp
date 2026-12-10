@@ -104,6 +104,8 @@ class ConfigTests(unittest.TestCase):
         text = out.getvalue()
         for needle in ("codex mcp add whoop", "[mcp_servers.whoop]", "claude mcp add whoop", "mcpServers"):
             self.assertIn(needle, text)
+        self.assertIn("uvx mcp-whoop", text)
+        self.assertNotIn("git+", text)
 
     def test_version(self):
         out = io.StringIO()

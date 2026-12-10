@@ -79,7 +79,7 @@ body:
       label: Output of `whoop-mcp doctor --json`
       description: >-
         Run `whoop-mcp doctor --json` and paste what it prints (with uvx:
-        `uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp doctor --json`;
+        `uvx mcp-whoop doctor --json`;
         for a hosted server in Docker: `docker exec <container> python -m whoop_mcp doctor --json`).
         It holds no secrets and none of your WHOOP data: the whoop-mcp and Python versions, your
         platform, the config folder path (which may show your username), whether credentials

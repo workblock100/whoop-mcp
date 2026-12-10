@@ -84,7 +84,7 @@ No. It returns your data. It doesn't diagnose or advise.
 
 ## How do I remove it?
 
-1. **Delete what it stored:** `whoop-mcp logout --all` deletes your tokens and saved credentials. `whoop-mcp logout` alone deletes only the tokens. With uvx, run `uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp logout --all`. You can then delete the empty config folder.
+1. **Delete what it stored:** `whoop-mcp logout --all` deletes your tokens and saved credentials. `whoop-mcp logout` alone deletes only the tokens. With uvx, run `uvx mcp-whoop logout --all`. You can then delete the empty config folder.
 2. **Remove it from your client:** delete the `whoop` entry from the client's config, or follow the removal steps in its [guide](clients/README.md). For example, `claude mcp remove whoop` in Claude Code. The Claude Desktop extension is listed under **Settings > Extensions**.
 3. **Delete the WHOOP app:** in the [WHOOP Developer Dashboard](https://developer.whoop.com), open your app and click the red trash can. WHOOP warns that this can't be undone, so skip it if you might use the app again.
 4. **Optional cleanup:** if you installed with pipx, run `pipx uninstall mcp-whoop`. uvx keeps a cache, which `uv cache clean` empties (it clears uv's whole cache, which uv refills as needed).
