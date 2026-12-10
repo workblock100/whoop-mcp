@@ -9,6 +9,11 @@ All notable changes to this project are listed here. The format follows
 - A weekly check that installs the newest `mcp-whoop` from PyPI with `uvx` and with `pipx` on
   Linux, macOS and Windows, then runs `--version`, `doctor` and the demo server over stdio. It
   also runs after each release (`.github/workflows/pypi-smoke.yml`).
+- A weekly walk of the Quickstart on fresh Linux, macOS and Windows runners
+  (`.github/workflows/onboarding.yml`): it installs uv or pipx as the docs say, opens a new
+  terminal and runs each documented command, up to the WHOOP sign-in and the demo in Claude Code
+  and Codex, recording what each prints. The Quickstart now shows how to install uv, what `auth`
+  and `doctor` print, and the Developer Dashboard steps from WHOOP's docs.
 
 ### Changed
 - Install instructions use the PyPI package: `uvx mcp-whoop` and `pipx install mcp-whoop` in the
