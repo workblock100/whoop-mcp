@@ -21,6 +21,11 @@ All notable changes to this project are listed here. The format follows
   `verify-release.yml` workflow runs those commands against the published release when the
   page changes.
 
+### Security
+- Hosted mode checks the `Origin` header, as the MCP spec requires: a request whose `Origin` isn't
+  `PUBLIC_URL`'s or listed in the new `EXTRA_ALLOWED_ORIGINS` gets 403; requests without one are
+  answered as before. If claude.ai stops connecting, add `EXTRA_ALLOWED_ORIGINS=https://claude.ai`.
+
 ## [0.2.0] - 2026-12-10
 
 ### Added

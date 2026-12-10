@@ -9,6 +9,9 @@ Single-user deployment:
   owner lists), so a web page that points its own domain at this server can't use it.
 - Guessing the secret is slowed down: a client address that makes too many attempts at it gets
   429 for the rest of a 15-minute window.
+- A request with an Origin header, which browsers add to what a web page sends, is answered only
+  if that Origin is PUBLIC_URL's or one the owner lists, as the MCP spec's Streamable HTTP
+  transport requires. MCP clients that aren't web pages send no Origin and pass.
 """
 from __future__ import annotations
 
@@ -47,6 +50,10 @@ MIN_SECRET_CHARACTERS = 8
 # An EXTRA_ALLOWED_HOSTS entry: a host name or IP address as a Host header carries it, with
 # an optional port.
 HOST_ENTRY = re.compile(r"(?:[a-z0-9._-]+|\[[0-9a-f:.]+\])(?::[0-9]+)?")
+# An EXTRA_ALLOWED_ORIGINS entry: an origin as a browser's Origin header carries it, a scheme
+# and a host with an optional port.
+ORIGIN_ENTRY = re.compile(r"https?://(?:[a-z0-9._-]+|\[[0-9a-f:.]+\])(?::[0-9]+)?")
+DEFAULT_PORTS = {"http": 80, "https": 443}
 STATE_COOKIE = "whoop_mcp_oauth_state"
 # PUBLIC_URL may start with http:// only for these hosts, for local development. Anywhere else
 # the connector secret and WHOOP's authorization code would cross the network unencrypted.
@@ -64,6 +71,9 @@ MAX_TRACKED_ADDRESSES = 10_000
 # Still answered for a blocked address: the platform's health checks, and the last step of a
 # sign-in that has already passed the secret.
 UNLIMITED_PATHS = ("/health", "/auth/callback")
+# Answered whatever Origin a request carries: the platform's health checks, and the callback,
+# a navigation from WHOOP's sign-in that the state cookie already ties to the owner's browser.
+ORIGIN_UNCHECKED_PATHS = ("/health", "/auth/callback")
 # The headers CLIENT_IP_HEADER can name: where a proxy in front of the server puts the
 # client's address. Without one, attempts are counted per connection address.
 CLIENT_IP_HEADERS = ("fly-client-ip", "cf-connecting-ip", "x-forwarded-for")
@@ -76,6 +86,10 @@ SETUP_HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
 }
+# The page with the sign-in form. Under no-referrer, browsers send its POST with "Origin: null"
+# (Fetch standard, "append a request Origin header"), which the Origin check refuses;
+# same-origin sends the page's own origin and still no Referer to other sites.
+SETUP_PAGE_HEADERS = {**SETUP_HEADERS, "Referrer-Policy": "same-origin"}
 
 SETUP_HTML = """<!doctype html>
 <html><head><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -112,6 +126,37 @@ def host_patterns(public_url: str, extra_hosts: Sequence[str] = ()) -> list[str]
         if ":" not in host.rpartition("]")[2]:
             patterns.append(f"{host}:*")
     return patterns
+
+
+def origin_of(url: str) -> str | None:
+    """`url`'s origin as browsers write it in an Origin header: scheme://host, plus :port unless
+    it is the scheme's default, in lower case. None unless `url` is an http or https address.
+
+    A browser sends exactly that form. Anything after the host (a path, a trailing slash) is
+    dropped, which only programs send, and a program could leave the header out anyway.
+    """
+    try:
+        address = urlsplit(url.strip())
+        port = address.port
+    except ValueError:  # a port that isn't a number from 0 to 65535
+        return None
+    scheme, host = address.scheme.lower(), address.hostname
+    if scheme not in DEFAULT_PORTS or not host:
+        return None
+    if ":" in host:  # an IPv6 address, which an origin puts in brackets
+        host = f"[{host}]"
+    return f"{scheme}://{host}" + ("" if port in (None, DEFAULT_PORTS[scheme]) else f":{port}")
+
+
+def allowed_origins(public_url: str, extra_origins: Sequence[str] = ()) -> frozenset[str]:
+    """The Origin header values the server accepts: PUBLIC_URL's origin and each extra one."""
+    allowed: set[str] = set()
+    for url in (public_url, *extra_origins):
+        origin = origin_of(url)
+        if origin is None:
+            raise ValueError(f"Not an http or https origin: {url!r}")
+        allowed.add(origin)
+    return frozenset(allowed)
 
 
 class AttemptLimiter:
@@ -242,13 +287,44 @@ class _LimitAttempts:
         await self.app(scope, receive, send)
 
 
+class _CheckOrigin:
+    """Answers 403 to a request whose Origin header isn't one of the allowed origins.
+
+    Browsers add Origin to what a web page sends, and the MCP spec's Streamable HTTP transport
+    says a server MUST validate it, and answer 403 when it is present and invalid, to stop DNS
+    rebinding. A request without one doesn't come from a web page and passes: MCP clients that
+    run as programs, curl, and a browser opening a page by its address (a GET).
+    """
+
+    def __init__(self, app: ASGIApp, allowed: frozenset[str]) -> None:
+        self.app = app
+        self.allowed = allowed
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or scope["path"] in ORIGIN_UNCHECKED_PATHS:
+            await self.app(scope, receive, send)
+            return
+        origins = [value.decode("latin-1") for name, value in scope["headers"] if name == b"origin"]
+        refused = [origin for origin in origins if origin_of(origin) not in self.allowed]
+        if refused:
+            log.logger.warning(
+                "origin: refused a request sent with Origin %.100r; if it is one of your own "
+                "clients, add it to EXTRA_ALLOWED_ORIGINS",
+                refused[0],
+            )
+            response = PlainTextResponse(
+                "Invalid Origin header", status_code=403, headers=SETUP_HEADERS
+            )
+            await response(scope, receive, send)
+            return
+        await self.app(scope, receive, send)
+
+
 def _without_origin(app: ASGIApp) -> ASGIApp:
     """Hide the Origin header from the MCP SDK's request check, leaving its Host check on.
 
-    The SDK refuses any Origin it isn't given, and hosted clients send their own: Claude's
-    connector docs list a strict Origin check as a cause of failed connections. The Host
-    check is what stops DNS rebinding, and a page on another site can't send a JSON POST
-    here without CORS approval, which this server never gives.
+    _CheckOrigin has already checked it, on every path. The SDK would refuse any Origin that
+    isn't, letter for letter, in a list of its own; one check is easier to keep right than two.
     """
 
     async def handle(scope: Scope, receive: Receive, send: Send) -> None:
@@ -268,6 +344,7 @@ def build_app(
     extra_hosts: Sequence[str] = (),
     client_ip_header: str | None = None,
     limiter: AttemptLimiter | None = None,
+    extra_origins: Sequence[str] = (),
 ) -> Starlette:
     if not mcp_secret or "{" in mcp_secret or "}" in mcp_secret:
         # Starlette reads {name} in a route path as a parameter, which would turn that part
@@ -282,6 +359,8 @@ def build_app(
         enable_dns_rebinding_protection=True,
         allowed_hosts=host_patterns(public_url, extra_hosts),
     )
+    # Checked on every path but ORIGIN_UNCHECKED_PATHS. A wrong Origin gets 403.
+    origins = allowed_origins(public_url, extra_origins)
     redirect_uri = f"{public_url}/auth/callback"
     oauth_states: dict[str, float] = {}
     # The sign-in is tied to the browser that entered the secret (RFC 9700, section 2.1):
@@ -302,9 +381,13 @@ def build_app(
     register_tools(mcp, whoop)
     register_resources(mcp)
     log.logger.info("hosted: the redirect URL to register with WHOOP is %s", redirect_uri)
+    log.logger.info(
+        "hosted: requests sent with an Origin header are answered only for %s",
+        ", ".join(sorted(origins)),
+    )
 
     async def setup(_request: Request) -> HTMLResponse:
-        return HTMLResponse(SETUP_HTML, headers=SETUP_HEADERS)
+        return HTMLResponse(SETUP_HTML, headers=SETUP_PAGE_HEADERS)
 
     async def auth_start(request: Request) -> HTMLResponse | RedirectResponse:
         async with request.form(**AUTH_FORM_LIMITS) as form:
@@ -420,7 +503,8 @@ def build_app(
                 mcp_secret=mcp_secret,
                 limiter=limiter or AttemptLimiter(),
                 header=client_ip_header,
-            )
+            ),
+            Middleware(_CheckOrigin, allowed=origins),
         ],
         lifespan=lifespan,
     )
@@ -503,6 +587,17 @@ def app_from_env() -> Starlette:
                 "EXTRA_ALLOWED_HOSTS takes host names separated by commas, such as "
                 f"whoop.internal or whoop.internal:8080, without https:// or a path; got {host!r}."
             )
+    extra_origins = [
+        origin.strip().lower().rstrip("/") for origin in setting("EXTRA_ALLOWED_ORIGINS").split(",")
+    ]
+    extra_origins = [origin for origin in extra_origins if origin]
+    for origin in extra_origins:
+        if not ORIGIN_ENTRY.fullmatch(origin) or origin_of(origin) is None:
+            raise SystemExit(
+                "EXTRA_ALLOWED_ORIGINS takes origins separated by commas, such as "
+                "https://app.example.org or http://localhost:3000: http:// or https://, a host "
+                f"and an optional port, without a path; got {origin!r}."
+            )
     client_ip_header = setting("CLIENT_IP_HEADER")
     if client_ip_header and client_ip_header.lower() not in CLIENT_IP_HEADERS:
         raise SystemExit(
@@ -527,6 +622,7 @@ def app_from_env() -> Starlette:
         bootstrap_refresh_token=setting("WHOOP_REFRESH_TOKEN") or None,
         extra_hosts=extra_hosts,
         client_ip_header=client_ip_header or None,
+        extra_origins=extra_origins,
     )
 
 
