@@ -31,37 +31,69 @@ status.
 
 ## Verifying a release
 
-For each version tag, the release workflows sign a build provenance attestation with GitHub's
-[artifact attestations](https://docs.github.com/en/actions/security-guides/using-artifact-attestations-to-establish-provenance-for-builds)
-for the wheel, the sdist, the SBOM and the Docker image. It ties the file's or image's digest to
-this repository, the tag and the workflow that built it. Check one with the
-[GitHub CLI](https://cli.github.com/), using your version in place of 0.2.0:
+Each release puts files in three places. For 0.2.0, this is what carries a signed attestation:
+
+| What | Where | Attestation |
+|---|---|---|
+| Wheel, `mcp_whoop-0.2.0-py3-none-any.whl` | PyPI | Build provenance from `release.yml`; PEP 740 publish attestation on PyPI |
+| Source distribution, `mcp_whoop-0.2.0.tar.gz` | PyPI | Build provenance from `release.yml`; PEP 740 publish attestation on PyPI |
+| CycloneDX SBOM, `mcp-whoop-0.2.0.cdx.json` | GitHub Release | Build provenance from `release.yml` |
+| Docker image, `ghcr.io/workblock100/whoop-mcp:0.2.0` | GHCR | Build provenance from `docker-publish.yml` |
+| Claude Desktop extension, `whoop-mcp-0.2.0.mcpb` | GitHub Release | None |
+
+A build provenance attestation is a GitHub
+[artifact attestation](https://docs.github.com/en/actions/security-guides/using-artifact-attestations-to-establish-provenance-for-builds):
+a SLSA v1 provenance statement, signed through Sigstore with a certificate that GitHub Actions
+issues to one workflow run, naming the SHA-256 digest of each file or image that run built, this
+repository, the workflow and the tag. A check shows that a file is the one that workflow built
+from that tag and hasn't changed since. It doesn't show that the code in it is safe.
+
+Check them with the [GitHub CLI](https://cli.github.com/), signed in (`gh auth login`). The
+downloads go to the current folder:
 
 ```bash
-# The wheel (the same command checks the sdist, mcp_whoop-0.2.0.tar.gz)
-python -m pip download mcp-whoop==0.2.0 --no-deps --dest .
+# The wheel and the source distribution, from PyPI
+curl -fLO https://files.pythonhosted.org/packages/py3/m/mcp-whoop/mcp_whoop-0.2.0-py3-none-any.whl
 gh attestation verify mcp_whoop-0.2.0-py3-none-any.whl \
   --repo workblock100/whoop-mcp \
   --signer-workflow workblock100/whoop-mcp/.github/workflows/release.yml \
   --source-ref refs/tags/v0.2.0
 
-# The CycloneDX SBOM attached to the GitHub Release
+curl -fLO https://files.pythonhosted.org/packages/source/m/mcp-whoop/mcp_whoop-0.2.0.tar.gz
+gh attestation verify mcp_whoop-0.2.0.tar.gz \
+  --repo workblock100/whoop-mcp \
+  --signer-workflow workblock100/whoop-mcp/.github/workflows/release.yml \
+  --source-ref refs/tags/v0.2.0
+
+# The SBOM, from the GitHub Release
 gh release download v0.2.0 --repo workblock100/whoop-mcp --pattern '*.cdx.json'
 gh attestation verify mcp-whoop-0.2.0.cdx.json \
   --repo workblock100/whoop-mcp \
   --signer-workflow workblock100/whoop-mcp/.github/workflows/release.yml \
   --source-ref refs/tags/v0.2.0
 
-# The Docker image (gh reads its digest from ghcr.io, so run docker login ghcr.io first)
+# The Docker image: gh reads its digest from ghcr.io and pulls nothing
 gh attestation verify oci://ghcr.io/workblock100/whoop-mcp:0.2.0 \
   --repo workblock100/whoop-mcp \
   --signer-workflow workblock100/whoop-mcp/.github/workflows/docker-publish.yml \
   --source-ref refs/tags/v0.2.0
 ```
 
-Verification fails if the file or image was changed, or wasn't built by that workflow from that
-tag. PyPI also keeps a [PEP 740](https://peps.python.org/pep-0740/) attestation for each file,
-made when the release workflow uploads it with Trusted Publishing.
+SAMPLE_OUTPUT_PLACEHOLDER
+
+What isn't attested:
+
+- **The Claude Desktop extension.** `mcpb.yml` builds the `.mcpb` and attaches it to the release
+  with no attestation, so nothing signed ties the file to a workflow run. If you want files you
+  can check, use the [manual setup](clients/claude-desktop.md#manual-setup), which runs the
+  PyPI package.
+- **The MCP Registry entry**, `io.github.workblock100/whoop-mcp`. It has no attestation of its
+  own; it points to the PyPI package `mcp-whoop` 0.2.0, whose files you check above.
+
+PyPI's [PEP 740](https://peps.python.org/pep-0740/) attestation for each of the two files records
+that `release.yml` in this repository uploaded it with Trusted Publishing. PyPI serves it at
+`https://pypi.org/integrity/mcp-whoop/0.2.0/<file name>/provenance`. The commands above don't
+read it.
 
 ## What the debug logs never contain
 
