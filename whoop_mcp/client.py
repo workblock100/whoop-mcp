@@ -73,8 +73,35 @@ DEFAULT_SCOPES = [
 ]
 
 
+# The scopes that let the tools read data; `offline` only gets the refresh token.
+READ_SCOPES = [scope for scope in DEFAULT_SCOPES if scope != "offline"]
+
+
 class WhoopAuthError(Exception):
-    pass
+    """A WHOOP call that failed.
+
+    exchange_code sets `status`, WHOOP's HTTP status, whenever WHOOP answered, so None there
+    means WHOOP couldn't be reached; `error` is the OAuth error code its reply named, if any.
+    Other calls leave both None.
+    """
+
+    def __init__(self, message: str, *, status: int | None = None, error: str | None = None):
+        super().__init__(message)
+        self.status = status
+        self.error = error
+
+
+def missing_scopes(granted: str | None) -> list[str]:
+    """The READ_SCOPES that a token reply's `scope` value doesn't list.
+
+    WHOOP lists the granted scopes there, separated by spaces ("offline other-scopes-requested"
+    in https://developer.whoop.com/docs/developing/oauth). A value that names no read scope at
+    all says nothing about them, so it counts as none missing rather than as all of them.
+    """
+    names = set(str(granted or "").split())
+    if not names & set(READ_SCOPES):
+        return []
+    return [scope for scope in READ_SCOPES if scope not in names]
 
 
 def _error_detail(resp: httpx.Response, *secrets: str | None) -> str:
@@ -101,6 +128,15 @@ def _error_detail(resp: httpx.Response, *secrets: str | None) -> str:
     if len(text) > MAX_ERROR_DETAIL:
         text = text[:MAX_ERROR_DETAIL] + "..."
     return text
+
+
+def _oauth_error(resp: httpx.Response) -> str | None:
+    """The OAuth `error` code of a failed reply (RFC 6749, section 5.2), if it names one."""
+    body = _json_object(resp)
+    code = body.get("error") if body else None
+    if not isinstance(code, str):
+        return None
+    return "".join(ch for ch in code if " " <= ch <= "~")[:64] or None
 
 
 def _json_object(resp: httpx.Response) -> dict[str, Any] | None:
@@ -315,12 +351,17 @@ class WhoopClient:
                         resp.status_code, log.since(started))
         if resp.status_code >= 400:
             detail = _error_detail(resp, code, self.client_secret)
-            raise WhoopAuthError(f"Token exchange failed: {resp.status_code} {detail}")
+            raise WhoopAuthError(
+                f"Token exchange failed: {resp.status_code} {detail}",
+                status=resp.status_code,
+                error=_oauth_error(resp),
+            )
         data = _json_object(resp)
         if not data or not data.get("access_token"):
             # A proxy or captive portal page, or a reply in a shape WHOOP doesn't send.
             raise WhoopAuthError(
-                f"Token exchange failed: WHOOP's {resp.status_code} reply held no access token."
+                f"Token exchange failed: WHOOP's {resp.status_code} reply held no access token.",
+                status=resp.status_code,
             )
         await self._persist_tokens(data)
         return data

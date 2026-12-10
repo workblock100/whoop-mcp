@@ -93,7 +93,14 @@ def cmd_demo(_args: argparse.Namespace) -> int:
 
 
 def cmd_auth(args: argparse.Namespace) -> int:
-    from .local_auth import CallbackError, wait_for_callback
+    from .local_auth import (
+        NO_REFRESH_TOKEN,
+        CallbackError,
+        browser_hint,
+        exchange_error,
+        missing_scopes_warning,
+        wait_for_callback,
+    )
 
     creds = None if args.reset else load_credentials()
     # Set as WHOOP_CLIENT_ID and WHOOP_CLIENT_SECRET but not saved: an MCP client that starts
@@ -123,9 +130,12 @@ def cmd_auth(args: argparse.Namespace) -> int:
         # Runs once the listener is up, so WHOOP's redirect can't reach a closed port.
         _say("Open this link to approve read-only access:")
         _say(url)
-        if not args.no_browser:
-            webbrowser.open(url)
-        _say("Waiting for WHOOP (5 minutes)...")
+        if args.no_browser or not webbrowser.open(url):
+            _say(browser_hint(redirect))
+        _say(
+            "Waiting for WHOOP (5 minutes). If WHOOP shows an error page instead of asking you "
+            "to approve, press Ctrl+C to see what to fix."
+        )
 
     try:
         code = wait_for_callback(
@@ -135,18 +145,20 @@ def cmd_auth(args: argparse.Namespace) -> int:
         _say(f"Not connected: {exc}")
         return 1
 
+    granted: dict = {}
+
     async def exchange() -> None:
         try:
-            await client.exchange_code(code, redirect)
+            granted.update(await client.exchange_code(code, redirect))
         finally:
             await client.aclose()
 
-    from .client import WhoopAuthError
+    from .client import WhoopAuthError, missing_scopes
 
     try:
         asyncio.run(exchange())
     except WhoopAuthError as exc:
-        _say(f"Not connected: {exc}")
+        _say(f"Not connected: {exchange_error(exc.status, exc.error, str(exc))}")
         return 1
     _say(f"Connected. Tokens saved to {token_path()} (readable only by you).")
     if unsaved:
@@ -156,6 +168,11 @@ def cmd_auth(args: argparse.Namespace) -> int:
             f"Saved WHOOP_CLIENT_ID and WHOOP_CLIENT_SECRET to {path} (readable only by you), "
             "so whoop-mcp can refresh access when a client starts it without them."
         )
+    missing = missing_scopes(granted.get("scope"))
+    if missing:
+        _say(f"Warning: {missing_scopes_warning(missing)}")
+    if not granted.get("refresh_token"):
+        _say(f"Warning: {NO_REFRESH_TOKEN}")
     _say("Next: run `whoop-mcp config` to add it to Codex, Claude or Cursor.")
     return 0
 
@@ -182,6 +199,9 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         "tokens_file": tokens_file,
         "api": "skipped",
         "api_error": None,
+        "signin_listener": None,  # checked only while there are no tokens
+        "missing_scopes": [],
+        "refresh_token": None,
     }
 
     def finish(status: int) -> int:
@@ -195,31 +215,59 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         _say(f"Tokens:        {'found' if tokens.exists() else 'missing (run whoop-mcp auth)'}")
         if "unchecked" in (tokens_file, credentials_file):
             _say("Permissions:   not checked (Windows couldn't read a file's access list)")
+    from .local_auth import NO_REFRESH_TOKEN, listener_problem, missing_scopes_warning
+
+    if not tokens.exists():  # `whoop-mcp auth` comes next: check it can listen for WHOOP
+        problem = listener_problem(redirect_uri())
+        result["signin_listener"] = problem or "ok"
+        if problem and not as_json:
+            _say(f"Sign-in:       {problem}")
     if not creds or not tokens.exists():
         return finish(1)
 
-    from .client import WhoopAuthError
+    import httpx
+
+    from .client import WhoopAuthError, missing_scopes
 
     client = _client(*creds)
+    saved: dict = {}
 
     async def probe() -> dict:
         try:
+            saved.update(await client.store.get())
             return await client.request("/developer/v2/user/measurement/body")
         finally:
             await client.aclose()
 
     try:
         asyncio.run(probe())
-    except WhoopAuthError as exc:
+    except (WhoopAuthError, httpx.HTTPError) as exc:
+        if isinstance(exc, WhoopAuthError):
+            error = str(exc)
+        else:  # name only the kind: an httpx error's text can hold the request's URL
+            error = (
+                f"could not reach WHOOP ({type(exc).__name__}). Check that this computer is "
+                "online and that any proxy or firewall lets it reach api.prod.whoop.com"
+            )
         result["api"] = "failed"
-        result["api_error"] = str(exc)
+        result["api_error"] = error
         if not as_json:
-            _say(f"WHOOP API:     failed ({exc})")
-        return finish(1)
-    result["api"] = "ok"
+            _say(f"WHOOP API:     failed ({error})")
+    else:
+        result["api"] = "ok"
+        if not as_json:
+            _say("WHOOP API:     OK, read-only access works")
+    missing = missing_scopes(saved.get("scope"))
+    no_refresh = not saved.get("refresh_token")
+    result["missing_scopes"] = missing
+    result["refresh_token"] = "missing" if no_refresh else "found"
     if not as_json:
-        _say("WHOOP API:     OK, read-only access works")
-    return finish(0)
+        if missing:
+            _say(f"Scopes:        {missing_scopes_warning(missing)}")
+        if no_refresh and "expires_at" in saved:  # a sign-in that WHOOP answered without one
+            _say(f"Refresh token: {NO_REFRESH_TOKEN}")
+    healthy = result["api"] == "ok" and not missing and not no_refresh
+    return finish(0 if healthy else 1)
 
 
 def cmd_config(_args: argparse.Namespace) -> int:
