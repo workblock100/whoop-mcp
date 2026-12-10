@@ -66,7 +66,7 @@ With uv, type `uvx mcp-whoop` wherever these docs say `whoop-mcp`: for example `
 
 Each user brings their own app, so no WHOOP credentials ever live in this repo. WHOOP's [Getting Started](https://developer.whoop.com/docs/developing/getting-started/) page describes the same steps.
 
-1. Sign in to the [WHOOP Developer Dashboard](https://developer-dashboard.whoop.com) with your WHOOP account's email and password.
+1. Sign in to the [WHOOP Developer Dashboard](https://developer-dashboard.whoop.com) with the same sign-in as your WHOOP account.
 2. Before your first app, the dashboard asks you to create a team. Any name works.
 3. Create an app. Under redirect URLs, add exactly `http://localhost:8765/callback`: `http`, not `https`, with no slash at the end.
 4. Tick all six read scopes: profile, body measurement, cycles, recovery, sleep, workout. If the list also offers `offline`, tick it too: WHOOP issues the refresh token that keeps you signed in only with it.

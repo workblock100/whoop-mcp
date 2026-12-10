@@ -259,12 +259,12 @@ jobs:
         if: matrix.route == 'uv'
         run: |
           npm install --global --no-fund --no-audit @anthropic-ai/claude-code @openai/codex
-          echo "CLIENT_BIN=$(npm prefix --global)/bin" >> "$GITHUB_ENV"
 
       - name: Add the demo and the real server to Claude Code and Codex (README and docs/demo.md)
         if: matrix.route == 'uv'
         run: |
           . "$RUNNER_TEMP/walk.sh"
+          CLIENT_BIN="$(npm prefix --global)/bin"
           mkdir -p "$RUNNER_TEMP/project" && cd "$RUNNER_TEMP/project"
           walk "Claude Code" \
             'claude mcp add --transport stdio whoop-demo -- uvx mcp-whoop demo' \
@@ -528,12 +528,12 @@ jobs:
         if: matrix.route == 'uv'
         run: |
           npm install --global --no-fund --no-audit @anthropic-ai/claude-code @openai/codex
-          "CLIENT_BIN=$(npm prefix --global)" | Add-Content $env:GITHUB_ENV
 
       - name: Add the demo and the real server to Claude Code and Codex (README and docs/demo.md)
         if: matrix.route == 'uv'
         run: |
           . (Join-Path $env:RUNNER_TEMP 'walk.ps1')
+          $env:CLIENT_BIN = npm prefix --global
           New-Item -ItemType Directory -Force (Join-Path $env:RUNNER_TEMP 'project') | Set-Location
           Invoke-Walk 'Claude Code' @(
             'claude mcp add --transport stdio whoop-demo -- uvx mcp-whoop demo',
