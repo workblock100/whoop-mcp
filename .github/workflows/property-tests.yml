@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12", "3.13"]
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
     env:
       # Derandomized, no example database: every run tests the same examples.
       HYPOTHESIS_PROFILE: ci
