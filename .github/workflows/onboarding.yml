@@ -1,11 +1,12 @@
 name: Onboarding walk
 
 # Walks the README Quickstart and demo sections, docs/install.md (which includes the Quickstart)
-# and docs/demo.md on fresh GitHub runners, typing what a first-time user types and nothing else:
-# install uv (or pipx) the way the docs say, open a new terminal, then run the documented
-# commands against the newest mcp-whoop on PyPI. It can't do the WHOOP sign-in, so it goes as
-# far as the steps allow without a WHOOP account and checks what each command prints. Each
-# job's summary page has every command with its real output and exit status.
+# and docs/demo.md on fresh GitHub runners the way a first-time user would: install uv (or pipx)
+# as the docs say, open a new terminal, then type the documented commands, which run the newest
+# mcp-whoop on PyPI. A few commands of its own, such as `which uvx`, show what the terminal
+# finds. It can't do the WHOOP sign-in, so it goes as far as the steps allow without a WHOOP
+# account and checks what each command prints. Each job's summary page has every command with
+# its real output and exit status.
 #
 # A "new terminal" is a shell started the way a terminal window opened now starts: a clean
 # environment, the system's default PATH, and the shell's own startup files, which the uv and
@@ -154,10 +155,10 @@ jobs:
               WALK_FAILED=1
             fi
           }
-          # expect_no LINE: the transcript doesn't have LINE as a whole line.
-          expect_no() {
-            if grep -Fxq -- "$1" "$OUT"; then
-              echo "::error::did not expect this line in the output: $1"
+          # expect_success: every command in the transcript exited with status 0.
+          expect_success() {
+            if grep -Eq '^\[exit [1-9][0-9]*\]$' "$OUT"; then
+              echo "::error::a command exited with a status other than 0"
               WALK_FAILED=1
             fi
           }
@@ -193,7 +194,7 @@ jobs:
             'command -v python3 && python3 --version'
 
       # ---------------------------------------------------------------- uv route
-      - name: Install uv with its standalone installer (README, "Before you start")
+      - name: Install uv with its standalone installer (README, "Install uv first")
         if: matrix.route == 'uv'
         run: |
           . "$RUNNER_TEMP/walk.sh"
@@ -202,7 +203,7 @@ jobs:
           expect_match '^everything.s installed!$'
           checked
 
-      - name: Open a new terminal and check the install (README, "Before you start")
+      - name: Open a new terminal and check the install (README, "Install uv first")
         if: matrix.route == 'uv'
         run: |
           . "$RUNNER_TEMP/walk.sh"
@@ -273,6 +274,7 @@ jobs:
             'claude mcp remove whoop-demo'
           expect_match '^whoop-demo: uvx mcp-whoop demo .*Connected'
           expect_match '^whoop: uvx mcp-whoop .*Connected'
+          expect_success
           walk "Codex" \
             'codex mcp add whoop-demo -- uvx mcp-whoop demo' \
             'codex mcp add whoop -- uvx mcp-whoop' \
@@ -283,7 +285,7 @@ jobs:
           expect 'args = ["mcp-whoop", "demo"]'
           expect "[mcp_servers.whoop]"
           expect 'args = ["mcp-whoop"]'
-          expect_no "[exit 1]"
+          expect_success
           checked
 
       - name: Remove what it stored (docs/faq.md)
@@ -334,7 +336,7 @@ jobs:
           else
             walk "Install pipx" 'sudo apt update' 'sudo apt install -y pipx' 'pipx ensurepath'
           fi
-          expect_no "[exit 1]"
+          expect_success
           checked
 
       - name: Open a new terminal, pipx install mcp-whoop (README, step 2)
@@ -420,9 +422,10 @@ jobs:
               Write-Output "::error::expected a line matching: $Pattern"; $script:WalkFailed = $true
             }
           }
-          function Test-NoLine([string]$Line) {
-            if ((Get-Content $Out) -ccontains $Line) {
-              Write-Output "::error::did not expect this line in the output: $Line"; $script:WalkFailed = $true
+          # Test-Success: every command in the transcript exited with status 0.
+          function Test-Success {
+            if ((Get-Content $Out) -match '^\[(exit [1-9][0-9]*|failed)\]$') {
+              Write-Output '::error::a command failed or exited with a status other than 0'; $script:WalkFailed = $true
             }
           }
           # Test-Config VERSION: the transcript has the snippets `config` prints, the README's
@@ -457,7 +460,7 @@ jobs:
           )
 
       # ---------------------------------------------------------------- uv route
-      - name: Install uv with its standalone installer (README, "Before you start")
+      - name: Install uv with its standalone installer (README, "Install uv first")
         if: matrix.route == 'uv'
         run: |
           . (Join-Path $env:RUNNER_TEMP 'walk.ps1')
@@ -468,11 +471,13 @@ jobs:
           Test-Match '^everything.s installed!$'
           Complete-Walk
 
-      - name: Open a new terminal and check the install (README, "Before you start")
+      - name: Open a new terminal and check the install (README, "Install uv first")
         if: matrix.route == 'uv'
         run: |
           . (Join-Path $env:RUNNER_TEMP 'walk.ps1')
           $start = Get-Date
+          # Some client guides say `where uvx` for Windows. In PowerShell `where` is an alias of
+          # Where-Object, so it prints nothing there; `where.exe` finds uvx.
           Invoke-Walk 'New terminal: find uvx, first run of mcp-whoop' @(
             'where uvx', 'where.exe uvx', 'uvx mcp-whoop --version'
           )
@@ -543,6 +548,7 @@ jobs:
           )
           Test-Match '^whoop-demo: uvx mcp-whoop demo .*Connected'
           Test-Match '^whoop: uvx mcp-whoop .*Connected'
+          Test-Success
           Invoke-Walk 'Codex' @(
             'codex mcp add whoop-demo -- uvx mcp-whoop demo',
             'codex mcp add whoop -- uvx mcp-whoop',
@@ -553,6 +559,7 @@ jobs:
           Test-Line 'args = ["mcp-whoop", "demo"]'
           Test-Line '[mcp_servers.whoop]'
           Test-Line 'args = ["mcp-whoop"]'
+          Test-Success
           Complete-Walk
 
       - name: Remove what it stored (docs/faq.md)
@@ -586,7 +593,7 @@ jobs:
         run: |
           . (Join-Path $env:RUNNER_TEMP 'walk.ps1')
           Invoke-Walk 'Install pipx' @('py -m pip install --user pipx', 'py -m pipx ensurepath')
-          Test-NoLine '[failed]'
+          Test-Success
           Complete-Walk
 
       - name: Open a new terminal, pipx install mcp-whoop (README, step 2)
