@@ -1,0 +1,207 @@
+name: PyPI install
+
+# Installs the newest mcp-whoop from PyPI the two ways the README gives, `uvx mcp-whoop` and
+# `pipx install mcp-whoop`, on Linux, macOS and Windows. Then it checks that `--version` prints
+# that version, that `doctor` runs on a fresh install, and that `demo` serves over stdio. The
+# package job in tests.yml and the build job in release.yml check the wheel and sdist they build;
+# this checks what PyPI serves, with the newest dependencies pyproject.toml allows.
+#
+# After a release it runs once the Release workflow has succeeded, so its pypi job has uploaded.
+# A `release: published` trigger would not work: release.yml and mcpb.yml create the GitHub
+# Release with GITHUB_TOKEN, which starts no workflows, and can do so before the upload.
+
+on:
+  schedule:
+    - cron: "29 7 * * 1"  # weekly: catches breakage from new dependency, uv or pipx releases
+  workflow_dispatch:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  pull_request:
+    paths:
+      - .github/workflows/pypi-smoke.yml
+      - scripts/smoke_installed_package.py
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: Find the version to expect
+    # A Release run that failed before its upload has nothing new on PyPI. Re-running it to
+    # success starts this workflow again; the weekly run covers one that failed after the upload.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      version: ${{ steps.pypi.outputs.version }}
+    steps:
+      - name: Read the newest version from PyPI (after a release, wait until it is the new one)
+        id: pypi
+        env:
+          RELEASE_TAG: ${{ github.event.workflow_run.head_branch }}  # empty unless a release ran
+        run: |
+          python3 - <<'EOF'
+          import json
+          import os
+          import time
+          import urllib.request
+
+          PROJECT = "https://pypi.org/pypi/mcp-whoop/json"
+          INDEX = "https://pypi.org/simple/mcp-whoop/"  # what pip, pipx and uv install from
+          wanted = os.environ["RELEASE_TAG"].removeprefix("v")
+          deadline = time.monotonic() + 15 * 60
+
+
+          def read(url, accept="application/json"):
+              request = urllib.request.Request(url, headers={"Accept": accept})
+              with urllib.request.urlopen(request, timeout=30) as response:
+                  return json.load(response)
+
+
+          while True:
+              try:
+                  latest = read(PROJECT)["info"]["version"]
+                  listed = read(INDEX, "application/vnd.pypi.simple.v1+json")["versions"]
+              except (OSError, ValueError, KeyError) as exc:
+                  status = f"couldn't read PyPI: {exc}"
+              else:
+                  if wanted and latest != wanted:
+                      status = f"PyPI's newest mcp-whoop is {latest}, waiting for {wanted}"
+                  elif latest not in listed:
+                      status = f"PyPI's index doesn't list {latest} yet"
+                  else:
+                      break
+              if time.monotonic() > deadline:
+                  print(f"::error::{status} (gave up after 15 minutes)")
+                  raise SystemExit(1)
+              print(status, flush=True)
+              time.sleep(30)
+
+          print(f"Expecting mcp-whoop {latest}")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"version={latest}\n")
+          EOF
+
+  install:
+    name: ${{ matrix.installer }} on ${{ matrix.os }}
+    needs: version
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        installer: [uvx, pipx]
+        include:
+          # The command the README has users run after installing.
+          - installer: uvx
+            command: uvx mcp-whoop
+          - installer: pipx
+            command: whoop-mcp
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      COMMAND: ${{ matrix.command }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0  # the release tags, to list the files the package should hold
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Start from an empty config folder, as a new user does
+        run: |
+          mkdir -p "$RUNNER_TEMP/whoop-mcp-home" "$RUNNER_TEMP/run"
+          echo "WHOOP_MCP_HOME=$RUNNER_TEMP/whoop-mcp-home" >> "$GITHUB_ENV"
+
+      - name: Install uv
+        if: matrix.installer == 'uvx'
+        run: python -m pip install --disable-pip-version-check uv
+      - name: Install pipx, with a new pipx home and its bin folder on PATH
+        if: matrix.installer == 'pipx'
+        run: |
+          python -m pip install --disable-pip-version-check pipx
+          echo "PIPX_HOME=$RUNNER_TEMP/pipx" >> "$GITHUB_ENV"
+          echo "PIPX_BIN_DIR=$RUNNER_TEMP/pipx-bin" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/pipx-bin" >> "$GITHUB_PATH"
+      - name: pipx install mcp-whoop
+        if: matrix.installer == 'pipx'
+        run: pipx install mcp-whoop
+
+      # With uvx this first run is also the install.
+      - name: --version prints the newest version
+        run: |
+          printed="$($COMMAND --version | tr -d '\r')"
+          echo "\`$COMMAND --version\` printed: $printed"
+          if [ "$printed" != "whoop-mcp $VERSION" ]; then
+            echo "::error::\`$COMMAND --version\` printed '$printed', expected 'whoop-mcp $VERSION'"
+            exit 1
+          fi
+
+      # Not signed in, doctor reports what is missing, skips the WHOOP API call and exits 1.
+      - name: doctor runs and reports a fresh install
+        run: |
+          status=0
+          $COMMAND doctor --json > "$RUNNER_TEMP/doctor.json" || status=$?
+          python - "$RUNNER_TEMP/doctor.json" "$status" <<'EOF'
+          import json
+          import os
+          import sys
+
+          path, status = sys.argv[1], int(sys.argv[2])
+          with open(path, encoding="utf-8") as file:
+              text = file.read()
+          print(text)
+          try:
+              result = json.loads(text)
+          except ValueError:
+              result = None
+          expected = {"version": os.environ["VERSION"], "credentials": "missing",
+                      "tokens": "missing", "api": "skipped"}
+          if isinstance(result, dict):
+              problems = [f"reported {key} {result.get(key)!r}, expected {value!r}"
+                          for key, value in expected.items() if result.get(key) != value]
+          else:
+              problems = ["printed no JSON object on stdout"]
+          if status != 1:
+              problems.append(f"exited {status}, expected 1 (not signed in)")
+          for problem in problems:
+              print(f"::error::`{os.environ['COMMAND']} doctor --json` {problem}")
+          sys.exit(1 if problems else 0)
+          EOF
+
+      - name: Find the Python of the environment uvx made
+        if: matrix.installer == 'uvx'
+        run: |
+          env_python="$(uvx --from mcp-whoop python -c 'import sys; print(sys.executable)' | tr -d '\r')"
+          echo "ENV_PYTHON=$env_python" >> "$GITHUB_ENV"
+      - name: Find the Python of the environment pipx made
+        if: matrix.installer == 'pipx'
+        run: |
+          venv="$(pipx environment --value PIPX_LOCAL_VENVS | tr -d '\r')/mcp-whoop"
+          if [ "$RUNNER_OS" = Windows ]; then
+            echo "ENV_PYTHON=$venv/Scripts/python.exe" >> "$GITHUB_ENV"
+          else
+            echo "ENV_PYTHON=$venv/bin/python" >> "$GITHUB_ENV"
+          fi
+
+      # The same checks the package job runs on the built wheel, here on the installed
+      # environment: every file of the release tag's whoop_mcp/ is installed and every module
+      # imports; whoop-mcp, mcp-whoop and python -m whoop_mcp print the version; and
+      # `whoop-mcp demo` answers the official MCP Python SDK client over stdio (initialize,
+      # tools/list and two tool calls, each result marked as sample data).
+      - name: demo serves over stdio, with scripts/smoke_installed_package.py
+        timeout-minutes: 10
+        run: |
+          if ! files="$(git ls-tree -r --name-only "v$VERSION" -- whoop_mcp)" || [ -z "$files" ]; then
+            echo "::error::found no whoop_mcp/ files at tag v$VERSION to compare the package with"
+            exit 1
+          fi
+          cd "$RUNNER_TEMP/run"  # an empty folder, so nothing from the checkout is importable
+          # $files is left unquoted on purpose: one argument per file.
+          "$ENV_PYTHON" -I "$GITHUB_WORKSPACE/scripts/smoke_installed_package.py" --installed \
+            --project mcp-whoop --expect-version "$VERSION" --files $files
