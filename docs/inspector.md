@@ -10,13 +10,13 @@ whoop-mcp is an independent project, not affiliated with or endorsed by WHOOP, I
 
 - **Node.js** 22.23.4 or a later 22.x, 24.22.1 or a later 24.x, or 26.12.1 or later. The Inspector needs one of these. npm only warns about an older Node, and the Inspector then fails later, so check `node -v` first.
 - **The server:** [uv](https://docs.astral.sh/uv/) for the `uvx` commands below, or a clone set up as in [`CONTRIBUTING.md`](../CONTRIBUTING.md) for `python -m whoop_mcp`.
-- **A warm uv cache.** The first start downloads and builds the package, which can outlast the Inspector's connection timeout. Run this once beforehand:
+- **A warm uv cache.** The first start downloads the package and its dependencies, which can outlast the Inspector's connection timeout. Run this once beforehand:
 
   ```bash
-  uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp --version
+  uvx mcp-whoop --version
   ```
 
-Every Inspector command on this page has the same shape: the Inspector's own options, then `--`, then the server command exactly as an MCP client runs it. Everything after `--` goes to the server unchanged, so a server flag such as `--from` is never read as one of the Inspector's.
+Every Inspector command on this page has the same shape: the Inspector's own options, then `--`, then the server command exactly as an MCP client runs it. Everything after `--` goes to the server unchanged, so a flag there is never read as one of the Inspector's.
 
 `npx @modelcontextprotocol/inspector` runs the current release, version 2, and asks to install it the first time. Version 1 is deprecated, and its flags and screens differ from the ones here.
 
@@ -25,7 +25,7 @@ Every Inspector command on this page has the same shape: the Inspector's own opt
 [Demo mode](demo.md) answers from built-in sample data for a fictional person. It needs no WHOOP account and makes no network connections.
 
 ```bash
-npx @modelcontextprotocol/inspector -- uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp demo
+npx @modelcontextprotocol/inspector -- uvx mcp-whoop demo
 ```
 
 From a clone, activate the virtual environment and run this in the repository's top folder. The Inspector starts the server in the folder you launch it from, which is where `python -m whoop_mcp` finds the package:
@@ -43,7 +43,7 @@ To get the same numbers on every run, fix the demo's clock. `-e` sets an environ
 
 ```bash
 npx @modelcontextprotocol/inspector -e WHOOP_MCP_DEMO_NOW=2026-11-29T21:00:00Z -- \
-  uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp demo
+  uvx mcp-whoop demo
 ```
 
 The [sample session](sample-session.md) uses that clock, so `get_weekly_summary` with `weeks` set to 2 returns the result recorded there.
@@ -53,7 +53,7 @@ The [sample session](sample-session.md) uses that clock, so `get_weekly_summary`
 Sign in first with `whoop-mcp auth`, and check that `whoop-mcp doctor` passes (see the [Quickstart](../README.md#quickstart-about-5-minutes)). Then:
 
 ```bash
-npx @modelcontextprotocol/inspector -- uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp
+npx @modelcontextprotocol/inspector -- uvx mcp-whoop
 ```
 
 From a clone: `npx @modelcontextprotocol/inspector -- python -m whoop_mcp`.
@@ -62,7 +62,7 @@ The Inspector gives the server only a few of your environment variables: `HOME`,
 
 ```bash
 npx @modelcontextprotocol/inspector -e WHOOP_MCP_HOME=/Users/you/.config/whoop-mcp -- \
-  uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp
+  uvx mcp-whoop
 ```
 
 Leave the Client ID and Secret in the config folder, where `auth` saved them, rather than passing them with `-e`. The Inspector treats a stdio server's environment values as secrets and can keep them in its own store: the OS keychain, or `~/.mcp-inspector/secrets.json` on a machine without one.
@@ -96,11 +96,11 @@ With `--cli`, each call is one command. `--method tools/list` lists the tools wi
 
 ```bash
 npx @modelcontextprotocol/inspector --cli --method tools/list -- \
-  uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp demo
+  uvx mcp-whoop demo
 
 npx @modelcontextprotocol/inspector --cli --method tools/call \
   --tool-name get_trends --tool-arg days=30 -- \
-  uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp demo
+  uvx mcp-whoop demo
 ```
 
 `--tool-arg` follows the tool's input schema: `days=30` is sent as the number 30, and a string argument such as `workout_id` is sent as typed. For a hosted server, put `--server-url "$WHOOP_MCP_URL" --transport http` in place of `--` and the server command.
@@ -141,7 +141,7 @@ Where to see them:
   ```bash
   npx @modelcontextprotocol/inspector --cli --format json \
     --method tools/call --tool-name get_weekly_summary --tool-arg weeks=2 -- \
-    uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp demo \
+    uvx mcp-whoop demo \
     | jq '.result.structuredContent'
   ```
 

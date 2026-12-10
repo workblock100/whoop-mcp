@@ -15,14 +15,14 @@ The numbers are invented. They describe no real person and say nothing about any
 
 ## Add it to your client
 
-Each snippet adds a server named `whoop-demo`, so it can sit next to a real `whoop` entry. The first launch downloads and builds the package, which can take a while. For each client's menus, logs and troubleshooting, see the [client guides](clients/README.md). You can skip their "Before you start" steps: demo mode needs no WHOOP app and no `whoop-mcp auth`.
+Each snippet adds a server named `whoop-demo`, so it can sit next to a real `whoop` entry. The first launch downloads the package, which can take a few seconds. For each client's menus, logs and troubleshooting, see the [client guides](clients/README.md). You can skip their "Before you start" steps: demo mode needs no WHOOP app and no `whoop-mcp auth`.
 
 ### Codex
 
 One command:
 
 ```bash
-codex mcp add whoop-demo -- uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp demo
+codex mcp add whoop-demo -- uvx mcp-whoop demo
 ```
 
 Or add this table to `~/.codex/config.toml`:
@@ -30,7 +30,7 @@ Or add this table to `~/.codex/config.toml`:
 ```toml
 [mcp_servers.whoop-demo]
 command = "uvx"
-args = ["--from", "git+https://github.com/workblock100/whoop-mcp", "whoop-mcp", "demo"]
+args = ["mcp-whoop", "demo"]
 ```
 
 If Codex gives up while the first launch is still installing, add `startup_timeout_sec = 60` under `[mcp_servers.whoop-demo]`.
@@ -38,7 +38,7 @@ If Codex gives up while the first launch is still installing, add `startup_timeo
 ### Claude Code
 
 ```bash
-claude mcp add --transport stdio whoop-demo -- uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp demo
+claude mcp add --transport stdio whoop-demo -- uvx mcp-whoop demo
 ```
 
 Remove it later with `claude mcp remove whoop-demo`.
@@ -52,7 +52,7 @@ Add this to `claude_desktop_config.json` (Settings > Developer > Edit Config). I
   "mcpServers": {
     "whoop-demo": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/workblock100/whoop-mcp", "whoop-mcp", "demo"]
+      "args": ["mcp-whoop", "demo"]
     }
   }
 }
@@ -68,7 +68,7 @@ Add this to `~/.cursor/mcp.json` (every project) or `.cursor/mcp.json` (one proj
     "whoop-demo": {
       "type": "stdio",
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/workblock100/whoop-mcp", "whoop-mcp", "demo"]
+      "args": ["mcp-whoop", "demo"]
     }
   }
 }

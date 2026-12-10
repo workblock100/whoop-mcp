@@ -258,7 +258,7 @@ jobs:
               "codex plugin add whoop-mcp@whoop-mcp",
               "codex plugin list",
               "codex plugin remove whoop-mcp@whoop-mcp",
-              "codex mcp add whoop -- uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp",
+              "codex mcp add whoop -- uvx mcp-whoop",
               "codex mcp list",
           }
           for command in sorted(set(commands) - known):
@@ -359,7 +359,7 @@ jobs:
           # A [mcp_servers.whoop] table wins over the plugin's server, as the guide says.
           config = home / "config.toml"
           installed_config = config.read_text(encoding="utf-8")
-          changed = option3.replace('"whoop-mcp"]', '"whoop-mcp", "serve"]')
+          changed = re.sub(r'^(args = \[.*)\]$', r'\1, "serve"]', option3, flags=re.M)
           config.write_text(installed_config + "\n" + changed, encoding="utf-8")
           expect("plugin and a [mcp_servers.whoop] table", server(home), args=whoop["args"] + ["serve"])
 

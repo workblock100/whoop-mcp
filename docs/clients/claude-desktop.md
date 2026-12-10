@@ -35,7 +35,7 @@ If the file is empty, paste this. If it already has an `mcpServers` object, add 
   "mcpServers": {
     "whoop": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/workblock100/whoop-mcp", "whoop-mcp"]
+      "args": ["mcp-whoop"]
     }
   }
 }
@@ -57,7 +57,7 @@ Click the "Add files, connectors, and more" button at the bottom left of the mes
 - Run this in a terminal to check credentials and tokens:
 
   ```bash
-  uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp doctor
+  uvx mcp-whoop doctor
   ```
 
 Source: https://modelcontextprotocol.io/docs/develop/connect-local-servers (checked Dec 2026)

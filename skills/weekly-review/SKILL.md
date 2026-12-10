@@ -44,6 +44,6 @@ Start with a heading that names the week, then these sections:
   health. The baseline check compares the user with their own history; it is not a medical alert.
 - If a tool fails, name it and quote its error message in place of that section. If the message
   says the server is not signed in, tell the user to run
-  `uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp auth` in a terminal.
+  `uvx mcp-whoop auth` in a terminal.
 - WHOOP data is personal health data. Keep the review in the chat; do not write it to a file
   unless the user asks.

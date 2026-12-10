@@ -14,7 +14,7 @@ import unittest
 from pathlib import Path
 
 import whoop_mcp
-from whoop_mcp.cli import REPO_SPEC
+from whoop_mcp.cli import PACKAGE
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -98,12 +98,13 @@ class PluginServerTests(unittest.TestCase):
             without_env = {key: value for key, value in server.items() if key != "env"}
             self.assertEqual(without_env, MCP_JSON["mcpServers"][name])
 
-    def test_server_runs_the_package_from_github(self):
+    def test_server_runs_the_package_from_pypi(self):
         server = PLUGIN["mcpServers"]["whoop"]
         self.assertEqual(server["type"], "stdio")
         self.assertEqual(server["command"], "uvx")
-        self.assertEqual(server["args"], ["--from", REPO_SPEC, "whoop-mcp"])
-        self.assertIn("whoop-mcp", PYPROJECT["project"]["scripts"])
+        self.assertEqual(server["args"], [PACKAGE])
+        self.assertEqual(PYPROJECT["project"]["name"], PACKAGE)
+        self.assertIn(PACKAGE, PYPROJECT["project"]["scripts"])
 
     def test_credentials_come_from_the_environment(self):
         env = PLUGIN["mcpServers"]["whoop"]["env"]

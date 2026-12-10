@@ -13,10 +13,10 @@ People who wear a WHOOP and want to ask an AI assistant about their own numbers,
 - **On your computer (default).** Your MCP client starts `whoop-mcp` over stdio when it needs it. This works with Codex, Claude Code, Claude Desktop, Cursor and VS Code.
 - **Hosted, for claude.ai on the web and phone.** Those apps can't start local programs, so you deploy one Streamable HTTP server for one WHOOP account behind a secret URL.
 
-Today it installs from GitHub with [uv](https://docs.astral.sh/uv/). A PyPI package, `mcp-whoop`, is coming, and the commands will get shorter then:
+It installs from PyPI as `mcp-whoop`, with [uv](https://docs.astral.sh/uv/):
 
 ```bash
-uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp
+uvx mcp-whoop
 ```
 
 [Install](install.md) has the three setup steps and a guide for each client.

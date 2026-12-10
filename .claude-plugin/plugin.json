@@ -15,7 +15,7 @@
     "whoop": {
       "type": "stdio",
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/workblock100/whoop-mcp", "whoop-mcp"],
+      "args": ["mcp-whoop"],
       "env": {
         "WHOOP_CLIENT_ID": "${WHOOP_CLIENT_ID:-}",
         "WHOOP_CLIENT_SECRET": "${WHOOP_CLIENT_SECRET:-}"
