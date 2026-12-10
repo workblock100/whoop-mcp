@@ -58,6 +58,8 @@ jobs:
           print("".join(blocks))
           print("Digests quoted:", digests or "none")
       - name: Run them in an empty folder
+        env:
+          GH_FORCE_TTY: "1"
         run: |
           gh --version
           mkdir "$RUNNER_TEMP/release"
@@ -88,7 +90,13 @@ jobs:
           done
       - name: Explore gh release verify (temporary)
         continue-on-error: true
-        run: gh release verify "$RELEASE_TAG" --repo workblock100/whoop-mcp
+        run: |
+          gh release verify "$RELEASE_TAG" --repo workblock100/whoop-mcp || true
+          cd "$RUNNER_TEMP/release"
+          gh release verify-asset "$RELEASE_TAG" mcp-whoop-0.2.0.cdx.json --repo workblock100/whoop-mcp || true
+          gh release verify-asset "$RELEASE_TAG" "$RUNNER_TEMP"/mcpb/whoop-mcp-0.2.0.mcpb --repo workblock100/whoop-mcp || true
+          GH_FORCE_TTY=1 gh attestation verify mcp_whoop-0.2.0.tar.gz --repo workblock100/whoop-mcp --signer-workflow workblock100/whoop-mcp/.github/workflows/release.yml --source-ref refs/tags/v0.2.0 | cat -v
+          GH_FORCE_TTY=1 gh attestation verify "$RUNNER_TEMP"/mcpb/whoop-mcp-0.2.0.mcpb --repo workblock100/whoop-mcp --signer-workflow workblock100/whoop-mcp/.github/workflows/release.yml --source-ref refs/tags/v0.2.0 2>&1 | cat -v || true
       - name: Check PyPI's PEP 740 provenance names release.yml
         shell: python
         run: |
