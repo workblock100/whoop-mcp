@@ -134,7 +134,9 @@ or as a [Codex plugin](docs/clients/codex.md#option-1-the-plugin), with a weekly
 claude mcp add whoop -- uvx mcp-whoop
 ```
 
-or as a [Claude Code plugin](docs/clients/claude-code.md#or-install-the-plugin), with the same skill: `/plugin marketplace add workblock100/whoop-mcp`, then `/plugin install whoop-mcp@whoop-mcp`.
+This adds it for the folder you run the command in, Claude Code's default `local` scope. To have it in every folder, add `--scope user` before `whoop` ([scopes](docs/clients/claude-code.md#pick-a-scope)).
+
+Or as a [Claude Code plugin](docs/clients/claude-code.md#or-install-the-plugin), with the same skill: `/plugin marketplace add workblock100/whoop-mcp`, then `/plugin install whoop-mcp@whoop-mcp`.
 
 **Claude Desktop** (`claude_desktop_config.json`) and **Cursor** (`~/.cursor/mcp.json`)
 

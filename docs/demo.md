@@ -49,7 +49,7 @@ If Codex gives up while the first launch is still installing, add `startup_timeo
 claude mcp add --transport stdio whoop-demo -- uvx mcp-whoop demo
 ```
 
-Remove it later with `claude mcp remove whoop-demo`.
+This adds it for the folder you run the command in, Claude Code's default `local` scope: add `--scope user` before `whoop-demo` to have it in every folder. Remove it later with `claude mcp remove whoop-demo`.
 
 ### Claude Desktop
 
