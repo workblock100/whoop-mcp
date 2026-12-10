@@ -20,6 +20,11 @@ All notable changes to this project are listed here. The format follows
   `.mcpb` isn't), with a command for each and the output of a passing check. The new
   `verify-release.yml` workflow runs those commands against the published release when the
   page changes.
+- `whoop-mcp auth` says in plain words why a sign-in failed and what to fix (a redirect URL or
+  Client ID the WHOOP app doesn't match, a wrong Client Secret, a scope not ticked, declined
+  consent, an old WHOOP tab, a busy port, no browser or SSH, WHOOP unreachable), and warns when
+  WHOOP grants fewer scopes or no refresh token. `doctor` reports a busy sign-in port, scopes
+  missing from the saved sign-in, a missing refresh token and an unreachable WHOOP the same way.
 
 ## [0.2.0] - 2026-12-10
 

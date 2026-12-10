@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Each entry gives the symptom, the cause and the fix. Messages in quotes are the exact text whoop-mcp shows, unless the entry names another source. Parts in `<angle brackets>` change from case to case.
+Each entry gives the symptom, the cause and the fix. Messages in quotes or in text blocks are the exact text whoop-mcp shows, unless the entry names another source. Parts in `<angle brackets>` change from case to case.
 
 Commands below are written as `whoop-mcp <command>`. If you use uvx, as in the Quickstart, run the full form:
 
@@ -42,9 +42,13 @@ WHOOP API:     OK, read-only access works
 | `Tokens:` | `missing (run whoop-mcp auth)` | No `tokens.json` in the config folder (or at `TOKEN_STORE_PATH`, if you set it). Run `whoop-mcp auth`. |
 | `WHOOP API:` | `failed (No refresh token. ...)` | See [No refresh token](#no-refresh-token). |
 | `WHOOP API:` | `failed (Refresh failed: <status> <WHOOP's reply>. ...)` | See [Refresh failed](#refresh-failed). |
-| `WHOOP API:` | `failed (WHOOP API <status> on /developer/v2/user/measurement/body: <WHOOP's reply>)` | WHOOP answered but refused the call. `429` is the [rate limit](#whoop-api-429). `401` means WHOOP rejected the token even after a refresh: run `whoop-mcp auth` again. |
+| `WHOOP API:` | `failed (WHOOP API <status> on /developer/v2/user/measurement/body: <WHOOP's reply>)` | WHOOP answered but refused the call. `429` is the [rate limit](#whoop-api-429). `401` means WHOOP rejected the token even after a refresh: run `whoop-mcp auth` again. If a `Scopes:` line follows, that is the reason. |
+| `WHOOP API:` | `failed (could not reach WHOOP (<error type>). Check that this computer is online and that any proxy or firewall lets it reach api.prod.whoop.com)` | No answer from WHOOP at all: no network, a proxy or firewall in the way, or WHOOP down. |
+| `Sign-in:` | the message `auth` would stop with | Shown only while there are no tokens, when `auth` couldn't listen for WHOOP's reply right now: see [Port 8765 is already in use](#port-8765-is-already-in-use), or the redirect URI entry under [Signing in](#signing-in-with-whoop-mcp-auth). |
+| `Scopes:` | `WHOOP didn't grant <scopes>, ...` | Your saved sign-in lacks some of the data whoop-mcp reads. See [Warnings after "Connected."](#warnings-after-connected). |
+| `Refresh token:` | `WHOOP issued no refresh token, ...` | Access stops within about an hour. See [Warnings after "Connected."](#warnings-after-connected). |
 
-If either `Credentials` or `Tokens` is missing, `doctor` stops there and doesn't call WHOOP.
+If either `Credentials` or `Tokens` is missing, `doctor` stops there and doesn't call WHOOP. `doctor` exits with status 1 whenever it prints a problem, `Scopes:` and `Refresh token:` included.
 
 ### Doctor works in a terminal, but the client says WHOOP isn't connected
 
@@ -105,39 +109,125 @@ Sources: <https://developer.whoop.com/docs/developing/getting-started>, <https:/
 
 The Client Secret prompt is hidden: nothing appears as you type or paste. That's expected.
 
-### "Not connected: Timed out waiting for WHOOP. Run auth again."
+When sign-in fails, `auth` prints `Not connected:`, then what went wrong and the fix. The messages below are shown as `auth` prints them for the default redirect URL, `http://localhost:8765/callback`. With `WHOOP_CLIENT_ID` or `WHOOP_CLIENT_SECRET` set, the step "run `whoop-mcp auth --reset` and paste both again" reads "correct WHOOP_CLIENT_ID and WHOOP_CLIENT_SECRET where you set them (auth reads them from your environment), then run `whoop-mcp auth --reset`" instead, because `auth` takes the values from those variables whenever they are set, even with `--reset`.
 
-**Cause:** your browser never came back to the local listener. Usually the redirect URL in your WHOOP app doesn't match the one `auth` uses. WHOOP won't send your browser to a redirect URL that isn't registered, so you see an error page instead. `auth` prints the URL it uses on the line "Your WHOOP app's Redirect URL must be exactly: `<url>`". Other causes: a wrong Client ID, or not finishing within 5 minutes.
+WHOOP's developer docs don't list the errors its sign-in can return. The error codes below are the standard OAuth 2.0 ones ([RFC 6749, sections 4.1.2.1 and 5.2](https://www.rfc-editor.org/rfc/rfc6749#section-4.1.2.1)), and `auth` shows the code in brackets.
+
+### WHOOP shows an error page, or `auth` times out
+
+```text
+Not connected: Timed out before WHOOP sent your browser back to http://localhost:8765/callback. If WHOOP showed an error page instead of asking you to approve, set a Redirect URL of exactly http://localhost:8765/callback on your app at https://developer.whoop.com, then run `whoop-mcp auth` again. If that URL is already there, the Client ID is wrong: run `whoop-mcp auth --reset` and paste both again.
+```
+
+If you press Ctrl+C while `auth` waits, the same message starts with "Stopped" instead of "Timed out". `auth` says so on the line "Waiting for WHOOP (5 minutes). If WHOOP shows an error page instead of asking you to approve, press Ctrl+C to see what to fix."
+
+**Cause:** your browser never came back to the local listener. WHOOP says "The redirect URI on your OAuth authorization request must match the value in the Developer Dashboard", and OAuth 2.0 doesn't send the browser back for a redirect URL the app hasn't registered or for an unknown Client ID, so WHOOP shows an error page instead. `auth` prints the URL it uses on the line "Your WHOOP app's Redirect URL must be exactly: `<url>`". Other causes: not finishing within 5 minutes, or a browser on another computer (see [No browser opens](#no-browser-opens-ssh-a-server-or-a-container)).
 
 **Fix:**
 
 1. In the Developer Dashboard, open your app and check its redirect URLs. One must be exactly `http://localhost:8765/callback`: `http`, not `https`; `localhost`; port `8765`; path `/callback`; no trailing slash.
 2. If you registered a different local URL, such as `http://127.0.0.1:8765/callback`, pass it: `whoop-mcp auth --redirect-uri http://127.0.0.1:8765/callback`, or set `WHOOP_REDIRECT_URI`.
-3. If you suspect the Client ID, run `whoop-mcp auth --reset` to enter both values again.
-4. If no browser opened, copy the link `auth` prints into your browser. `--no-browser` prints the link without trying to open one.
+3. If the redirect URL is right, the Client ID is wrong: run `whoop-mcp auth --reset` to enter both values again.
 
-### "Not connected: WHOOP did not grant access (`<code>`)."
+### "Not connected: Timed out: `<n>` request(s) reached `<url>` but did not match this sign-in, ..."
 
-**Cause:** WHOOP sent your browser back with an error instead of an authorization code. The code in brackets is a standard OAuth 2.0 error code ([RFC 6749, section 4.1.2.1](https://www.rfc-editor.org/rfc/rfc6749#section-4.1.2.1)):
+```text
+Not connected: Timed out: 1 request(s) reached http://localhost:8765/callback but did not match this sign-in, probably from an old WHOOP tab or an earlier `whoop-mcp auth`. Close old WHOOP tabs, then run `whoop-mcp auth` again and open only the link it prints.
+```
 
-| Code | Usual cause | Fix |
-|---|---|---|
-| `access_denied` | You declined on WHOOP's consent page. | Run `whoop-mcp auth` again and approve. |
-| `invalid_scope` | Your app doesn't allow every scope whoop-mcp asks for. | Tick all six read scopes on your app ([list above](#setting-up-the-whoop-developer-app)). If your app's scope list also offers `offline`, tick it too. Then run `auth` again. |
-| `unauthorized_client`, `invalid_request` | The Client ID or redirect URL doesn't fit the app. | Check both, then `whoop-mcp auth --reset`. |
-| `no code returned` | WHOOP came back with neither a code nor an error. | Run `auth` again. |
+**Cause:** a reply reached the listener, but it carried the security code (OAuth `state`) of a different sign-in, for example from an old WHOOP tab or an earlier `auth` run. `auth` ignores such replies and keeps waiting for its own.
 
-### "Not connected: The sign-in reply did not match this request. Run auth again."
+**Fix:** close any old WHOOP consent tabs, run `whoop-mcp auth` once and open the link it prints.
 
-**Cause:** the reply carried the security code (OAuth `state`) of a different sign-in attempt, for example from an old WHOOP tab or an earlier `auth` run.
+### No browser opens (SSH, a server or a container)
 
-**Fix:** close any old WHOOP consent tabs and run `whoop-mcp auth` once.
+When `auth` can't open a browser, or you pass `--no-browser`, it prints:
 
-### "Not connected: Token exchange failed: `<status>` `<WHOOP's reply>`"
+```text
+No browser opened here: copy the link above into a browser on this computer.
+```
 
-**Cause:** you approved, but WHOOP refused to swap the authorization code for tokens. A wrong Client Secret is the usual reason: a stray character from pasting, or the secret of a different app.
+Over SSH it prints this instead:
 
-**Fix:** run `whoop-mcp auth --reset` and paste the Client ID and Secret again, copied from the app in the Developer Dashboard.
+```text
+No browser opened here, and you're connected over SSH: a browser on your own computer would send WHOOP's reply to its own localhost, not to this one. On your computer, run `ssh -L 8765:localhost:8765 <this host>` in another terminal and keep it open, then open the link there.
+```
+
+**Cause:** WHOOP sends your browser back to `localhost`, which is always the computer the browser runs on. A browser on your laptop can't reach a listener on a server you're signed in to, so the sign-in [times out](#whoop-shows-an-error-page-or-auth-times-out).
+
+**Fix:** open the link in a browser on the same computer as `auth`. Over SSH, forward the port first as the message says, with your usual SSH host in place of `<this host>`, then open the link in your own browser.
+
+### WHOOP sent an error back instead of a code
+
+WHOOP sends your browser back with an error code when it can't grant access. Each code gets its own message.
+
+`access_denied`:
+
+```text
+Not connected: You didn't approve access on WHOOP's page (access_denied). Run `whoop-mcp auth` again and approve.
+```
+
+`invalid_scope`, when your app doesn't allow every scope whoop-mcp asks for:
+
+```text
+Not connected: Your WHOOP app doesn't allow all the data whoop-mcp reads (invalid_scope). In your app at https://developer.whoop.com, tick all six read scopes (profile, body measurement, cycles, recovery, sleep, workout), save it, then run `whoop-mcp auth` again.
+```
+
+If your app's scope list also offers `offline`, tick it too: WHOOP issues a refresh token only with it.
+
+`server_error` or `temporarily_unavailable`:
+
+```text
+Not connected: WHOOP had a problem on its side (server_error). Wait a few minutes, then run `whoop-mcp auth` again.
+```
+
+A reply with neither a code nor an error:
+
+```text
+Not connected: WHOOP sent your browser back without a sign-in code. Run `whoop-mcp auth` again.
+```
+
+Any other code, such as `unauthorized_client` or `invalid_request`, comes with WHOOP's own description, if it sent one: "Not connected: WHOOP did not grant access (`<code>`: `<WHOOP's description>`). Check the Client ID and the Redirect URL of your app at https://developer.whoop.com, then run `whoop-mcp auth --reset` and paste both again."
+
+### WHOOP refused to swap the code for tokens
+
+You approved, but WHOOP refused to give `auth` tokens for the code.
+
+A wrong Client ID or Client Secret, the usual reason (a stray character from pasting, or the secret of a different app):
+
+```text
+Not connected: WHOOP didn't accept your Client ID and Client Secret (invalid_client). Copy both again from your app at https://developer.whoop.com, then run `whoop-mcp auth --reset` and paste both again.
+```
+
+A code that expired or was used already:
+
+```text
+Not connected: WHOOP didn't accept the sign-in code (invalid_grant): it expired or was already used. Run `whoop-mcp auth` again.
+```
+
+WHOOP answered `429` or a `5xx` status: "Not connected: WHOOP is busy or had a problem on its side (`<status>`). Wait a few minutes, then run `whoop-mcp auth` again."
+
+No answer from WHOOP at all: "Not connected: Token exchange failed: could not reach WHOOP (`<error type>`). Check that this computer is online (and any proxy or firewall lets it reach api.prod.whoop.com), then run `whoop-mcp auth` again."
+
+Anything else shows WHOOP's reply: "Not connected: Token exchange failed: `<status>` `<WHOOP's reply>`. Run `whoop-mcp auth` again; if it fails the same way, run `whoop-mcp auth --reset` and paste both again."
+
+### Warnings after "Connected."
+
+`auth` checks what WHOOP granted. It still saves the tokens, and `whoop-mcp doctor` repeats each warning on a `Scopes:` or `Refresh token:` line until you sign in again.
+
+Some read scopes missing (here `read:workout`):
+
+```text
+Warning: WHOOP didn't grant read:workout, so tools that read that data fail. In your app at https://developer.whoop.com, tick all six read scopes (profile, body measurement, cycles, recovery, sleep, workout), save it, then run `whoop-mcp auth` again.
+```
+
+No refresh token:
+
+```text
+Warning: WHOOP issued no refresh token, so access stops when this sign-in expires, within about an hour. If your app's scope list offers offline, tick it, then run `whoop-mcp auth` again.
+```
+
+WHOOP's docs say "You must request the offline scope to receive a refresh token". whoop-mcp always asks for it, so a missing refresh token means WHOOP didn't grant it.
 
 ### "Not connected: Local sign-in needs a redirect URI like http://localhost:8765/callback (got '`<url>`')."
 
@@ -147,7 +237,13 @@ The Client Secret prompt is hidden: nothing appears as you type or paste. That's
 
 ### Port 8765 is already in use
 
-**Symptom:** after the browser opens, `auth` stops with a Python traceback ending in `OSError: [Errno 98] Address already in use` (Linux), `[Errno 48]` (macOS) or `[WinError 10048]` (Windows).
+**Symptom:** `auth` stops before it opens the browser, with this message (the part after the port number is your system's own wording; this is Linux's):
+
+```text
+Not connected: Could not listen on port 8765: Address already in use. Usually another program is using it, such as another `whoop-mcp auth` that is still waiting. Close that program, or pass --redirect-uri with another port and add that URL as a Redirect URL on your WHOOP app.
+```
+
+While you have no tokens, `whoop-mcp doctor` checks the port too and prints the same message on a `Sign-in:` line.
 
 **Cause:** something else already listens on port 8765: often another `whoop-mcp auth` that is still waiting, or an unrelated program.
 
@@ -292,7 +388,7 @@ Where to look, per client. Each guide lists the official docs it follows, and th
 - **`${APPDATA}` in an error or path:** the MCP docs note that a server's logs can show an unexpanded `${APPDATA}` on Windows. If whoop-mcp gets that value, it looks for its files in the wrong place. Set `WHOOP_MCP_HOME` in the server's `env` to the full folder path, for example `"WHOOP_MCP_HOME": "C:\\Users\\you\\AppData\\Roaming\\whoop-mcp"` (see [the example above](#doctor-works-in-a-terminal-but-the-client-says-whoop-isnt-connected)).
 - **WSL:** whoop-mcp run inside WSL uses the Linux folder (`~/.config/whoop-mcp`), not `%APPDATA%`. Run `whoop-mcp auth` on the same side, Windows or WSL, as the client that starts the server.
 - **Claude Desktop logs:** see the [Claude Desktop guide](clients/claude-desktop.md#if-it-does-not-show-up), which lists both Windows log folders.
-- **Port in use:** the Windows message is `[WinError 10048]`. See [Port 8765 is already in use](#port-8765-is-already-in-use).
+- **Port in use:** `auth` says "Could not listen on port 8765:" followed by Windows' own wording, which can read like a permissions problem. See [Port 8765 is already in use](#port-8765-is-already-in-use).
 
 Source for `${APPDATA}`: <https://modelcontextprotocol.io/docs/develop/connect-local-servers> (checked Dec 2026).
 
@@ -410,7 +506,7 @@ Open a [setup question or bug report](https://github.com/workblock100/whoop-mcp/
 - **Mode:** local, demo or hosted.
 - **Client** and its version, and your **operating system**.
 - **A [debug log](#turn-on-debug-logs)**, if you have one. Look it over first: it holds tool arguments and record ids.
-- **The output of `whoop-mcp doctor --json`.** It holds no secrets and none of your WHOOP data: the whoop-mcp and Python versions, your platform, the config folder path (which may show your username), whether credentials and tokens were found (never their values), and whether a test call to WHOOP worked, with the error if it didn't. With uvx, run `uvx mcp-whoop doctor --json`. For a hosted server in Docker, run `docker exec <container> python -m whoop_mcp doctor --json`, since the image has no `whoop-mcp` command.
+- **The output of `whoop-mcp doctor --json`.** It holds no secrets and none of your WHOOP data: the whoop-mcp and Python versions, your platform, the config folder path (which may show your username), whether credentials and tokens were found (never their values), whether `auth` could listen for WHOOP's reply, which read scopes and whether a refresh token are missing from your sign-in, and whether a test call to WHOOP worked, with the error if it didn't. With uvx, run `uvx mcp-whoop doctor --json`. For a hosted server in Docker, run `docker exec <container> python -m whoop_mcp doctor --json`, since the image has no `whoop-mcp` command.
 
 Never paste OAuth tokens, your Client Secret or a hosted connector URL: its path holds your `MCP_SECRET`, and anyone with the URL can read your WHOOP data. If the URL matters, write it as `https://YOUR-HOST/<MCP_SECRET>/mcp`. Leave out real health data too.
 
