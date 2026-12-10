@@ -7,7 +7,7 @@ if the two differ.
 """
 from __future__ import annotations
 
-from mcp.server.fastmcp import FastMCP
+from ._sdk import Server
 
 GLOSSARY_URI = "whoop://glossary"
 
@@ -213,8 +213,8 @@ range that defines it.
 """
 
 
-def register_resources(mcp: FastMCP) -> None:
-    """Attach the reference resources to the given FastMCP server."""
+def register_resources(mcp: Server) -> None:
+    """Attach the reference resources to the given server."""
 
     @mcp.resource(
         GLOSSARY_URI,

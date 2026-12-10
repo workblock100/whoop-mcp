@@ -6,9 +6,9 @@ import re
 from datetime import datetime, time, timedelta, timezone
 from typing import Any
 
-from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
+from ._sdk import Server
 from .client import WhoopAuthError, WhoopClient
 from .log import trace_tool_calls
 from .schemas import (
@@ -49,7 +49,10 @@ INSTRUCTIONS = (
     "minutes and shares of time in bed in light, deep, REM and awake, night by night."
 )
 
-READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=True)
+# From the wire names: mcp 1.x and 2.x name these fields differently in Python.
+READ_ONLY = ToolAnnotations.model_validate(
+    {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": True}
+)
 
 RECOVERY = "/developer/v2/recovery"
 SLEEP = "/developer/v2/activity/sleep"
@@ -121,8 +124,8 @@ def window(days: int) -> tuple[str, str]:
     return _iso(start), _iso(end)
 
 
-def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
-    """Attach every WHOOP tool to the given FastMCP server."""
+def register_tools(mcp: Server, whoop: WhoopClient) -> None:
+    """Attach every WHOOP tool to the given server."""
     trace_tool_calls(mcp)  # applies WHOOP_MCP_LOG; when on, logs each call of the tools below
 
     @mcp.tool(annotations=READ_ONLY)

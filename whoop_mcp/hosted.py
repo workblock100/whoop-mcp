@@ -23,8 +23,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from mcp.server.fastmcp import FastMCP
-from mcp.server.transport_security import TransportSecuritySettings
 from starlette.applications import Starlette
 from starlette.middleware import Middleware
 from starlette.requests import Request
@@ -33,6 +31,7 @@ from starlette.routing import Mount, Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from . import log
+from ._sdk import Server, TransportSecuritySettings, http_app, server_kwargs
 from .client import TokenStore, WhoopAuthError, WhoopClient
 from .config import write_private_json
 from .resources import register_resources
@@ -299,11 +298,7 @@ def build_app(
         auth_hint="Visit /auth on your server to reconnect WHOOP.",
     )
 
-    mcp = FastMCP(
-        "whoop",
-        instructions=INSTRUCTIONS,
-        transport_security=transport_security,
-    )
+    mcp = Server("whoop", **server_kwargs(INSTRUCTIONS, transport_security))
     register_tools(mcp, whoop)
     register_resources(mcp)
     log.logger.info("hosted: the redirect URL to register with WHOOP is %s", redirect_uri)
@@ -399,11 +394,11 @@ def build_app(
     async def health(_request: Request) -> JSONResponse:
         return JSONResponse({"ok": True})
 
-    mcp_app = mcp.streamable_http_app()
+    mcp_app = http_app(mcp, transport_security)
 
     @contextlib.asynccontextmanager
-    async def lifespan(app: Starlette) -> AsyncIterator[None]:
-        async with mcp_app.router.lifespan_context(app):
+    async def lifespan(_app: Starlette) -> AsyncIterator[None]:
+        async with mcp.session_manager.run():
             try:
                 yield
             finally:

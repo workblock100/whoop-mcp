@@ -15,7 +15,7 @@ sample data and for the tools' "last N days" windows. scripts/gen_sample_session
 
 Contributors can use the client in tests too:
 
-    mcp = FastMCP("whoop-test")
+    mcp = Server("whoop-test")  # from whoop_mcp._sdk
     register_tools(mcp, DemoWhoopClient())
 """
 from __future__ import annotations
@@ -38,10 +38,10 @@ from functools import cache
 from statistics import mean
 from typing import Any, Self, TypeAlias
 
-from mcp.server.fastmcp import FastMCP
 from mcp.types import CallToolResult, TextContent
 
 from . import tools
+from ._sdk import Server, server_kwargs
 from .client import MAX_PAGE_SIZE, WhoopAuthError, WhoopClient
 from .resources import register_resources
 from .tools import INSTRUCTIONS, register_tools
@@ -822,16 +822,21 @@ def with_demo_notice(result: Any) -> Any:
     return [*result, notice]
 
 
-class DemoFastMCP(FastMCP):
-    """FastMCP whose every tool result says that it is sample data."""
+class DemoFastMCP(Server):
+    """The whoop-mcp server, with every tool result saying that it is sample data."""
 
-    async def call_tool(self, name: str, arguments: dict[str, Any]) -> Any:
-        return with_demo_notice(await super().call_tool(name, arguments))
+    async def call_tool(self, name: str, arguments: dict[str, Any], context: Any = None) -> Any:
+        # mcp 2.x passes the request's context; 1.x's call_tool has no such argument.
+        if context is None:
+            result = await super().call_tool(name, arguments)
+        else:
+            result = await super().call_tool(name, arguments, context)
+        return with_demo_notice(result)
 
 
 def build_demo_server(now: datetime | None = None) -> DemoFastMCP:
     """The normal WHOOP tools, served from built-in sample data."""
-    mcp = DemoFastMCP("whoop-demo", instructions=DEMO_INSTRUCTIONS)
+    mcp = DemoFastMCP("whoop-demo", **server_kwargs(DEMO_INSTRUCTIONS))
     register_tools(mcp, DemoWhoopClient(now))
     register_resources(mcp)
     return mcp
