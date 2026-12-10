@@ -50,7 +50,7 @@ except ImportError:  # pragma: no cover - Windows
 if TYPE_CHECKING:
     from .client import WhoopClient
 
-REPO_SPEC = "git+https://github.com/workblock100/whoop-mcp"
+PACKAGE = "mcp-whoop"  # on PyPI; `uvx mcp-whoop` runs its `mcp-whoop` command
 LOCAL_HINT = "Run `whoop-mcp auth` in a terminal to connect WHOOP."
 
 
@@ -224,18 +224,18 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 
 
 def cmd_config(_args: argparse.Namespace) -> int:
-    snippet = f'"command": "uvx", "args": ["--from", "{REPO_SPEC}", "whoop-mcp"]'
+    snippet = f'"command": "uvx", "args": ["{PACKAGE}"]'
     print(
         f"""Codex CLI (one command):
-  codex mcp add whoop -- uvx --from {REPO_SPEC} whoop-mcp
+  codex mcp add whoop -- uvx {PACKAGE}
 
 Codex (~/.codex/config.toml):
   [mcp_servers.whoop]
   command = "uvx"
-  args = ["--from", "{REPO_SPEC}", "whoop-mcp"]
+  args = ["{PACKAGE}"]
 
 Claude Code (one command):
-  claude mcp add whoop -- uvx --from {REPO_SPEC} whoop-mcp
+  claude mcp add whoop -- uvx {PACKAGE}
 
 Claude Desktop (claude_desktop_config.json) and Cursor (~/.cursor/mcp.json):
   {{"mcpServers": {{"whoop": {{{snippet}}}}}}}

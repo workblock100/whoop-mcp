@@ -28,7 +28,7 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 # The command the client configs in this folder use.
-SERVER = ["uvx", "--from", "git+https://github.com/workblock100/whoop-mcp", "whoop-mcp"]
+SERVER = ["uvx", "mcp-whoop"]
 
 COLUMNS = [  # (heading, key in each row of get_weekly_summary)
     ("Week of", "week_start"),

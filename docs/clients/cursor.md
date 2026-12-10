@@ -8,15 +8,15 @@ Do steps 1 and 2 of the [Quickstart](../../README.md#quickstart-about-5-minutes)
 
 ## One-click install
 
-[Add WHOOP MCP to Cursor](cursor://anysphere.cursor-deeplink/mcp/install?name=whoop&config=eyJ0eXBlIjoic3RkaW8iLCJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJnaXQraHR0cHM6Ly9naXRodWIuY29tL3dvcmtibG9jazEwMC93aG9vcC1tY3AiLCJ3aG9vcC1tY3AiXX0%3D)
+[Add WHOOP MCP to Cursor](cursor://anysphere.cursor-deeplink/mcp/install?name=whoop&config=eyJ0eXBlIjoic3RkaW8iLCJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyJtY3Atd2hvb3AiXX0%3D)
 
 If clicking the link does nothing (GitHub may not open `cursor://` links), copy this into your browser's address bar:
 
 ```text
-cursor://anysphere.cursor-deeplink/mcp/install?name=whoop&config=eyJ0eXBlIjoic3RkaW8iLCJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJnaXQraHR0cHM6Ly9naXRodWIuY29tL3dvcmtibG9jazEwMC93aG9vcC1tY3AiLCJ3aG9vcC1tY3AiXX0%3D
+cursor://anysphere.cursor-deeplink/mcp/install?name=whoop&config=eyJ0eXBlIjoic3RkaW8iLCJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyJtY3Atd2hvb3AiXX0%3D
 ```
 
-It adds the same `whoop` entry as the manual setup below, using the `git+` install command. Once `mcp-whoop` is on PyPI, the link will switch to the shorter `uvx mcp-whoop`.
+It adds the same `whoop` entry as the manual setup below.
 
 ## Manual setup
 
@@ -35,7 +35,7 @@ If the file already has an `mcpServers` object, add only the `whoop` entry insid
     "whoop": {
       "type": "stdio",
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/workblock100/whoop-mcp", "whoop-mcp"]
+      "args": ["mcp-whoop"]
     }
   }
 }
@@ -58,7 +58,7 @@ Hosted cloud agents do not read `~/.cursor/mcp.json`. This setup is for the edit
 Run this in a terminal to check credentials and tokens:
 
 ```bash
-uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp doctor
+uvx mcp-whoop doctor
 ```
 
 Source: https://docs.grok.com/build/agents-window/mcp (checked Dec 2026). https://cursor.com/docs/mcp redirects there.
