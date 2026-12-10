@@ -18,7 +18,7 @@ A read-only [Model Context Protocol](https://modelcontextprotocol.io/) server fo
 
 ## Try it with sample data (no WHOOP account)
 
-`whoop-mcp demo` runs the same server, with the same tools, on built-in sample data for a fictional person. It needs no sign-in and makes no network connections. With [uv](https://docs.astral.sh/uv/) installed, add it to Claude Code:
+`whoop-mcp demo` runs the same server, with the same tools, on built-in sample data for a fictional person. It needs no sign-in and makes no network connections. With [uv](https://docs.astral.sh/uv/) installed ([how](#install-uv-first)), add it to Claude Code:
 
 ```bash
 claude mcp add --transport stdio whoop-demo -- uvx mcp-whoop demo
@@ -30,22 +30,50 @@ or to Codex:
 codex mcp add whoop-demo -- uvx mcp-whoop demo
 ```
 
-Ask "Give me a week-by-week table of my recovery, sleep and strain for the last two months." Every tool result says it is sample data. The first start downloads the package, so it can take a few seconds. [docs/demo.md](docs/demo.md) has the Claude Desktop and Cursor snippets.
+Ask "Give me a week-by-week table of my recovery, sleep and strain for the last two months." Every tool result says it is sample data. The first start downloads the package, which can take a few seconds; running `uvx mcp-whoop --version` once beforehand gets that done. [docs/demo.md](docs/demo.md) has the Claude Desktop and Cursor snippets.
 
 ## Quickstart (about 5 minutes)
 
-You need Python 3.11+ and [uv](https://docs.astral.sh/uv/) (or pipx). The package is `mcp-whoop` on PyPI.
+You need a WHOOP account, a terminal and [uv](https://docs.astral.sh/uv/). You don't need to install Python first: uv downloads one when your computer has none it can use. The package is `mcp-whoop` on PyPI.
+
+### Install uv first
+
+macOS and Linux, in Terminal:
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+Windows, in PowerShell:
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+```
+
+Other ways, such as Homebrew or WinGet, are on [uv's installation page](https://docs.astral.sh/uv/getting-started/installation/). The installer says `everything's installed!`, then that you need to restart your shell.
+
+**So open a new terminal window.** The one you installed from can't find `uvx` yet: there it says the command isn't found, or on Windows isn't recognized. In the new one, run:
+
+```bash
+uvx mcp-whoop --version
+```
+
+You should see `whoop-mcp 0.2.0`, or a newer version, on the last line. The first run downloads the package (and Python, if needed), so it takes longer than later ones.
+
+With uv, type `uvx mcp-whoop` wherever these docs say `whoop-mcp`: for example `uvx mcp-whoop doctor` for `whoop-mcp doctor`. uvx runs the package without installing a `whoop-mcp` command, so `whoop-mcp` on its own isn't found.
 
 ### 1. Create your WHOOP developer app
 
-Each user brings their own app, so no WHOOP credentials ever live in this repo.
+Each user brings their own app, so no WHOOP credentials ever live in this repo. WHOOP's [Getting Started](https://developer.whoop.com/docs/developing/getting-started/) page describes the same steps.
 
-1. Sign in at <https://developer.whoop.com> and create an app.
-2. Add the redirect URL `http://localhost:8765/callback`.
-3. Tick the read scopes: profile, body measurement, cycles, recovery, sleep, workout.
-4. Keep the Client ID and Client Secret handy.
+1. Sign in to the [WHOOP Developer Dashboard](https://developer-dashboard.whoop.com) with the same sign-in as your WHOOP account.
+2. Before your first app, the dashboard asks you to create a team. Any name works.
+3. Create an app. Under redirect URLs, add exactly `http://localhost:8765/callback`: `http`, not `https`, with no slash at the end.
+4. Tick all six read scopes: profile, body measurement, cycles, recovery, sleep, workout. If the list also offers `offline`, tick it too: without that scope WHOOP issues no refresh token, and you'd have to sign in again each time the short-lived access token expires.
+5. WHOOP's form may also ask for an app name, contact email and privacy policy URL. Its [App Approval](https://developer.whoop.com/docs/developing/app-approval/) page asks for these to be filled in and accurate when you request more members than the Sandbox tier allows, which a personal app doesn't need.
+6. Click **Create** at the bottom of the form. WHOOP shows the app's Client ID and Client Secret. Keep them handy, and keep the Secret to yourself. You can see both again by opening the app from the Apps section.
 
-New apps start in WHOOP's Sandbox tier, which allows up to 10 members. A personal app only ever has one: you.
+New apps start on WHOOP's Sandbox tier, which allows up to 10 WHOOP members to connect, with no request to WHOOP. A personal app only ever has one: you.
 
 ### 2. Connect your account (one time)
 
@@ -53,9 +81,28 @@ New apps start in WHOOP's Sandbox tier, which allows up to 10 members. A persona
 uvx mcp-whoop auth
 ```
 
-Paste the Client ID and Secret when asked. Your browser opens WHOOP's consent page, and once you approve, the tokens are saved to your config folder, readable only by you: `~/.config/whoop-mcp` on macOS and Linux, `%APPDATA%\whoop-mcp` on Windows.
+Paste the Client ID and press Enter, then paste the Client Secret and press Enter. The Secret prompt shows nothing as you type or paste; that's expected. You should then see:
 
-Prefer pipx? `pipx install mcp-whoop`, then run `whoop-mcp auth`.
+```text
+Saved credentials to /Users/you/.config/whoop-mcp/credentials.json (readable only by you).
+Your WHOOP app's Redirect URL must be exactly: http://localhost:8765/callback
+Open this link to approve read-only access:
+https://api.prod.whoop.com/oauth/oauth2/auth?...
+Waiting for WHOOP (5 minutes)...
+```
+
+Your browser opens WHOOP's consent page (if it doesn't, open the link yourself). Approve it, and the terminal says `Connected. Tokens saved to ...`. The tokens go in your config folder, readable only by you: `~/.config/whoop-mcp` on macOS and Linux, `%APPDATA%\whoop-mcp` on Windows.
+
+Check it with `uvx mcp-whoop doctor`. Once you're signed in, its last line is `WHOOP API:     OK, read-only access works`. Before you sign in, it stops early and says what's missing, which is expected:
+
+```text
+whoop-mcp 0.2.0
+Config folder: /Users/you/.config/whoop-mcp
+Credentials:   missing (run whoop-mcp auth)
+Tokens:        missing (run whoop-mcp auth)
+```
+
+**Prefer pipx?** It needs Python 3.11 or newer. Install pipx [as its docs say](https://pipx.pypa.io/stable/installation/), including `pipx ensurepath`, and open a new terminal. Then `pipx install mcp-whoop` installs a `whoop-mcp` command: check it with `whoop-mcp --version`, then run `whoop-mcp auth`.
 
 **Install from source.** To run unreleased changes from `main`, use `uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp` wherever this guide says `uvx mcp-whoop`, or `pipx install git+https://github.com/workblock100/whoop-mcp`.
 
@@ -87,7 +134,9 @@ or as a [Codex plugin](docs/clients/codex.md#option-1-the-plugin), with a weekly
 claude mcp add whoop -- uvx mcp-whoop
 ```
 
-or as a [Claude Code plugin](docs/clients/claude-code.md#or-install-the-plugin), with the same skill: `/plugin marketplace add workblock100/whoop-mcp`, then `/plugin install whoop-mcp@whoop-mcp`.
+This adds it for the folder you run the command in, Claude Code's default `local` scope. To have it in every folder, add `--scope user` before `whoop` ([scopes](docs/clients/claude-code.md#pick-a-scope)).
+
+Or as a [Claude Code plugin](docs/clients/claude-code.md#or-install-the-plugin), with the same skill: `/plugin marketplace add workblock100/whoop-mcp`, then `/plugin install whoop-mcp@whoop-mcp`.
 
 **Claude Desktop** (`claude_desktop_config.json`) and **Cursor** (`~/.cursor/mcp.json`)
 
@@ -102,7 +151,7 @@ or as a [Claude Code plugin](docs/clients/claude-code.md#or-install-the-plugin),
 }
 ```
 
-`whoop-mcp config` prints all of these. `whoop-mcp doctor` checks that everything is connected.
+`uvx mcp-whoop config` prints these snippets too. Version 0.2.0 prints them in the install-from-source form, `uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp`, which also needs [Git](https://git-scm.com/install/); the snippets above don't. Installed with pipx and no uv? Use `whoop-mcp` as the command, with no `args`: for example `codex mcp add whoop -- whoop-mcp`.
 
 Copy-ready config files for each client, and a short Python script that calls the server with the official MCP SDK, are in [examples/](examples/).
 

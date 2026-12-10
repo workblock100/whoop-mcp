@@ -1,0 +1,619 @@
+name: Onboarding walk
+
+# Walks the README Quickstart and demo sections, docs/install.md (which includes the Quickstart)
+# and docs/demo.md on fresh GitHub runners the way a first-time user would: install uv (or pipx)
+# as the docs say, open a new terminal, then type the documented commands, which run the newest
+# mcp-whoop on PyPI. A few commands of its own, such as `which uvx`, show what the terminal
+# finds. It can't do the WHOOP sign-in, so it goes as far as the steps allow without a WHOOP
+# account and checks what each command prints. Each job's summary page has every command with
+# its real output and exit status.
+#
+# A "new terminal" is a shell started the way a terminal window opened now starts: a clean
+# environment, the system's default PATH, and the shell's own startup files, which the uv and
+# pipx installers edit. Linux: interactive bash. macOS: zsh, the default shell. Windows: Windows
+# PowerShell 5.1 with the PATH that Windows gives a new window (machine plus user, from the
+# registry), the shell a new Windows user gets.
+#
+# The `docs` job checks that each command the walk types is still in the page that gives it,
+# and that the output lines the walk expects are the ones the pages show, so the pages and this
+# file change together.
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "41 8 * * 3"  # weekly: catches changes in uv, pipx, the clients and the runners
+  pull_request:
+    paths:
+      - README.md
+      - docs/install.md
+      - docs/demo.md
+      - docs/faq.md
+      - .github/workflows/onboarding.yml
+
+permissions:
+  contents: read
+
+jobs:
+  docs:
+    name: The walk types the docs' own commands
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Find each command and output line the walk uses in its page
+        run: |
+          python3 - <<'EOF'
+          import sys
+
+          # (page, text the page must contain). Keep in step with the walk jobs below.
+          EXPECTED = [
+              ("README.md", "curl -LsSf https://astral.sh/uv/install.sh | sh"),
+              ("README.md", 'powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"'),
+              ("README.md", "everything's installed!"),
+              ("README.md", "uvx mcp-whoop --version"),
+              ("README.md", "uvx mcp-whoop doctor"),
+              ("README.md", "Credentials:   missing (run whoop-mcp auth)"),
+              ("README.md", "Tokens:        missing (run whoop-mcp auth)"),
+              ("README.md", "uvx mcp-whoop auth"),
+              ("README.md", "Your WHOOP app's Redirect URL must be exactly: http://localhost:8765/callback"),
+              ("README.md", "uvx mcp-whoop config"),
+              ("README.md", "pipx install mcp-whoop"),
+              ("README.md", "whoop-mcp --version"),
+              ("README.md", "codex mcp add whoop -- uvx mcp-whoop"),
+              ("README.md", "claude mcp add whoop -- uvx mcp-whoop"),
+              ("README.md", "claude mcp add --transport stdio whoop-demo -- uvx mcp-whoop demo"),
+              ("README.md", "codex mcp add whoop-demo -- uvx mcp-whoop demo"),
+              ("docs/demo.md", "claude mcp add --transport stdio whoop-demo -- uvx mcp-whoop demo"),
+              ("docs/demo.md", "codex mcp add whoop-demo -- uvx mcp-whoop demo"),
+              ("docs/demo.md", "uvx mcp-whoop --version"),
+              ("docs/demo.md", "claude mcp remove whoop-demo"),
+              ("docs/demo.md", "[mcp_servers.whoop-demo]"),
+              ("docs/demo.md", 'args = ["mcp-whoop", "demo"]'),
+              ("docs/faq.md", "uvx mcp-whoop logout --all"),
+              ("docs/faq.md", "pipx uninstall mcp-whoop"),
+              ("docs/install.md", "<!-- include: README.md#Quickstart -->"),
+          ]
+          missing = [(page, text) for page, text in EXPECTED
+                     if text not in open(page, encoding="utf-8").read()]
+          for page, text in missing:
+              print(f"::error file={page}::{page} no longer has `{text}`, which "
+                    ".github/workflows/onboarding.yml types or expects. Change both together.")
+          print(f"{len(EXPECTED) - len(missing)} of {len(EXPECTED)} found")
+          sys.exit(1 if missing else 0)
+          EOF
+
+  unix:
+    name: ${{ matrix.route }} route on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        route: [uv, pipx]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Set up the walk's helpers
+        run: |
+          cat > "$RUNNER_TEMP/walk.sh" <<'EOF'
+          # Helpers for onboarding.yml, sourced by each step.
+          OUT="$RUNNER_TEMP/transcript.txt"
+
+          # new_terminal SCRIPT: runs SCRIPT in a terminal window opened now (see the top of
+          # onboarding.yml). CLIENT_BIN, when set, is added to the starting PATH: it is where npm
+          # put the Claude Code and Codex CLIs, which the docs assume you already have.
+          # START_PATH replaces the system's default PATH, and BARE=1 skips the shell's startup
+          # files, so that PATH is all the terminal has.
+          new_terminal() {
+            local start="${START_PATH:-/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin}"
+            if [ -n "${CLIENT_BIN:-}" ]; then start="$CLIENT_BIN:$start"; fi
+            if [ -n "${BARE:-}" ]; then
+              env -i HOME="$HOME" USER="$USER" LOGNAME="$USER" TERM=dumb LANG=en_US.UTF-8 \
+                PATH="$start" /bin/bash --noprofile --norc -c "$1"
+            elif [ "$RUNNER_OS" = macOS ]; then
+              env -i HOME="$HOME" USER="$USER" LOGNAME="$USER" SHELL=/bin/zsh TERM=dumb \
+                LANG=en_US.UTF-8 PATH="$start" /bin/zsh -l -i -c "$1"
+            else
+              env -i HOME="$HOME" USER="$USER" LOGNAME="$USER" SHELL=/bin/bash TERM=dumb \
+                LANG=C.UTF-8 PATH="$start" /bin/bash -i -c "$1"
+            fi
+          }
+
+          # walk TITLE COMMAND...: types each COMMAND into one new terminal, in order. Prints
+          # each command after "$ ", its output, and "[exit N]"; the transcript is also in $OUT
+          # and in the job summary.
+          walk() {
+            local title="$1" script="" cmd
+            shift
+            for cmd in "$@"; do
+              script+="printf '%s\n' $(printf '%q' "\$ $cmd"); $cmd; echo \"[exit \$?]\"; "
+            done
+            new_terminal "$script" > "$OUT.raw" 2>&1 || true
+            # An interactive bash without a tty says so; that isn't the command's output.
+            grep -v -e 'no job control in this shell' -e 'cannot set terminal process group' \
+              "$OUT.raw" > "$OUT" || true
+            echo "::group::$title"; cat "$OUT"; echo "::endgroup::"
+            { printf '#### %s\n\n```text\n' "$title"; cat "$OUT"; printf '```\n\n'; } \
+              >> "$GITHUB_STEP_SUMMARY"
+          }
+
+          # expect LINE: the transcript has LINE as a whole line.
+          expect() {
+            if ! grep -Fxq -- "$1" "$OUT"; then
+              echo "::error::expected this line in the output: $1"
+              WALK_FAILED=1
+            fi
+          }
+          # expect_match REGEX: some line of the transcript matches the extended REGEX.
+          expect_match() {
+            if ! grep -Eq -- "$1" "$OUT"; then
+              echo "::error::expected a line matching: $1"
+              WALK_FAILED=1
+            fi
+          }
+          # expect_success: every command in the transcript exited with status 0.
+          expect_success() {
+            if grep -Eq '^\[exit [1-9][0-9]*\]$' "$OUT"; then
+              echo "::error::a command exited with a status other than 0"
+              WALK_FAILED=1
+            fi
+          }
+          # expect_config: the transcript has the snippets `config` prints, the README's from
+          # 0.2.1 on. 0.2.0 prints the install-from-source form, as the README says.
+          expect_config() {
+            local run='uvx mcp-whoop' args='"mcp-whoop"'
+            if [ "$VERSION" = 0.2.0 ]; then
+              run='uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp'
+              args='"--from", "git+https://github.com/workblock100/whoop-mcp", "whoop-mcp"'
+            fi
+            expect "  codex mcp add whoop -- $run"
+            expect "  claude mcp add whoop -- $run"
+            expect "  [mcp_servers.whoop]"
+            expect '  command = "uvx"'
+            expect "  args = [$args]"
+            expect "  {\"mcpServers\": {\"whoop\": {\"command\": \"uvx\", \"args\": [$args]}}}"
+          }
+          # keep_version: saves the version a `--version` in the transcript printed as VERSION.
+          keep_version() {
+            local version
+            version=$(sed -n 's/^whoop-mcp \([0-9][0-9.]*\)$/\1/p' "$OUT" | head -n 1)
+            echo "VERSION=$version" >> "$GITHUB_ENV"
+          }
+          checked() { [ -z "${WALK_FAILED:-}" ]; }
+          EOF
+          echo "## ${{ matrix.route }} route on $RUNNER_OS" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: "Before: what a new terminal finds"
+        run: |
+          . "$RUNNER_TEMP/walk.sh"
+          walk "Before installing anything" 'echo "$SHELL"' 'command -v uv uvx pipx whoop-mcp mcp-whoop' \
+            'command -v python3 && python3 --version'
+
+      # ---------------------------------------------------------------- uv route
+      - name: Install uv with its standalone installer (README, "Install uv first")
+        if: matrix.route == 'uv'
+        run: |
+          . "$RUNNER_TEMP/walk.sh"
+          walk "Install uv, then try uvx in the same terminal" \
+            'curl -LsSf https://astral.sh/uv/install.sh | sh' 'uvx --version'
+          expect_match '^everything.s installed!$'
+          checked
+
+      - name: Open a new terminal and check the install (README, "Install uv first")
+        if: matrix.route == 'uv'
+        run: |
+          . "$RUNNER_TEMP/walk.sh"
+          start=$(date +%s)
+          walk "New terminal: find uvx, first run of mcp-whoop" 'which uvx' 'uvx mcp-whoop --version'
+          echo "The first \`uvx mcp-whoop --version\` (cold cache) took $(( $(date +%s) - start )) s" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+          expect "$HOME/.local/bin/uvx"
+          expect_match '^whoop-mcp [0-9]+\.[0-9]+\.[0-9]+$'
+          keep_version
+          checked
+
+      - name: doctor before signing in (README, step 2)
+        if: matrix.route == 'uv'
+        run: |
+          . "$RUNNER_TEMP/walk.sh"
+          walk "doctor before signing in" 'uvx mcp-whoop doctor'
+          expect_match '^whoop-mcp [0-9]+\.[0-9]+\.[0-9]+$'
+          expect "Config folder: $HOME/.config/whoop-mcp"
+          expect "Credentials:   missing (run whoop-mcp auth)"
+          expect "Tokens:        missing (run whoop-mcp auth)"
+          expect "[exit 1]"
+          checked
+
+      # The WHOOP sign-in needs a real app and account. This types made-up app credentials at
+      # the prompts and stops waiting after 15 seconds (the hidden --timeout), to record what
+      # `auth` prints up to the point where a user approves in the browser. --no-browser
+      # because a runner has no one to look at one.
+      - name: auth up to WHOOP's consent page, with made-up credentials (README, step 2)
+        if: matrix.route == 'uv'
+        run: |
+          . "$RUNNER_TEMP/walk.sh"
+          walk "auth, up to the consent page" \
+            "printf 'made-up-client-id\nmade-up-client-secret\n' | uvx mcp-whoop auth --no-browser --timeout 15" \
+            'uvx mcp-whoop doctor'
+          expect "Your WHOOP app's Redirect URL must be exactly: http://localhost:8765/callback"
+          # WHOOP's authorization URL, asking for the six read scopes and offline.
+          expect_match '^https://api\.prod\.whoop\.com/oauth/oauth2/auth\?.*scope=read%3Aprofile\+read%3Abody_measurement\+read%3Acycles\+read%3Asleep\+read%3Arecovery\+read%3Aworkout\+offline'
+          expect "Waiting for WHOOP (5 minutes)..."
+          expect "Credentials:   found"
+          checked
+
+      - name: config (README, step 3)
+        if: matrix.route == 'uv'
+        run: |
+          . "$RUNNER_TEMP/walk.sh"
+          walk "config, and whoop-mcp under uvx" 'uvx mcp-whoop config' 'whoop-mcp --version'
+          expect_config
+          # uvx runs the package without installing a whoop-mcp command.
+          expect "[exit 127]"
+          checked
+
+      - name: Install Claude Code and Codex (the docs assume you have them)
+        if: matrix.route == 'uv'
+        run: |
+          npm install --global --no-fund --no-audit @anthropic-ai/claude-code @openai/codex
+
+      - name: Add the demo and the real server to Claude Code and Codex (README and docs/demo.md)
+        if: matrix.route == 'uv'
+        run: |
+          . "$RUNNER_TEMP/walk.sh"
+          CLIENT_BIN="$(npm prefix --global)/bin"
+          mkdir -p "$RUNNER_TEMP/project" && cd "$RUNNER_TEMP/project"
+          walk "Claude Code" \
+            'claude mcp add --transport stdio whoop-demo -- uvx mcp-whoop demo' \
+            'claude mcp add whoop -- uvx mcp-whoop' \
+            'claude mcp list' \
+            'claude mcp remove whoop-demo'
+          expect_match '^whoop-demo: uvx mcp-whoop demo .*Connected'
+          expect_match '^whoop: uvx mcp-whoop .*Connected'
+          expect_success
+          walk "Codex" \
+            'codex mcp add whoop-demo -- uvx mcp-whoop demo' \
+            'codex mcp add whoop -- uvx mcp-whoop' \
+            'codex mcp list' \
+            'cat ~/.codex/config.toml'
+          # docs/demo.md's and the README's TOML.
+          expect "[mcp_servers.whoop-demo]"
+          expect 'args = ["mcp-whoop", "demo"]'
+          expect "[mcp_servers.whoop]"
+          expect 'args = ["mcp-whoop"]'
+          expect_success
+          checked
+
+      - name: Remove what it stored (docs/faq.md)
+        if: matrix.route == 'uv'
+        run: |
+          . "$RUNNER_TEMP/walk.sh"
+          walk "logout --all" 'uvx mcp-whoop logout --all' 'uvx mcp-whoop doctor'
+          expect_match '^Removed: .*credentials\.json'
+          expect "Credentials:   missing (run whoop-mcp auth)"
+          checked
+
+      # The README says uv needs no Python installed first. A new Mac may have only Apple's
+      # Python 3.9 in /usr/bin, which is too old for mcp-whoop. This terminal has uv's folder
+      # and the system folders on PATH, and none of the runner's newer Pythons.
+      - name: A Mac whose only Python is Apple's (README, "Quickstart")
+        if: matrix.route == 'uv' && runner.os == 'macOS'
+        run: |
+          . "$RUNNER_TEMP/walk.sh"
+          START_PATH="$HOME/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin" BARE=1 \
+            walk "Only Apple's Python" 'echo "$PATH"' 'which -a python3' 'python3 --version' 'uv cache clean' \
+            'uvx mcp-whoop --version'
+          expect_match '^Python 3\.9\.'
+          expect_match '^whoop-mcp [0-9]+\.[0-9]+\.[0-9]+$'
+          checked
+
+      # And on a computer with no Python at all, which UV_PYTHON_PREFERENCE=only-managed makes
+      # uv see: it ignores every Python it didn't install itself.
+      - name: No Python uv can use (README, "Quickstart")
+        if: matrix.route == 'uv'
+        run: |
+          . "$RUNNER_TEMP/walk.sh"
+          walk "No Python uv can use" 'uv cache clean' \
+            'UV_PYTHON_PREFERENCE=only-managed uvx mcp-whoop --version'
+          expect_match '^whoop-mcp [0-9]+\.[0-9]+\.[0-9]+$'
+          checked
+
+      # -------------------------------------------------------------- pipx route
+      # pipx's own install steps (https://pipx.pypa.io/stable/installation/), which the README
+      # links to. On macOS that is Homebrew, set up as its installer says.
+      - name: Install pipx the way pipx's docs say
+        if: matrix.route == 'pipx'
+        run: |
+          . "$RUNNER_TEMP/walk.sh"
+          if [ "$RUNNER_OS" = macOS ]; then
+            brew_shellenv="eval \"\$($(brew --prefix)/bin/brew shellenv)\""
+            grep -qsF "$brew_shellenv" ~/.zprofile || echo "$brew_shellenv" >> ~/.zprofile
+            walk "Install pipx" 'brew install pipx' 'pipx ensurepath'
+          else
+            walk "Install pipx" 'sudo apt update' 'sudo apt install -y pipx' 'pipx ensurepath'
+          fi
+          expect_success
+          checked
+
+      - name: Open a new terminal, pipx install mcp-whoop (README, step 2)
+        if: matrix.route == 'pipx'
+        run: |
+          . "$RUNNER_TEMP/walk.sh"
+          walk "New terminal: pipx install, version, doctor, config" \
+            'pipx install mcp-whoop' 'whoop-mcp --version' 'whoop-mcp doctor' 'whoop-mcp config'
+          expect_match '^whoop-mcp [0-9]+\.[0-9]+\.[0-9]+$'
+          expect "Config folder: $HOME/.config/whoop-mcp"
+          expect "Credentials:   missing (run whoop-mcp auth)"
+          expect "Tokens:        missing (run whoop-mcp auth)"
+          VERSION=$(sed -n 's/^whoop-mcp \([0-9][0-9.]*\)$/\1/p' "$OUT" | head -n 1)
+          expect_config
+          checked
+
+      - name: pipx uninstall (docs/faq.md)
+        if: matrix.route == 'pipx'
+        run: |
+          . "$RUNNER_TEMP/walk.sh"
+          walk "pipx uninstall" 'pipx uninstall mcp-whoop' 'whoop-mcp --version'
+          expect "[exit 0]"
+          expect "[exit 127]"
+          checked
+
+  windows:
+    name: ${{ matrix.route }} route on windows-latest
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        route: [uv, pipx]
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Set up the walk's helpers
+        run: |
+          @'
+          # Helpers for onboarding.yml, dot-sourced by each step.
+          $Out = Join-Path $env:RUNNER_TEMP 'transcript.txt'
+          $script:WalkFailed = $false
+
+          # Invoke-Walk TITLE COMMAND...: types each COMMAND into one new Windows PowerShell
+          # window, in order (see the top of onboarding.yml). Prints each after "PS> ", its
+          # output and "[exit N]" ("[failed]" when PowerShell itself reported an error, such as
+          # a command it can't find). The transcript is also in $Out and the job summary.
+          # $env:CLIENT_BIN, when set, goes first on PATH: it is where npm put Claude Code and
+          # Codex, which the docs assume you already have.
+          function Invoke-Walk([string]$Title, [string[]]$Commands) {
+            $lines = foreach ($c in $Commands) {
+              "Write-Output 'PS> $($c.Replace("'", "''"))'"
+              '$global:LASTEXITCODE = $null'
+              $c
+              '$ok = $?; $code = $LASTEXITCODE'
+              'if ($null -ne $code) { Write-Output "[exit $code]" } elseif ($ok) { Write-Output "[exit 0]" } else { Write-Output "[failed]" }'
+            }
+            $typed = Join-Path $env:RUNNER_TEMP 'typed.ps1'
+            $lines | Set-Content -Encoding utf8BOM $typed
+            $saved = $env:Path, $env:PSModulePath
+            $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' +
+              [Environment]::GetEnvironmentVariable('Path', 'User')
+            if ($env:CLIENT_BIN) { $env:Path = "$env:CLIENT_BIN;$env:Path" }
+            # PowerShell 7's module folders, which Windows PowerShell can't load.
+            $env:PSModulePath = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
+            # The runner's own pipx settings; a new user has none.
+            Remove-Item Env:PIPX_HOME, Env:PIPX_BIN_DIR -ErrorAction SilentlyContinue
+            cmd /d /c "powershell.exe -NoLogo -NonInteractive -File `"$typed`" > `"$Out`" 2>&1"
+            $env:Path, $env:PSModulePath = $saved
+            Write-Output "::group::$Title"; Get-Content $Out; Write-Output '::endgroup::'
+            Add-Content $env:GITHUB_STEP_SUMMARY ("#### $Title`n`n" + '```text')
+            Get-Content $Out | Add-Content $env:GITHUB_STEP_SUMMARY
+            Add-Content $env:GITHUB_STEP_SUMMARY ('```' + "`n")
+          }
+          function Test-Line([string]$Line) {
+            if (-not ((Get-Content $Out) -ccontains $Line)) {
+              Write-Output "::error::expected this line in the output: $Line"; $script:WalkFailed = $true
+            }
+          }
+          function Test-Match([string]$Pattern) {
+            if (-not ((Get-Content $Out) -cmatch $Pattern)) {
+              Write-Output "::error::expected a line matching: $Pattern"; $script:WalkFailed = $true
+            }
+          }
+          # Test-Success: every command in the transcript exited with status 0.
+          function Test-Success {
+            if ((Get-Content $Out) -match '^\[(exit [1-9][0-9]*|failed)\]$') {
+              Write-Output '::error::a command failed or exited with a status other than 0'; $script:WalkFailed = $true
+            }
+          }
+          # Test-Config VERSION: the transcript has the snippets `config` prints, the README's
+          # from 0.2.1 on. 0.2.0 prints the install-from-source form, as the README says.
+          function Test-Config([string]$Version) {
+            $run, $arguments = 'uvx mcp-whoop', '"mcp-whoop"'
+            if ($Version -eq '0.2.0') {
+              $run = 'uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp'
+              $arguments = '"--from", "git+https://github.com/workblock100/whoop-mcp", "whoop-mcp"'
+            }
+            Test-Line "  codex mcp add whoop -- $run"
+            Test-Line "  claude mcp add whoop -- $run"
+            Test-Line '  [mcp_servers.whoop]'
+            Test-Line '  command = "uvx"'
+            Test-Line "  args = [$arguments]"
+            Test-Line "  {`"mcpServers`": {`"whoop`": {`"command`": `"uvx`", `"args`": [$arguments]}}}"
+          }
+          # Get-Version: the version a `--version` in the transcript printed.
+          function Get-Version {
+            foreach ($line in Get-Content $Out) { if ($line -match '^whoop-mcp ([0-9][0-9.]*)$') { return $Matches[1] } }
+          }
+          function Complete-Walk { if ($script:WalkFailed) { exit 1 } }
+          '@ | Set-Content (Join-Path $env:RUNNER_TEMP 'walk.ps1')
+          Add-Content $env:GITHUB_STEP_SUMMARY "## ${{ matrix.route }} route on Windows"
+
+      - name: "Before: what a new terminal finds"
+        run: |
+          . (Join-Path $env:RUNNER_TEMP 'walk.ps1')
+          Invoke-Walk 'Before installing anything' @(
+            '$PSVersionTable.PSVersion.ToString()',
+            'Get-Command uv, uvx, pipx, py, python, whoop-mcp -ErrorAction SilentlyContinue | Format-Table Name, Source -AutoSize'
+          )
+
+      # ---------------------------------------------------------------- uv route
+      - name: Install uv with its standalone installer (README, "Install uv first")
+        if: matrix.route == 'uv'
+        run: |
+          . (Join-Path $env:RUNNER_TEMP 'walk.ps1')
+          Invoke-Walk 'Install uv, then try uvx in the same terminal' @(
+            'powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"',
+            'uvx --version'
+          )
+          Test-Match '^everything.s installed!$'
+          Complete-Walk
+
+      - name: Open a new terminal and check the install (README, "Install uv first")
+        if: matrix.route == 'uv'
+        run: |
+          . (Join-Path $env:RUNNER_TEMP 'walk.ps1')
+          $start = Get-Date
+          # Some client guides say `where uvx` for Windows. In PowerShell `where` is an alias of
+          # Where-Object, so it prints nothing there; `where.exe` finds uvx.
+          Invoke-Walk 'New terminal: find uvx, first run of mcp-whoop' @(
+            'where uvx', 'where.exe uvx', 'uvx mcp-whoop --version'
+          )
+          $took = [int]((Get-Date) - $start).TotalSeconds
+          "The first ``uvx mcp-whoop --version`` (cold cache) took $took s" |
+            Tee-Object -Append -FilePath $env:GITHUB_STEP_SUMMARY
+          Test-Line (Join-Path $env:USERPROFILE '.local\bin\uvx.exe')
+          Test-Match '^whoop-mcp [0-9]+\.[0-9]+\.[0-9]+$'
+          "VERSION=$(Get-Version)" | Add-Content $env:GITHUB_ENV
+          Complete-Walk
+
+      - name: doctor before signing in (README, step 2)
+        if: matrix.route == 'uv'
+        run: |
+          . (Join-Path $env:RUNNER_TEMP 'walk.ps1')
+          Invoke-Walk 'doctor before signing in' @('uvx mcp-whoop doctor')
+          Test-Match '^whoop-mcp [0-9]+\.[0-9]+\.[0-9]+$'
+          Test-Line "Config folder: $(Join-Path $env:APPDATA 'whoop-mcp')"
+          Test-Line 'Credentials:   missing (run whoop-mcp auth)'
+          Test-Line 'Tokens:        missing (run whoop-mcp auth)'
+          Test-Line '[exit 1]'
+          Complete-Walk
+
+      # As on Linux and macOS, with made-up app credentials. Windows reads the hidden Client
+      # Secret prompt from the console, not from a pipe, so they come from WHOOP_CLIENT_ID and
+      # WHOOP_CLIENT_SECRET, which `auth` reads first; it then skips the prompts.
+      - name: auth up to WHOOP's consent page, with made-up credentials (README, step 2)
+        if: matrix.route == 'uv'
+        run: |
+          . (Join-Path $env:RUNNER_TEMP 'walk.ps1')
+          Invoke-Walk 'auth, up to the consent page' @(
+            '$env:WHOOP_CLIENT_ID = "made-up-client-id"; $env:WHOOP_CLIENT_SECRET = "made-up-client-secret"',
+            'uvx mcp-whoop auth --no-browser --timeout 15',
+            'Remove-Item Env:WHOOP_CLIENT_ID, Env:WHOOP_CLIENT_SECRET',
+            'uvx mcp-whoop doctor'
+          )
+          Test-Line "Your WHOOP app's Redirect URL must be exactly: http://localhost:8765/callback"
+          Test-Match '^https://api\.prod\.whoop\.com/oauth/oauth2/auth\?.*scope=read%3Aprofile\+read%3Abody_measurement\+read%3Acycles\+read%3Asleep\+read%3Arecovery\+read%3Aworkout\+offline'
+          Test-Line 'Waiting for WHOOP (5 minutes)...'
+          Complete-Walk
+
+      - name: config (README, step 3)
+        if: matrix.route == 'uv'
+        run: |
+          . (Join-Path $env:RUNNER_TEMP 'walk.ps1')
+          Invoke-Walk 'config, and whoop-mcp under uvx' @('uvx mcp-whoop config', 'whoop-mcp --version')
+          Test-Config $env:VERSION
+          # uvx runs the package without installing a whoop-mcp command.
+          Test-Line '[failed]'
+          Complete-Walk
+
+      - name: Install Claude Code and Codex (the docs assume you have them)
+        if: matrix.route == 'uv'
+        run: |
+          npm install --global --no-fund --no-audit @anthropic-ai/claude-code @openai/codex
+
+      - name: Add the demo and the real server to Claude Code and Codex (README and docs/demo.md)
+        if: matrix.route == 'uv'
+        run: |
+          . (Join-Path $env:RUNNER_TEMP 'walk.ps1')
+          $env:CLIENT_BIN = npm prefix --global
+          New-Item -ItemType Directory -Force (Join-Path $env:RUNNER_TEMP 'project') | Set-Location
+          Invoke-Walk 'Claude Code' @(
+            'claude mcp add --transport stdio whoop-demo -- uvx mcp-whoop demo',
+            'claude mcp add whoop -- uvx mcp-whoop',
+            'claude mcp list',
+            'claude mcp remove whoop-demo'
+          )
+          Test-Match '^whoop-demo: uvx mcp-whoop demo .*Connected'
+          Test-Match '^whoop: uvx mcp-whoop .*Connected'
+          Test-Success
+          Invoke-Walk 'Codex' @(
+            'codex mcp add whoop-demo -- uvx mcp-whoop demo',
+            'codex mcp add whoop -- uvx mcp-whoop',
+            'codex mcp list',
+            'Get-Content ~\.codex\config.toml'
+          )
+          Test-Line '[mcp_servers.whoop-demo]'
+          Test-Line 'args = ["mcp-whoop", "demo"]'
+          Test-Line '[mcp_servers.whoop]'
+          Test-Line 'args = ["mcp-whoop"]'
+          Test-Success
+          Complete-Walk
+
+      - name: Remove what it stored (docs/faq.md)
+        if: matrix.route == 'uv'
+        run: |
+          . (Join-Path $env:RUNNER_TEMP 'walk.ps1')
+          Invoke-Walk 'logout --all' @('uvx mcp-whoop logout --all', 'uvx mcp-whoop doctor')
+          # The sign-in above took its credentials from the environment and stopped before
+          # saving them, so there is nothing to remove.
+          Test-Line 'Nothing to remove.'
+          Test-Line 'Credentials:   missing (run whoop-mcp auth)'
+          Complete-Walk
+
+      # The README says uv needs no Python installed first. UV_PYTHON_PREFERENCE=only-managed
+      # makes uv ignore every Python it didn't install itself, as on a computer with none.
+      - name: No Python uv can use (README, "Quickstart")
+        if: matrix.route == 'uv'
+        run: |
+          . (Join-Path $env:RUNNER_TEMP 'walk.ps1')
+          Invoke-Walk 'No Python uv can use' @(
+            'uv cache clean',
+            '$env:UV_PYTHON_PREFERENCE = "only-managed"; uvx mcp-whoop --version'
+          )
+          Test-Match '^whoop-mcp [0-9]+\.[0-9]+\.[0-9]+$'
+          Complete-Walk
+
+      # -------------------------------------------------------------- pipx route
+      # pipx's own install steps for Windows without Scoop (https://pipx.pypa.io/stable/installation/).
+      - name: Install pipx the way pipx's docs say
+        if: matrix.route == 'pipx'
+        run: |
+          . (Join-Path $env:RUNNER_TEMP 'walk.ps1')
+          Invoke-Walk 'Install pipx' @('py -m pip install --user pipx', 'py -m pipx ensurepath')
+          Test-Success
+          Complete-Walk
+
+      - name: Open a new terminal, pipx install mcp-whoop (README, step 2)
+        if: matrix.route == 'pipx'
+        run: |
+          . (Join-Path $env:RUNNER_TEMP 'walk.ps1')
+          Invoke-Walk 'New terminal: pipx install, version, doctor, config' @(
+            'pipx install mcp-whoop', 'whoop-mcp --version', 'whoop-mcp doctor', 'whoop-mcp config'
+          )
+          Test-Match '^whoop-mcp [0-9]+\.[0-9]+\.[0-9]+$'
+          Test-Line "Config folder: $(Join-Path $env:APPDATA 'whoop-mcp')"
+          Test-Line 'Credentials:   missing (run whoop-mcp auth)'
+          Test-Config (Get-Version)
+          Complete-Walk
+
+      - name: pipx uninstall (docs/faq.md)
+        if: matrix.route == 'pipx'
+        run: |
+          . (Join-Path $env:RUNNER_TEMP 'walk.ps1')
+          Invoke-Walk 'pipx uninstall' @('pipx uninstall mcp-whoop', 'whoop-mcp --version')
+          Test-Line '[exit 0]'
+          Test-Line '[failed]'
+          Complete-Walk
