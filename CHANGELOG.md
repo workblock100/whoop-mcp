@@ -9,6 +9,8 @@ All notable changes to this project are listed here. The format follows
 - A weekly check that installs the newest `mcp-whoop` from PyPI with `uvx` and with `pipx` on
   Linux, macOS and Windows, then runs `--version`, `doctor` and the demo server over stdio. It
   also runs after each release (`.github/workflows/pypi-smoke.yml`).
+- Every tool has a short title in plain words, such as "Today's recovery, sleep and strain" for
+  `get_today`, which MCP clients can show in tool lists and approval prompts instead of the name.
 
 ### Changed
 - Install instructions use the PyPI package: `uvx mcp-whoop` and `pipx install mcp-whoop` in the

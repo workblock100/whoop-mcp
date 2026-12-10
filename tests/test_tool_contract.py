@@ -4,8 +4,9 @@ Lists the tools of the local stdio server (`whoop-mcp serve`), the demo server
 (`whoop-mcp demo`) and the hosted HTTP server (`whoop-mcp hosted`) the way a client does, and
 checks each listing: every tool carries the READ_ONLY annotations from whoop_mcp/tools.py, names
 are snake_case and unique, every parameter is explained under Args in the tool's description,
-descriptions stay short, the summary tools list an outputSchema, and the three modes list the
-same tools. test_structured_output.py checks the summary tools' outputSchemas in detail.
+descriptions stay short, every tool has a short title of its own, the summary tools list an
+outputSchema, and the three modes list the same tools. test_structured_output.py checks the
+summary tools' outputSchemas in detail.
 """
 import asyncio
 import inspect
@@ -36,6 +37,10 @@ SNAKE_CASE = re.compile(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)*")
 # are measured after inspect.cleandoc: Python 3.13 strips docstring indentation when it compiles
 # and 3.11 and 3.12 don't, so the raw description is longer on CI's older Pythons.
 MAX_DESCRIPTION_CHARS = 1_100
+
+# A client can show people a tool's title in place of its name, in tool lists and approval
+# prompts, often on one line, so it should be a few plain words. The longest has 36 characters.
+MAX_TITLE_CHARS = 40
 
 
 class RecordingFastMCP(FastMCP):
@@ -142,6 +147,19 @@ class ToolContractTests(unittest.TestCase):
                 description = inspect.cleandoc(tool.get("description", ""))
                 self.assertTrue(description)
                 self.assertLessEqual(len(description), MAX_DESCRIPTION_CHARS)
+
+    def test_every_tool_has_a_short_title(self):
+        for mode, tools in self.modes.items():
+            titles = [tool.get("title") for tool in tools]
+            with self.subTest(mode=mode):
+                self.assertEqual(len(titles), len(set(titles)), titles)
+            for tool in tools:
+                with self.subTest(mode=mode, tool=tool["name"]):
+                    title = tool.get("title")
+                    self.assertIsInstance(title, str)
+                    self.assertTrue(title.strip())
+                    self.assertEqual(title, title.strip())
+                    self.assertLessEqual(len(title), MAX_TITLE_CHARS)
 
     def test_summary_tools_list_an_output_schema(self):
         for mode, tools in self.modes.items():
