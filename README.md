@@ -30,7 +30,7 @@ or to Codex:
 codex mcp add whoop-demo -- uvx mcp-whoop demo
 ```
 
-Ask "Give me a week-by-week table of my recovery, sleep and strain for the last two months." Every tool result says it is sample data. The first start downloads the package, so it can take a few seconds. [docs/demo.md](docs/demo.md) has the Claude Desktop and Cursor snippets.
+Ask "Give me a week-by-week table of my recovery, sleep and strain for the last two months." Every tool result says it is sample data. The first start downloads the package, which can take a few seconds; running `uvx mcp-whoop --version` once beforehand gets that done. [docs/demo.md](docs/demo.md) has the Claude Desktop and Cursor snippets.
 
 ## Quickstart (about 5 minutes)
 
@@ -50,9 +50,9 @@ Windows, in PowerShell:
 powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
 ```
 
-Other ways, such as Homebrew or WinGet, are on [uv's installation page](https://docs.astral.sh/uv/getting-started/installation/). The installer's last line is `everything's installed!`.
+Other ways, such as Homebrew or WinGet, are on [uv's installation page](https://docs.astral.sh/uv/getting-started/installation/). The installer says `everything's installed!`, then that you need to restart your shell.
 
-**Then open a new terminal window.** The one you installed from can't find `uvx` yet. In the new one, run:
+**So open a new terminal window.** The one you installed from can't find `uvx` yet: it says `command not found`, or `not recognized` on Windows. In the new one, run:
 
 ```bash
 uvx mcp-whoop --version

@@ -50,6 +50,7 @@ jobs:
           EXPECTED = [
               ("README.md", "curl -LsSf https://astral.sh/uv/install.sh | sh"),
               ("README.md", 'powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"'),
+              ("README.md", "everything's installed!"),
               ("README.md", "uvx mcp-whoop --version"),
               ("README.md", "uvx mcp-whoop doctor"),
               ("README.md", "Credentials:   missing (run whoop-mcp auth)"),
@@ -65,6 +66,7 @@ jobs:
               ("README.md", "codex mcp add whoop-demo -- uvx mcp-whoop demo"),
               ("docs/demo.md", "claude mcp add --transport stdio whoop-demo -- uvx mcp-whoop demo"),
               ("docs/demo.md", "codex mcp add whoop-demo -- uvx mcp-whoop demo"),
+              ("docs/demo.md", "uvx mcp-whoop --version"),
               ("docs/demo.md", "claude mcp remove whoop-demo"),
               ("docs/demo.md", "[mcp_servers.whoop-demo]"),
               ("docs/demo.md", 'args = ["mcp-whoop", "demo"]'),
@@ -103,14 +105,17 @@ jobs:
           # new_terminal SCRIPT: runs SCRIPT in a terminal window opened now (see the top of
           # onboarding.yml). CLIENT_BIN, when set, is added to the starting PATH: it is where npm
           # put the Claude Code and Codex CLIs, which the docs assume you already have.
-          # START_PATH replaces the system's default PATH, and on macOS NO_LOGIN=1 starts zsh
-          # without the login files that add /usr/local/bin.
+          # START_PATH replaces the system's default PATH, and BARE=1 skips the shell's startup
+          # files, so that PATH is all the terminal has.
           new_terminal() {
             local start="${START_PATH:-/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin}"
             if [ -n "${CLIENT_BIN:-}" ]; then start="$CLIENT_BIN:$start"; fi
-            if [ "$RUNNER_OS" = macOS ]; then
+            if [ -n "${BARE:-}" ]; then
+              env -i HOME="$HOME" USER="$USER" LOGNAME="$USER" TERM=dumb LANG=en_US.UTF-8 \
+                PATH="$start" /bin/sh -c "$1"
+            elif [ "$RUNNER_OS" = macOS ]; then
               env -i HOME="$HOME" USER="$USER" LOGNAME="$USER" SHELL=/bin/zsh TERM=dumb \
-                LANG=en_US.UTF-8 PATH="$start" /bin/zsh $([ -n "${NO_LOGIN:-}" ] || echo -l) -i -c "$1"
+                LANG=en_US.UTF-8 PATH="$start" /bin/zsh -l -i -c "$1"
             else
               env -i HOME="$HOME" USER="$USER" LOGNAME="$USER" SHELL=/bin/bash TERM=dumb \
                 LANG=C.UTF-8 PATH="$start" /bin/bash -i -c "$1"
@@ -291,17 +296,16 @@ jobs:
           checked
 
       # The README says uv needs no Python installed first. A new Mac may have only Apple's
-      # Python 3.9 in /usr/bin, which is too old for mcp-whoop; this terminal leaves out the
-      # runner's newer one in /usr/local/bin.
+      # Python 3.9 in /usr/bin, which is too old for mcp-whoop. This terminal has uv's folder
+      # and the system folders on PATH, and none of the runner's newer Pythons.
       - name: A Mac whose only Python is Apple's (README, "Quickstart")
         if: matrix.route == 'uv' && runner.os == 'macOS'
-        env:
-          START_PATH: /usr/bin:/bin:/usr/sbin:/sbin
-          NO_LOGIN: "1"
         run: |
           . "$RUNNER_TEMP/walk.sh"
-          walk "Only Apple's Python" 'which -a python3' 'python3 --version' 'uv cache clean' \
+          START_PATH="$HOME/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin" BARE=1 \
+            walk "Only Apple's Python" 'which -a python3' 'python3 --version' 'uv cache clean' \
             'uvx mcp-whoop --version'
+          expect_match '^Python 3\.9\.'
           expect_match '^whoop-mcp [0-9]+\.[0-9]+\.[0-9]+$'
           checked
 
@@ -389,7 +393,8 @@ jobs:
               '$ok = $?; $code = $LASTEXITCODE'
               'if ($null -ne $code) { Write-Output "[exit $code]" } elseif ($ok) { Write-Output "[exit 0]" } else { Write-Output "[failed]" }'
             }
-            $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes(($lines -join "`r`n")))
+            $typed = Join-Path $env:RUNNER_TEMP 'typed.ps1'
+            $lines | Set-Content -Encoding utf8BOM $typed
             $saved = $env:Path, $env:PSModulePath
             $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' +
               [Environment]::GetEnvironmentVariable('Path', 'User')
@@ -398,7 +403,7 @@ jobs:
             $env:PSModulePath = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
             # The runner's own pipx settings; a new user has none.
             Remove-Item Env:PIPX_HOME, Env:PIPX_BIN_DIR -ErrorAction SilentlyContinue
-            cmd /d /c "powershell.exe -NoLogo -NonInteractive -OutputFormat Text -EncodedCommand $encoded > `"$Out`" 2>&1"
+            cmd /d /c "powershell.exe -NoLogo -NonInteractive -File `"$typed`" > `"$Out`" 2>&1"
             $env:Path, $env:PSModulePath = $saved
             Write-Output "::group::$Title"; Get-Content $Out; Write-Output '::endgroup::'
             Add-Content $env:GITHUB_STEP_SUMMARY ("#### $Title`n`n" + '```text')
