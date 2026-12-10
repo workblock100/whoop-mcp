@@ -112,7 +112,7 @@ jobs:
             if [ -n "${CLIENT_BIN:-}" ]; then start="$CLIENT_BIN:$start"; fi
             if [ -n "${BARE:-}" ]; then
               env -i HOME="$HOME" USER="$USER" LOGNAME="$USER" TERM=dumb LANG=en_US.UTF-8 \
-                PATH="$start" /bin/sh -c "$1"
+                PATH="$start" /bin/bash --noprofile --norc -c "$1"
             elif [ "$RUNNER_OS" = macOS ]; then
               env -i HOME="$HOME" USER="$USER" LOGNAME="$USER" SHELL=/bin/zsh TERM=dumb \
                 LANG=en_US.UTF-8 PATH="$start" /bin/zsh -l -i -c "$1"
@@ -303,7 +303,7 @@ jobs:
         run: |
           . "$RUNNER_TEMP/walk.sh"
           START_PATH="$HOME/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin" BARE=1 \
-            walk "Only Apple's Python" 'which -a python3' 'python3 --version' 'uv cache clean' \
+            walk "Only Apple's Python" 'echo "$PATH"' 'which -a python3' 'python3 --version' 'uv cache clean' \
             'uvx mcp-whoop --version'
           expect_match '^Python 3\.9\.'
           expect_match '^whoop-mcp [0-9]+\.[0-9]+\.[0-9]+$'
