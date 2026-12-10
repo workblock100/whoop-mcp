@@ -149,7 +149,7 @@ or as a [Claude Code plugin](docs/clients/claude-code.md#or-install-the-plugin),
 }
 ```
 
-`uvx mcp-whoop config` prints all of these. Installed with pipx and no uv? Use `whoop-mcp` as the command, with no `args`: for example `codex mcp add whoop -- whoop-mcp`.
+`uvx mcp-whoop config` prints these snippets too. Version 0.2.0 prints them in the install-from-source form, `uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp`, which also needs [Git](https://git-scm.com/install/); the snippets above don't. Installed with pipx and no uv? Use `whoop-mcp` as the command, with no `args`: for example `codex mcp add whoop -- whoop-mcp`.
 
 Copy-ready config files for each client, and a short Python script that calls the server with the official MCP SDK, are in [examples/](examples/).
 
