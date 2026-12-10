@@ -5,11 +5,13 @@
     whoop-mcp demo      run the same server on built-in sample data (no WHOOP account)
     whoop-mcp doctor    check credentials, tokens and one live API call
     whoop-mcp config    print setup snippets for Codex, Claude and Cursor
+    whoop-mcp add X     add whoop-mcp to client X's config (claude-desktop, cursor, vscode),
+                        or print the command that does (codex, claude-code)
     whoop-mcp logout    delete stored tokens (add --all to delete credentials too)
     whoop-mcp hosted    run the hosted HTTP server (see README, hosted mode)
 
 `serve` and `demo` write only MCP messages to stdout, as the stdio transport requires.
-`config` prints its snippets to stdout, as do `--help` and `--version`. Everything else
+`config` prints its snippets to stdout, as do `add`, `--help` and `--version`. Everything else
 goes to stderr.
 """
 from __future__ import annotations
@@ -30,6 +32,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from . import __version__
+from .client_setup import CLIENTS, PACKAGE, add_client
 from .config import (
     config_dir,
     credentials_path,
@@ -50,12 +53,19 @@ except ImportError:  # pragma: no cover - Windows
 if TYPE_CHECKING:
     from .client import WhoopClient
 
-PACKAGE = "mcp-whoop"  # on PyPI; `uvx mcp-whoop` runs its `mcp-whoop` command
 LOCAL_HINT = "Run `whoop-mcp auth` in a terminal to connect WHOOP."
 
 
 def _say(message: str = "") -> None:
     print(message, file=sys.stderr)
+
+
+def _interactive() -> bool:
+    """Whether stdin is a terminal. MCP clients start the server with stdin on a pipe."""
+    try:
+        return sys.stdin is not None and sys.stdin.isatty()
+    except (OSError, ValueError):  # closed or detached
+        return False
 
 
 def _client(client_id: str, client_secret: str) -> WhoopClient:
@@ -74,6 +84,12 @@ def cmd_serve(_args: argparse.Namespace) -> int:
     from .resources import register_resources
     from .tools import INSTRUCTIONS, register_tools
 
+    if _interactive():
+        _say(
+            "whoop-mcp: this is the MCP server, waiting for an MCP client on stdin (Ctrl+C stops "
+            "it). You probably want `whoop-mcp --help`, `whoop-mcp auth`, `whoop-mcp add` or "
+            "`whoop-mcp demo`."
+        )
     creds = load_credentials()
     if creds is None:
         _say(f"whoop-mcp: no WHOOP credentials found. {LOCAL_HINT}")
@@ -173,7 +189,11 @@ def cmd_auth(args: argparse.Namespace) -> int:
         _say(f"Warning: {missing_scopes_warning(missing)}")
     if not granted.get("refresh_token"):
         _say(f"Warning: {NO_REFRESH_TOKEN}")
-    _say("Next: run `whoop-mcp config` to add it to Codex, Claude or Cursor.")
+    _say(
+        f"Next: add it to your MCP client with `uvx {PACKAGE} add CLIENT` "
+        f"(`whoop-mcp add CLIENT` if you installed with pipx), where CLIENT is one of: "
+        f"{', '.join(CLIENTS)}."
+    )
     return 0
 
 
@@ -268,6 +288,10 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             _say(f"Refresh token: {NO_REFRESH_TOKEN}")
     healthy = result["api"] == "ok" and not missing and not no_refresh
     return finish(0 if healthy else 1)
+
+
+def cmd_add(args: argparse.Namespace) -> int:
+    return add_client(args.client, demo=args.demo, dry_run=args.dry_run)
 
 
 def cmd_config(_args: argparse.Namespace) -> int:
@@ -418,6 +442,19 @@ def build_parser() -> argparse.ArgumentParser:
     doctor.add_argument("--json", action="store_true", help="print the result as JSON on stdout")
     sub.add_parser("config", help="print setup snippets for MCP clients")
 
+    add = sub.add_parser(
+        "add",
+        help="add whoop-mcp to an MCP client's config file, or print the command that does",
+        description=(
+            "Add whoop-mcp to Claude Desktop, Cursor or VS Code by editing its config file: only "
+            "the whoop entry changes, and the old file is kept as a timestamped .bak next to it. "
+            "For Codex and Claude Code, print their own one-line command instead."
+        ),
+    )
+    add.add_argument("client", choices=CLIENTS)
+    add.add_argument("--demo", action="store_true", help="add the demo server as whoop-demo")
+    add.add_argument("--dry-run", action="store_true", help="print the change without writing it")
+
     logout = sub.add_parser("logout", help="delete stored WHOOP tokens")
     logout.add_argument("--all", action="store_true", help="also delete saved credentials")
 
@@ -432,6 +469,7 @@ COMMANDS = {
     "auth": cmd_auth,
     "doctor": cmd_doctor,
     "config": cmd_config,
+    "add": cmd_add,
     "logout": cmd_logout,
     "hosted": cmd_hosted,
 }
