@@ -1,0 +1,138 @@
+name: Verify release
+
+# Checks "Verifying a release" in docs/security.md against the published release it names, so
+# the page says what a reader really gets:
+# - every ```bash block in that section runs as written, in an empty folder: the commands
+#   download the files from PyPI and the GitHub Release and check each attestation with gh;
+# - every line of its ```text blocks (the sample output) appears in what they printed, and
+#   every sha256 digest it quotes is one gh loaded;
+# - what it says isn't attested has no attestation: the .mcpb, and the release itself;
+# - PyPI's PEP 740 attestations for the wheel and sdist name this repository's release.yml.
+# The token can read the repository and its attestations, nothing else.
+
+on:
+  pull_request:
+    paths:
+      - docs/security.md
+      - .github/workflows/verify-release.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  attestations: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Take the commands, sample output and digests from docs/security.md
+        shell: python
+        run: |
+          import os
+          import pathlib
+          import re
+
+          text = pathlib.Path("docs/security.md").read_text(encoding="utf-8")
+          section = re.search(r"^## Verifying a release\n(.*?)(?=^## |\Z)", text, re.S | re.M)
+          if not section:
+              raise SystemExit("docs/security.md has no '## Verifying a release' section")
+          commands = "".join(re.findall(r"^```bash\n(.*?)^```", section[1], re.S | re.M))
+          if not commands:
+              raise SystemExit("'Verifying a release' has no ```bash block")
+          sample = "".join(re.findall(r"^```text\n(.*?)^```", section[1], re.S | re.M))
+          tags = set(re.findall(r"refs/tags/(v[0-9][^\s]*)", commands))
+          if len(tags) != 1:
+              raise SystemExit(f"the commands should name one tag, not {sorted(tags)}")
+          digests = sorted(set(re.findall(r"sha256:[0-9a-f]{64}", section[1])))
+
+          temp = pathlib.Path(os.environ["RUNNER_TEMP"])
+          (temp / "commands.sh").write_text(commands, encoding="utf-8")
+          (temp / "sample.txt").write_text(sample, encoding="utf-8")
+          (temp / "digests.txt").write_text("".join(d + "\n" for d in digests), encoding="utf-8")
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+              env.write(f"RELEASE_TAG={tags.pop()}\n")
+          print(commands)
+      # gh prints its result only to a terminal (nothing at all on success otherwise), so
+      # GH_FORCE_TTY makes it print what a reader sees.
+      - name: Run them in an empty folder
+        env:
+          GH_FORCE_TTY: "1"
+        run: |
+          gh --version
+          mkdir "$RUNNER_TEMP/release"
+          cd "$RUNNER_TEMP/release"
+          bash -euxo pipefail "$RUNNER_TEMP/commands.sh" 2>&1 | tee "$RUNNER_TEMP/output.txt"
+      - name: Check the sample output and the quoted digests against what gh printed
+        shell: python
+        run: |
+          import os
+          import pathlib
+          import re
+
+          temp = pathlib.Path(os.environ["RUNNER_TEMP"])
+          printed = re.sub(r"\x1b\[[0-9;]*m", "", (temp / "output.txt").read_text(encoding="utf-8"))
+          lines = {line.rstrip() for line in re.split(r"[\r\n]", printed)}
+          wrong = [f"this sample line wasn't printed: {line}"
+                   for line in (temp / "sample.txt").read_text(encoding="utf-8").splitlines()
+                   if line.strip() and line.rstrip() not in lines]
+          wrong += [f"{digest} is quoted, but no check loaded it"
+                    for digest in (temp / "digests.txt").read_text(encoding="utf-8").split()
+                    if f"Loaded digest {digest} for " not in printed]
+          for message in wrong:
+              print(f"::error file=docs/security.md::{message}")
+          raise SystemExit(1 if wrong else 0)
+      - name: Check that what the page says isn't attested has no attestation
+        run: |
+          gh release download "$RELEASE_TAG" --repo workblock100/whoop-mcp --pattern '*.mcpb' \
+            --dir "$RUNNER_TEMP/mcpb"
+          for file in "$RUNNER_TEMP"/mcpb/*.mcpb; do
+            digest=$(sha256sum "$file" | cut -d' ' -f1)
+            if out=$(gh api "repos/workblock100/whoop-mcp/attestations/sha256:$digest" 2>&1); then
+              echo "::error file=docs/security.md::$(basename "$file") has an attestation"
+              exit 1
+            fi
+            grep -q "HTTP 404" <<< "$out" || { echo "$out"; exit 1; }
+            echo "$(basename "$file"): no attestation"
+          done
+          if out=$(gh release verify "$RELEASE_TAG" --repo workblock100/whoop-mcp 2>&1); then
+            echo "::error file=docs/security.md::$RELEASE_TAG has a release attestation"
+            exit 1
+          fi
+          echo "$out"
+          grep -qF "no attestations for tag $RELEASE_TAG" <<< "$out"
+          if out=$(gh release verify-asset "$RELEASE_TAG" "$file" --repo workblock100/whoop-mcp 2>&1); then
+            echo "::error file=docs/security.md::gh release verify-asset passed for $file"
+            exit 1
+          fi
+          echo "$out"
+          grep -qF "no attestations found for tag $RELEASE_TAG" <<< "$out"
+      - name: Check PyPI's PEP 740 attestations name release.yml
+        shell: python
+        run: |
+          import json
+          import os
+          import pathlib
+          import urllib.request
+
+          files = sorted((pathlib.Path(os.environ["RUNNER_TEMP"]) / "release").glob("mcp_whoop-*"))
+          if len(files) != 2:
+              raise SystemExit(f"expected the wheel and the sdist, the commands downloaded {files}")
+          expected = {"kind": "GitHub", "repository": "workblock100/whoop-mcp",
+                      "workflow": "release.yml", "environment": "pypi"}
+          for file in files:
+              version = file.name.split("-")[1].removesuffix(".tar.gz")
+              url = f"https://pypi.org/integrity/mcp-whoop/{version}/{file.name}/provenance"
+              request = urllib.request.Request(
+                  url, headers={"Accept": "application/vnd.pypi.integrity.v1+json"})
+              with urllib.request.urlopen(request, timeout=30) as response:
+                  bundles = json.load(response)["attestation_bundles"]
+              publishers = [bundle["publisher"] for bundle in bundles]
+              if not any(expected.items() <= publisher.items() for publisher in publishers):
+                  raise SystemExit(f"{file.name}: PEP 740 publishers are {publishers}")
+              print(f"{file.name}: PEP 740 attestation from {expected}")

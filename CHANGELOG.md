@@ -16,6 +16,10 @@ All notable changes to this project are listed here. The format follows
   and `whoop-mcp config`. The README keeps the GitHub form for installing from source.
 - `get_today` reads its cycle, recovery and sleep at once instead of one after another.
 - Tested on Python 3.11 to 3.15.
+- "Verifying a release" in `docs/security.md` lists which release files are attested (the
+  `.mcpb` isn't), with a command for each and the output of a passing check. The new
+  `verify-release.yml` workflow runs those commands against the published release when the
+  page changes.
 
 ## [0.2.0] - 2026-12-10
 
