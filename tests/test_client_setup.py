@@ -48,7 +48,7 @@ class TempHome(unittest.TestCase):
         return self.home / "Library" / "Application Support" / "Claude" / "claude_desktop_config.json"
 
     def files(self):
-        return sorted(str(p.relative_to(self.root)) for p in self.root.rglob("*") if p.is_file())
+        return sorted(p.relative_to(self.root).as_posix() for p in self.root.rglob("*") if p.is_file())
 
 
 class ConfigPathTests(TempHome):
