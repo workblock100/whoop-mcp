@@ -31,25 +31,28 @@ status.
 
 ## Verifying a release
 
-Each release puts files in three places. For 0.2.0, this is what carries a signed attestation:
+Each release puts files on PyPI, on the GitHub Release and on GHCR. For 0.2.0, this is what
+carries a signed attestation:
 
 | What | Where | Attestation |
 |---|---|---|
-| Wheel, `mcp_whoop-0.2.0-py3-none-any.whl` | PyPI | Build provenance from `release.yml`; PEP 740 publish attestation on PyPI |
-| Source distribution, `mcp_whoop-0.2.0.tar.gz` | PyPI | Build provenance from `release.yml`; PEP 740 publish attestation on PyPI |
+| Wheel, `mcp_whoop-0.2.0-py3-none-any.whl` | PyPI | Build provenance from `release.yml`, and a PEP 740 attestation on PyPI |
+| Source distribution, `mcp_whoop-0.2.0.tar.gz` | PyPI | Build provenance from `release.yml`, and a PEP 740 attestation on PyPI |
 | CycloneDX SBOM, `mcp-whoop-0.2.0.cdx.json` | GitHub Release | Build provenance from `release.yml` |
 | Docker image, `ghcr.io/workblock100/whoop-mcp:0.2.0` | GHCR | Build provenance from `docker-publish.yml` |
 | Claude Desktop extension, `whoop-mcp-0.2.0.mcpb` | GitHub Release | None |
 
-A build provenance attestation is a GitHub
+Build provenance is a GitHub
 [artifact attestation](https://docs.github.com/en/actions/security-guides/using-artifact-attestations-to-establish-provenance-for-builds):
-a SLSA v1 provenance statement, signed through Sigstore with a certificate that GitHub Actions
-issues to one workflow run, naming the SHA-256 digest of each file or image that run built, this
-repository, the workflow and the tag. A check shows that a file is the one that workflow built
-from that tag and hasn't changed since. It doesn't show that the code in it is safe.
+a SLSA v1 provenance statement, signed through Sigstore with a short-lived certificate issued for
+one GitHub Actions workflow run, naming the SHA-256 digest of each file or image the run built,
+this repository, the workflow and the tag. Checking it shows that what you have is what that
+workflow built from that tag. It doesn't show that the code is safe.
 
-Check them with the [GitHub CLI](https://cli.github.com/), signed in (`gh auth login`). The
-downloads go to the current folder:
+Check it with the [GitHub CLI](https://cli.github.com/), signed in (`gh auth login`). The
+downloads go to the current folder. For the image, gh reads the digest from ghcr.io and pulls
+nothing; the image is public, so no `docker login` is needed. For a later release, use its
+version in place of 0.2.0.
 
 ```bash
 # The wheel and the source distribution, from PyPI
@@ -72,26 +75,66 @@ gh attestation verify mcp-whoop-0.2.0.cdx.json \
   --signer-workflow workblock100/whoop-mcp/.github/workflows/release.yml \
   --source-ref refs/tags/v0.2.0
 
-# The Docker image: gh reads its digest from ghcr.io and pulls nothing
+# The Docker image
 gh attestation verify oci://ghcr.io/workblock100/whoop-mcp:0.2.0 \
   --repo workblock100/whoop-mcp \
   --signer-workflow workblock100/whoop-mcp/.github/workflows/docker-publish.yml \
   --source-ref refs/tags/v0.2.0
 ```
 
-SAMPLE_OUTPUT_PLACEHOLDER
+Each check that passes exits with status 0 and, in a terminal, prints `✓ Verification succeeded!`.
+For the wheel the whole output is:
+
+```text
+Loaded digest sha256:a43266abac54bde56199569e200341dc3814bac06514b9170e3a5bc2b3f27272 for file://mcp_whoop-0.2.0-py3-none-any.whl
+Loaded 1 attestation from GitHub API
+
+The following policy criteria will be enforced:
+- Predicate type must match:................ https://slsa.dev/provenance/v1
+- Source Repository Owner URI must match:... https://github.com/workblock100
+- Source Repository URI must match:......... https://github.com/workblock100/whoop-mcp
+- Source repo ref must match:............... refs/tags/v0.2.0
+- Subject Alternative Name must match regex: ^https://github\.com/workblock100/whoop-mcp/\.github/workflows/release\.yml(@(refs/.*|[0-9a-fA-F]+))?$
+- OIDC Issuer must match:................... https://token.actions.githubusercontent.com
+
+✓ Verification succeeded!
+
+The following 1 attestation matched the policy criteria
+
+- Attestation #1
+  - Build repo:..... workblock100/whoop-mcp
+  - Build workflow:. .github/workflows/release.yml@refs/tags/v0.2.0
+  - Signer repo:.... workblock100/whoop-mcp
+  - Signer workflow: .github/workflows/release.yml@refs/tags/v0.2.0
+```
+
+When the output isn't a terminal, as in a script, gh prints nothing on success, so go by the exit
+status. A check that fails exits with a non-zero status. A file that no attestation in this
+repository names, a changed one for example, stops at `✗ Loading attestations from GitHub API
+failed` and `HTTP 404`.
+
+For the image, the first line names the digest of the image index that holds the linux/amd64 and
+linux/arm64 images: `Loaded digest sha256:ba5898937670ecad439f463e04209861fc435970d4063ababdbd73a83ea0337b for oci://ghcr.io/workblock100/whoop-mcp:0.2.0`.
+A tag can be moved to another image later; a digest can't. To run exactly the image you checked,
+use `ghcr.io/workblock100/whoop-mcp@sha256:ba5898937670ecad439f463e04209861fc435970d4063ababdbd73a83ea0337b`
+in place of `ghcr.io/workblock100/whoop-mcp:0.2.0`.
 
 What isn't attested:
 
-- **The Claude Desktop extension.** `mcpb.yml` builds the `.mcpb` and attaches it to the release
-  with no attestation, so nothing signed ties the file to a workflow run. If you want files you
-  can check, use the [manual setup](clients/claude-desktop.md#manual-setup), which runs the
-  PyPI package.
+- **The Claude Desktop extension.** `mcpb.yml` attaches the `.mcpb` to the release with no
+  attestation, so `gh attestation verify` stops at the `HTTP 404` above. If you want files you can
+  check, use the [manual setup](clients/claude-desktop.md#manual-setup), which runs the PyPI
+  package, whose files are attested.
+- **The GitHub Release itself.** v0.2.0 wasn't published as an immutable release, so GitHub made
+  no release attestation: `gh release verify v0.2.0` answers `no attestations for tag v0.2.0`,
+  and `gh release verify-asset` answers `no attestations found for tag v0.2.0`. Check the SBOM
+  with `gh attestation verify` as above.
 - **The MCP Registry entry**, `io.github.workblock100/whoop-mcp`. It has no attestation of its
   own; it points to the PyPI package `mcp-whoop` 0.2.0, whose files you check above.
 
-PyPI's [PEP 740](https://peps.python.org/pep-0740/) attestation for each of the two files records
-that `release.yml` in this repository uploaded it with Trusted Publishing. PyPI serves it at
+PyPI's [PEP 740](https://peps.python.org/pep-0740/) attestation for each of the two PyPI files
+records that `release.yml` in this repository uploaded it with Trusted Publishing, from the `pypi`
+environment. PyPI serves it at
 `https://pypi.org/integrity/mcp-whoop/0.2.0/<file name>/provenance`. The commands above don't
 read it.
 
