@@ -26,7 +26,7 @@ The ready-made scripts are in [examples/weekly-report/](../../examples/weekly-re
 1. Add the demo server to your agent, with the commands in [Demo mode](../demo.md#add-it-to-your-client). For Claude Code, add `--scope user` so a scheduled run finds it from any folder:
 
     ```bash
-    claude mcp add --transport stdio --scope user whoop-demo -- uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp demo
+    claude mcp add --transport stdio --scope user whoop-demo -- uvx mcp-whoop demo
     ```
 
 2. Run a script with `--demo` (on Windows, `-Demo`):
@@ -190,7 +190,11 @@ schtasks /create /tn "WHOOP weekly report" /sc weekly /d SUN /st 20:00 /tr "powe
 - **The report says a tool failed and mentions `whoop-mcp auth`**: run `whoop-mcp doctor` in a terminal to check your credentials and tokens, then `whoop-mcp auth` if it asks you to.
 - **Claude Code says the tools weren't allowed**: the server name in `--allowedTools` must match `claude mcp list`. Pass `--server NAME` to the script if yours isn't `whoop`.
 - **Codex says an MCP tool call was cancelled**: see [Tool approvals](#tool-approvals-in-a-run-with-no-one-to-ask).
-- **Codex gives up while the server is starting**: the first start downloads and builds the package. Add `startup_timeout_sec = 60` under `[mcp_servers.whoop]`.
+<<<<<<< HEAD
+- **Codex gives up while the server is starting**: the first start downloads the package. Add `startup_timeout_sec = 30` under `[mcp_servers.whoop]`.
+=======
+- **Codex gives up while the server is starting**: the first start downloads the package. Add `startup_timeout_sec = 60` under `[mcp_servers.whoop]`.
+>>>>>>> origin/main
 
 ## Sources
 

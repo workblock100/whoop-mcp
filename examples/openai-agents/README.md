@@ -21,17 +21,17 @@ uv run examples/openai-agents/weekly_summary.py --weeks 8    # 1 to 26 weeks
 
 What it does:
 
-1. `MCPServerStdio` starts `uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp demo` and connects over stdin and stdout. The server gets your environment minus `OPENAI_API_KEY`, which it doesn't need.
+1. `MCPServerStdio` starts `uvx mcp-whoop demo` and connects over stdin and stdout. The server gets your environment minus `OPENAI_API_KEY`, which it doesn't need.
 2. An `Agent` with that server in `mcp_servers` sees WHOOP MCP's tools. `Runner.run` asks it to call `get_weekly_summary` and compare the weeks.
 3. The script prints the agent's answer: a week-by-week table and two sentences. The numbers describe a fictional person, and every tool result says it is sample data.
 
 Notes:
 
-- **First start.** `uvx` downloads and builds the package the first time, which can take longer than a request may wait. The script allows 60 seconds instead of the SDK's default 5, and pins `mcp` below 2 because, per the SDK's docs, that timeout doesn't cover the first connection step with `mcp` 2. To skip the wait, run `uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp --version` once beforehand.
+- **First start.** `uvx` downloads the package and its dependencies the first time, which can take longer than a request may wait. The script allows 60 seconds instead of the SDK's default 5, and pins `mcp` below 2 because, per the SDK's docs, that timeout doesn't cover the first connection step with `mcp` 2. To skip the wait, run `uvx mcp-whoop --version` once beforehand.
 - **Model.** The agent uses the SDK's default model (`gpt-5.6-luna` in openai-agents 0.26.2). To use another, set `OPENAI_DEFAULT_MODEL`, for example `export OPENAI_DEFAULT_MODEL=gpt-6.2-sol`.
 - **Tracing.** The SDK uploads a trace of each run to OpenAI's [Traces dashboard](https://platform.openai.com/traces) by default. The script sets `trace_include_sensitive_data=False`, so those traces leave out the model's inputs and outputs and the tool results. To send no traces at all, set `OPENAI_AGENTS_DISABLE_TRACING=1`.
 - **Another server command.** Put it after `--`, with the packages above installed. From a clone with the repo's requirements installed: `python examples/openai-agents/weekly_summary.py -- python -m whoop_mcp demo`.
-- **Your own data.** Run `whoop-mcp auth` once (see the [Quickstart](../../README.md#quickstart-about-5-minutes)), then pass the command without `demo`: `python examples/openai-agents/weekly_summary.py -- uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp`. Your real WHOOP data then goes to OpenAI's model.
+- **Your own data.** Run `whoop-mcp auth` once (see the [Quickstart](../../README.md#quickstart-about-5-minutes)), then pass the command without `demo`: `python examples/openai-agents/weekly_summary.py -- uvx mcp-whoop`. Your real WHOOP data then goes to OpenAI's model.
 
 ## Responses API: hosted mode as a remote MCP server
 

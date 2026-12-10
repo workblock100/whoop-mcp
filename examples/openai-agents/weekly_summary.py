@@ -27,8 +27,8 @@ import sys
 from agents import Agent, RunConfig, Runner
 from agents.mcp import MCPServerStdio
 
-# The command docs/demo.md uses. The first start downloads and builds the package.
-SERVER = ["uvx", "--from", "git+https://github.com/workblock100/whoop-mcp", "whoop-mcp", "demo"]
+# The command docs/demo.md uses. The first start downloads the package and its dependencies.
+SERVER = ["uvx", "mcp-whoop", "demo"]
 
 INSTRUCTIONS = (
     "Answer from the WHOOP tools. Report the numbers they return without adding health or "
@@ -63,7 +63,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--weeks", type=int, default=4, help="weeks to summarize, 1 to 26 (default 4)")
     parser.add_argument(
-        "server", nargs="*", help="after --, the command that starts the server (default: uvx ... demo)"
+        "server", nargs="*", help="after --, the command that starts the server (default: uvx mcp-whoop demo)"
     )
     args = parser.parse_args()
     if not os.environ.get("OPENAI_API_KEY"):

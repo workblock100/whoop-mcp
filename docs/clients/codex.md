@@ -10,7 +10,7 @@ There are three ways to add whoop-mcp. Pick one: each starts the same server, na
 
 ## Before you start
 
-Do steps 1 and 2 of the [Quickstart](../../README.md#quickstart-about-5-minutes): create your WHOOP developer app and run `whoop-mcp auth` once. Running it with `uvx` also downloads and builds the package, so the server starts quickly in Codex.
+Do steps 1 and 2 of the [Quickstart](../../README.md#quickstart-about-5-minutes): create your WHOOP developer app and run `whoop-mcp auth` once. Running it with `uvx` also downloads the package, so the server starts quickly in Codex.
 
 ## Option 1: the plugin
 
@@ -33,7 +33,7 @@ The plugin brings:
 ## Option 2: one command
 
 ```bash
-codex mcp add whoop -- uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp
+codex mcp add whoop -- uvx mcp-whoop
 ```
 
 Everything after `--` is the command Codex runs to start the server. Codex writes the entry to `~/.codex/config.toml`.
@@ -45,7 +45,7 @@ Add this table to `~/.codex/config.toml`:
 ```toml
 [mcp_servers.whoop]
 command = "uvx"
-args = ["--from", "git+https://github.com/workblock100/whoop-mcp", "whoop-mcp"]
+args = ["mcp-whoop"]
 ```
 
 To use it in one project only, put the same table in `.codex/config.toml` inside that project. Codex reads project config only for trusted projects.
@@ -62,11 +62,15 @@ If you installed the plugin and also have a `[mcp_servers.whoop]` table from opt
 
 ## If it does not start
 
-- The first launch downloads and builds the package, which can take a while. Codex waits 30 seconds for a server to start. To give a server from option 2 or 3 longer, add `startup_timeout_sec = 60` under `[mcp_servers.whoop]`. The plugin's server has no such setting: run step 2 of the Quickstart first, so the package is already built.
+<<<<<<< HEAD
+- The first launch downloads the package and its dependencies, which can take a while. Codex waits 10 seconds by default. To give it longer, add `startup_timeout_sec = 30` under `[mcp_servers.whoop]`.
+=======
+- The first launch downloads the package, which can take a while. Codex waits 30 seconds for a server to start. To give a server from option 2 or 3 longer, add `startup_timeout_sec = 60` under `[mcp_servers.whoop]`. The plugin's server has no such setting: run step 2 of the Quickstart first, so the package is already downloaded.
+>>>>>>> origin/main
 - Run the same command with `doctor` at the end in a terminal to check credentials and tokens:
 
   ```bash
-  uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp doctor
+  uvx mcp-whoop doctor
   ```
 
 - To turn the server off without deleting it, add `enabled = false` under `[mcp_servers.whoop]`. For the plugin's server, put it in this table instead:

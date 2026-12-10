@@ -5,7 +5,7 @@ Each entry gives the symptom, the cause and the fix. Messages in quotes are the 
 Commands below are written as `whoop-mcp <command>`. If you use uvx, as in the Quickstart, run the full form:
 
 ```bash
-uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp doctor
+uvx mcp-whoop doctor
 ```
 
 If you installed with pipx, `whoop-mcp doctor` works as written.
@@ -67,7 +67,7 @@ Claude Desktop, Cursor and other clients that use `mcpServers` JSON (keep any ex
   "mcpServers": {
     "whoop": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/workblock100/whoop-mcp", "whoop-mcp"],
+      "args": ["mcp-whoop"],
       "env": { "WHOOP_MCP_HOME": "/Users/you/.config/whoop-mcp" }
     }
   }
@@ -79,7 +79,7 @@ Codex (`~/.codex/config.toml`):
 ```toml
 [mcp_servers.whoop]
 command = "uvx"
-args = ["--from", "git+https://github.com/workblock100/whoop-mcp", "whoop-mcp"]
+args = ["mcp-whoop"]
 env = { WHOOP_MCP_HOME = "/Users/you/.config/whoop-mcp" }
 ```
 
@@ -237,7 +237,7 @@ Source: <https://developer.whoop.com/docs/developing/rate-limiting> (checked Dec
 
 **Fix:** install uv from <https://docs.astral.sh/uv/getting-started/installation/>, then open a new terminal. The standalone installer puts `uv` and `uvx` in `~/.local/bin` (Windows: `%USERPROFILE%\.local\bin`) and can add that folder to your shell's `PATH`. Homebrew, WinGet and pipx put it elsewhere; `which uvx` (macOS, Linux) or `where uvx` (Windows) shows where.
 
-If you prefer pipx: `pipx install git+https://github.com/workblock100/whoop-mcp`, then use `whoop-mcp` (or its full path) as the client's `command` with no `args`.
+If you prefer pipx: `pipx install mcp-whoop`, then use `whoop-mcp` (or its full path) as the client's `command` with no `args`.
 
 ### Your client can't find `uvx`, though your terminal can
 
@@ -247,15 +247,19 @@ If you prefer pipx: `pipx install git+https://github.com/workblock100/whoop-mcp`
 
 ### "Git executable not found. Ensure that Git is installed and available."
 
-**Cause:** this is uv's message. The current install form, `--from git+https://github.com/workblock100/whoop-mcp`, needs Git to fetch the source.
+**Cause:** this is uv's message. Installing from source (`--from git+https://github.com/workblock100/whoop-mcp`) needs Git to fetch the code. The PyPI form, `uvx mcp-whoop`, does not.
 
-**Fix:** install Git (<https://git-scm.com/install/>) and open a new terminal.
+**Fix:** use `uvx mcp-whoop`, or install Git (<https://git-scm.com/install/>) and open a new terminal.
 
 ### The first start is slow or times out
 
-**Cause:** on first run, uv downloads the source, builds it and installs the dependencies (and Python, if needed). Some clients stop waiting before that's done. Codex, for example, waits 10 seconds by default.
+**Cause:** on first run, uv downloads and installs the package and its dependencies (and Python, if needed). Some clients stop waiting before that's done. Codex, for example, waits 10 seconds by default.
 
-**Fix:** run the server once in a terminal so uv caches it: `uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp --version` should print `whoop-mcp <version>`. Then restart the client. For Codex you can also add `startup_timeout_sec = 60` under `[mcp_servers.whoop]` ([Codex guide](clients/codex.md)).
+<<<<<<< HEAD
+**Fix:** run the server once in a terminal so uv caches it: `uvx mcp-whoop --version` should print `whoop-mcp <version>`. Then restart the client. For Codex you can also add `startup_timeout_sec = 30` under `[mcp_servers.whoop]` ([Codex guide](clients/codex.md)).
+=======
+**Fix:** run the server once in a terminal so uv caches it: `uvx mcp-whoop --version` should print `whoop-mcp <version>`. Then restart the client. For Codex you can also add `startup_timeout_sec = 60` under `[mcp_servers.whoop]` ([Codex guide](clients/codex.md)).
+>>>>>>> origin/main
 
 ### Running `whoop-mcp` in a terminal seems to hang
 
@@ -410,7 +414,7 @@ Open a [setup question or bug report](https://github.com/workblock100/whoop-mcp/
 - **Mode:** local, demo or hosted.
 - **Client** and its version, and your **operating system**.
 - **A [debug log](#turn-on-debug-logs)**, if you have one. Look it over first: it holds tool arguments and record ids.
-- **The output of `whoop-mcp doctor --json`.** It holds no secrets and none of your WHOOP data: the whoop-mcp and Python versions, your platform, the config folder path (which may show your username), whether credentials and tokens were found (never their values), and whether a test call to WHOOP worked, with the error if it didn't. With uvx, run `uvx --from git+https://github.com/workblock100/whoop-mcp whoop-mcp doctor --json`. For a hosted server in Docker, run `docker exec <container> python -m whoop_mcp doctor --json`, since the image has no `whoop-mcp` command.
+- **The output of `whoop-mcp doctor --json`.** It holds no secrets and none of your WHOOP data: the whoop-mcp and Python versions, your platform, the config folder path (which may show your username), whether credentials and tokens were found (never their values), and whether a test call to WHOOP worked, with the error if it didn't. With uvx, run `uvx mcp-whoop doctor --json`. For a hosted server in Docker, run `docker exec <container> python -m whoop_mcp doctor --json`, since the image has no `whoop-mcp` command.
 
 Never paste OAuth tokens, your Client Secret or a hosted connector URL: its path holds your `MCP_SECRET`, and anyone with the URL can read your WHOOP data. If the URL matters, write it as `https://YOUR-HOST/<MCP_SECRET>/mcp`. Leave out real health data too.
 
