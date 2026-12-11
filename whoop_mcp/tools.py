@@ -49,7 +49,8 @@ INSTRUCTIONS = (
     "minutes and shares of time in bed in light, deep, REM and awake, night by night."
 )
 
-# From the wire names: mcp 1.x and 2.x name these fields differently in Python.
+# From the wire names: mcp 1.x and 2.x name these fields differently in Python. Every tool shares
+# these, so they hold no title; each tool's title= is the name a client can show people instead.
 READ_ONLY = ToolAnnotations.model_validate(
     {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": True}
 )
@@ -128,17 +129,17 @@ def register_tools(mcp: Server, whoop: WhoopClient) -> None:
     """Attach every WHOOP tool to the given server."""
     trace_tool_calls(mcp)  # applies WHOOP_MCP_LOG; when on, logs each call of the tools below
 
-    @mcp.tool(annotations=READ_ONLY)
+    @mcp.tool(title="Your WHOOP profile", annotations=READ_ONLY)
     async def get_profile() -> dict[str, Any]:
         """Get the authenticated user's basic WHOOP profile (name, email, user id)."""
         return await whoop.request("/developer/v2/user/profile/basic")
 
-    @mcp.tool(annotations=READ_ONLY)
+    @mcp.tool(title="Height, weight and max heart rate", annotations=READ_ONLY)
     async def get_body_measurements() -> dict[str, Any]:
         """Get the user's body measurements: height (m), weight (kg), max heart rate."""
         return await whoop.request("/developer/v2/user/measurement/body")
 
-    @mcp.tool(annotations=READ_ONLY)
+    @mcp.tool(title="Recent recovery records", annotations=READ_ONLY)
     async def get_recent_recovery(
         days: int = 7, limit: int = 25, next_token: str | None = None
     ) -> dict[str, Any]:
@@ -155,7 +156,7 @@ def register_tools(mcp: Server, whoop: WhoopClient) -> None:
         start, end = window(_check_range("get_recent_recovery", "days", days, 1))
         return await whoop.page(RECOVERY, start, end, limit, next_token)
 
-    @mcp.tool(annotations=READ_ONLY)
+    @mcp.tool(title="Recent sleeps and naps", annotations=READ_ONLY)
     async def get_recent_sleep(
         days: int = 7, limit: int = 25, next_token: str | None = None
     ) -> dict[str, Any]:
@@ -172,7 +173,7 @@ def register_tools(mcp: Server, whoop: WhoopClient) -> None:
         start, end = window(_check_range("get_recent_sleep", "days", days, 1))
         return await whoop.page(SLEEP, start, end, limit, next_token)
 
-    @mcp.tool(annotations=READ_ONLY)
+    @mcp.tool(title="Recent workouts", annotations=READ_ONLY)
     async def get_recent_workouts(
         days: int = 14, limit: int = 25, next_token: str | None = None
     ) -> dict[str, Any]:
@@ -189,7 +190,7 @@ def register_tools(mcp: Server, whoop: WhoopClient) -> None:
         start, end = window(_check_range("get_recent_workouts", "days", days, 1))
         return await whoop.page(WORKOUT, start, end, limit, next_token)
 
-    @mcp.tool(annotations=READ_ONLY)
+    @mcp.tool(title="Recent day strain (cycles)", annotations=READ_ONLY)
     async def get_recent_cycles(
         days: int = 7, limit: int = 25, next_token: str | None = None
     ) -> dict[str, Any]:
@@ -206,7 +207,7 @@ def register_tools(mcp: Server, whoop: WhoopClient) -> None:
         start, end = window(_check_range("get_recent_cycles", "days", days, 1))
         return await whoop.page(CYCLE, start, end, limit, next_token)
 
-    @mcp.tool(annotations=READ_ONLY)
+    @mcp.tool(title="Averages and trends over recent days", annotations=READ_ONLY)
     async def get_trends(days: int = 30) -> TrendsOutput:
         """Summarize the last N days: averages, ranges and direction of change.
 
@@ -237,7 +238,7 @@ def register_tools(mcp: Server, whoop: WhoopClient) -> None:
             )
         )
 
-    @mcp.tool(annotations=READ_ONLY)
+    @mcp.tool(title="High-strain days vs the night after", annotations=READ_ONLY)
     async def get_strain_vs_next_night(days: int = 60) -> StrainOutput:
         """Does a hard day change the following night and next morning?
 
@@ -269,7 +270,7 @@ def register_tools(mcp: Server, whoop: WhoopClient) -> None:
             )
         )
 
-    @mcp.tool(annotations=READ_ONLY)
+    @mcp.tool(title="Week-by-week summary", annotations=READ_ONLY)
     async def get_weekly_summary(weeks: int = 8) -> WeeklyOutput:
         """Week-by-week summary: one row per ISO week (Monday start, UTC), oldest first.
 
@@ -299,7 +300,7 @@ def register_tools(mcp: Server, whoop: WhoopClient) -> None:
             )
         )
 
-    @mcp.tool(annotations=READ_ONLY)
+    @mcp.tool(title="Sleep need vs hours asleep", annotations=READ_ONLY)
     async def get_sleep_debt(nights: int = 14) -> SleepDebtOutput:
         """Sleep need versus sleep actually got, night by night, in hours.
 
@@ -321,7 +322,7 @@ def register_tools(mcp: Server, whoop: WhoopClient) -> None:
         sleep = await whoop.collect(SLEEP, start, end, nights * 3 + 10)
         return SleepDebtOutput.model_validate(build_sleep_debt(nights, sleep=sleep))
 
-    @mcp.tool(annotations=READ_ONLY)
+    @mcp.tool(title="Latest recovery vs your baseline", annotations=READ_ONLY)
     async def get_baseline_check(baseline_days: int = 30) -> BaselineOutput:
         """Compare the latest recovery with the user's own recent baseline.
 
@@ -347,7 +348,7 @@ def register_tools(mcp: Server, whoop: WhoopClient) -> None:
         result = build_baseline_check(baseline_days, recovery=recovery)
         return BaselineOutput.model_validate(result)
 
-    @mcp.tool(annotations=READ_ONLY)
+    @mcp.tool(title="Bedtime and wake time regularity", annotations=READ_ONLY)
     async def get_sleep_timing(nights: int = 14) -> SleepTimingOutput:
         """How regular are sleep start and wake times? Local clock times, newest N nights.
 
@@ -365,7 +366,7 @@ def register_tools(mcp: Server, whoop: WhoopClient) -> None:
         sleep = await whoop.collect(SLEEP, start, end, nights * 3 + 10)
         return SleepTimingOutput.model_validate(build_sleep_timing(nights, sleep=sleep))
 
-    @mcp.tool(annotations=READ_ONLY)
+    @mcp.tool(title="Workouts by sport", annotations=READ_ONLY)
     async def get_workout_breakdown(days: int = 30) -> WorkoutBreakdownOutput:
         """Workouts by sport over the last N days: count, time, strain, kilojoules, HR zones.
 
@@ -385,7 +386,7 @@ def register_tools(mcp: Server, whoop: WhoopClient) -> None:
             build_workout_breakdown(days, workouts=workouts)
         )
 
-    @mcp.tool(annotations=READ_ONLY)
+    @mcp.tool(title="Time in each sleep stage", annotations=READ_ONLY)
     async def get_sleep_stages(nights: int = 14) -> SleepStagesOutput:
         """Time in each sleep stage (light, deep, REM, awake) per night and on average.
 
@@ -404,7 +405,7 @@ def register_tools(mcp: Server, whoop: WhoopClient) -> None:
         sleep = await whoop.collect(SLEEP, start, end, nights * 3 + 10)
         return SleepStagesOutput.model_validate(build_sleep_stages(nights, sleep=sleep))
 
-    @mcp.tool(annotations=READ_ONLY)
+    @mcp.tool(title="Recovery for one day (cycle)", annotations=READ_ONLY)
     async def get_recovery_for_cycle(cycle_id: int) -> dict[str, Any]:
         """Get the recovery record tied to a specific cycle id.
 
@@ -413,7 +414,7 @@ def register_tools(mcp: Server, whoop: WhoopClient) -> None:
         """
         return await whoop.request(f"{CYCLE}/{_check_cycle_id(cycle_id)}/recovery")
 
-    @mcp.tool(annotations=READ_ONLY)
+    @mcp.tool(title="One workout in detail", annotations=READ_ONLY)
     async def get_workout(workout_id: str) -> dict[str, Any]:
         """Get full detail for a single workout by id (UUID).
 
@@ -423,7 +424,7 @@ def register_tools(mcp: Server, whoop: WhoopClient) -> None:
         workout_id = _check_uuid(workout_id, "workout", "get_recent_workouts")
         return await whoop.request(f"{WORKOUT}/{workout_id}")
 
-    @mcp.tool(annotations=READ_ONLY)
+    @mcp.tool(title="One sleep in detail", annotations=READ_ONLY)
     async def get_sleep(sleep_id: str) -> dict[str, Any]:
         """Get full detail for a single sleep activity by id (UUID).
 
@@ -433,7 +434,7 @@ def register_tools(mcp: Server, whoop: WhoopClient) -> None:
         sleep_id = _check_uuid(sleep_id, "sleep", "get_recent_sleep or get_today")
         return await whoop.request(f"{SLEEP}/{sleep_id}")
 
-    @mcp.tool(annotations=READ_ONLY)
+    @mcp.tool(title="One day (cycle) in detail", annotations=READ_ONLY)
     async def get_cycle(cycle_id: int) -> dict[str, Any]:
         """Get full detail for a single cycle by id.
 
@@ -442,7 +443,7 @@ def register_tools(mcp: Server, whoop: WhoopClient) -> None:
         """
         return await whoop.request(f"{CYCLE}/{_check_cycle_id(cycle_id)}")
 
-    @mcp.tool(annotations=READ_ONLY)
+    @mcp.tool(title="Today's recovery, sleep and strain", annotations=READ_ONLY)
     async def get_today() -> TodayOutput:
         """Snapshot of today: current cycle (strain so far), latest recovery, last sleep.
 

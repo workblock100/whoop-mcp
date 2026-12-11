@@ -175,13 +175,15 @@ def render(instructions: str | None, listed: list[Tool], results: list[CallToolR
         "## The tools it lists",
         "",
         f"`tools/list` returns {len(listed)} tools, {read_only_count(listed)} of them marked "
-        "read-only (`readOnlyHint: true`).",
+        "read-only (`readOnlyHint: true`). Each has a title: a short name that a client can "
+        "show people in place of the tool's name.",
         "",
-        "| Tool | Read-only | What it does (first line of its description) |",
-        "|---|---|---|",
+        "| Tool | Title | Read-only | What it does (first line of its description) |",
+        "|---|---|---|---|",
     ]
     for tool in listed:
-        out.append(f"| `{tool.name}` | {'yes' if read_only(tool) else 'no'} | "
+        out.append(f"| `{tool.name}` | {cell(tool.title or '')} | "
+                   f"{'yes' if read_only(tool) else 'no'} | "
                    f"{cell(first_line(tool.description))} |")
     out.append("")
 
