@@ -40,6 +40,11 @@ All notable changes to this project are listed here. The format follows
   and its last line names `whoop-mcp add`. The Windows docs say `where.exe uvx`, which works in
   PowerShell, where `where` is another command.
 
+### Security
+- Hosted mode checks the `Origin` header, as the MCP spec requires: a request whose `Origin` isn't
+  `PUBLIC_URL`'s, `https://claude.ai` or listed in the new `EXTRA_ALLOWED_ORIGINS` gets 403;
+  requests without one are answered as before.
+
 ## [0.2.0] - 2026-12-10
 
 ### Added

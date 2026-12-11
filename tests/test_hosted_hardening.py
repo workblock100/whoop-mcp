@@ -189,6 +189,43 @@ class StartupSettingsTests(unittest.TestCase):
             with self.subTest(value):
                 self.assertIn("EXTRA_ALLOWED_HOSTS", self.refusal(EXTRA_ALLOWED_HOSTS=value))
 
+    def test_extra_allowed_origins_open_the_server_to_those_origins(self):
+        app = self.app_from(EXTRA_ALLOWED_ORIGINS=" HTTPS://Client.Example/ , ,http://localhost:3000,")
+        initialize = {
+            "jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": {"protocolVersion": LATEST_PROTOCOL_VERSION, "capabilities": {},
+                       "clientInfo": {"name": "probe", "version": "1"}},
+        }
+        answers = {
+            None: 200,
+            PUBLIC_URL: 200,
+            "https://client.example": 200,
+            "http://localhost:3000": 200,
+            "http://localhost:3001": 403,
+            "https://attacker.example": 403,
+        }
+        with TestClient(app, base_url=PUBLIC_URL) as client:
+            for origin, status in answers.items():
+                with self.subTest(origin):
+                    headers = {"Origin": origin} if origin else {}
+                    self.assertEqual(client.get("/auth", headers=headers).status_code, status)
+                    headers["Accept"] = "application/json, text/event-stream"
+                    reply = client.post(f"/{SECRET}/mcp", json=initialize, headers=headers)
+                    self.assertEqual(reply.status_code, status, reply.text)
+
+    def test_extra_allowed_origins_must_be_origins(self):
+        for value in (
+            "client.example",
+            "https://client.example/mcp",
+            "https://client.example?x=1",
+            "https://*.example",
+            "https://client.example:99999",
+            "ftp://client.example",
+            "null",
+        ):
+            with self.subTest(value):
+                self.assertIn("EXTRA_ALLOWED_ORIGINS", self.refusal(EXTRA_ALLOWED_ORIGINS=value))
+
     def test_public_url_without_a_scheme_is_refused(self):
         # WHOOP would be sent "whoop.example/auth/callback", which matches no redirect URL.
         for value in ("whoop.example", "whoop.example/", "//whoop.example", "ftp://whoop.example"):
@@ -236,6 +273,22 @@ class HostPatternTests(unittest.TestCase):
             hosted.host_patterns("whoop.example")
         with self.assertRaises(ValueError):
             hosted.build_app("id", "secret", "whoop.example", "x" * 40, "unused.json")
+
+
+class AllowedOriginTests(unittest.TestCase):
+    def test_origins_are_written_as_browsers_send_them(self):
+        self.assertEqual(
+            hosted.allowed_origins(
+                "https://Whoop.Example:443", ["http://localhost:3000", "https://[fd00::5]:8443/"]
+            ),
+            {"https://whoop.example", "http://localhost:3000", "https://[fd00::5]:8443"},
+        )
+        self.assertEqual(hosted.allowed_origins("http://[::1]:8080"), {"http://[::1]:8080"})
+
+    def test_anything_but_an_http_or_https_origin_is_refused(self):
+        for value in ("whoop.example", "null", "", "ftp://whoop.example", "https://whoop.example:99999"):
+            with self.subTest(value), self.assertRaises(ValueError):
+                hosted.allowed_origins(PUBLIC_URL, [value])
 
 
 class ConnectorSecretTests(unittest.TestCase):
