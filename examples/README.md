@@ -34,7 +34,7 @@ Notes per client:
 - **Claude Desktop.** **Settings > Developer > Edit Config** opens the file, and creates it if needed. There is also a [one-click extension](../docs/clients/claude-desktop.md#one-click-install).
 - **Cursor and VS Code.** Their docs ask for `"type": "stdio"`, which is why those files have it and the Claude Desktop one does not.
 - **VS Code.** It has two formats. `mcp-config.json` uses `mcpServers` and is the one VS Code's docs recommend for new setups. `"tools": ["*"]` turns on all of the server's tools, all of which are read-only. `mcp.json` uses `servers` and belongs to the Local harness, which the docs call deprecated. Use it only if you already keep servers there.
-- **If `uvx` is not found**, replace `"uvx"` with its full path from `which uvx` (macOS, Linux) or `where uvx` (Windows).
+- **If `uvx` is not found**, replace `"uvx"` with its full path from `which uvx` (macOS, Linux) or `where.exe uvx` (Windows).
 
 Step-by-step guides, with the official doc each one follows: [docs/clients/](../docs/clients/).
 

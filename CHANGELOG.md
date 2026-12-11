@@ -6,9 +6,20 @@ All notable changes to this project are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- `whoop-mcp add CLIENT` sets up Claude Desktop, Cursor or VS Code in one command. It adds the
+  `whoop` entry to the client's config file, keeps everything else, saves a timestamped backup
+  first and refuses a file that isn't valid JSON. For Codex and Claude Code it prints their own
+  one-line command. `--dry-run` shows the change; `--demo` adds `whoop-demo`. `whoop-mcp`
+  started from a terminal now says it is the MCP server waiting for a client, then serves as
+  before. See `docs/clients/README.md`.
 - A weekly check that installs the newest `mcp-whoop` from PyPI with `uvx` and with `pipx` on
   Linux, macOS and Windows, then runs `--version`, `doctor` and the demo server over stdio. It
   also runs after each release (`.github/workflows/pypi-smoke.yml`).
+- A weekly walk of the Quickstart on fresh Linux, macOS and Windows runners
+  (`.github/workflows/onboarding.yml`): it installs uv or pipx as the docs say, opens a new
+  terminal and runs each documented command, up to the WHOOP sign-in and the demo in Claude Code
+  and Codex, recording what each prints. The Quickstart now shows how to install uv, what `auth`
+  and `doctor` print, and the Developer Dashboard steps from WHOOP's docs.
 
 ### Changed
 - Install instructions use the PyPI package: `uvx mcp-whoop` and `pipx install mcp-whoop` in the
@@ -20,6 +31,14 @@ All notable changes to this project are listed here. The format follows
   `.mcpb` isn't), with a command for each and the output of a passing check. The new
   `verify-release.yml` workflow runs those commands against the published release when the
   page changes.
+- `whoop-mcp auth` says in plain words why a sign-in failed and what to fix (a redirect URL or
+  Client ID the WHOOP app doesn't match, a wrong Client Secret, a scope not ticked, declined
+  consent, an old WHOOP tab, a busy port, no browser or SSH, WHOOP unreachable), and warns when
+  WHOOP grants fewer scopes or no refresh token. `doctor` reports a busy sign-in port, scopes
+  missing from the saved sign-in, a missing refresh token and an unreachable WHOOP the same way.
+- `whoop-mcp auth` and its messages point to the WHOOP Developer Dashboard, where apps are made,
+  and its last line names `whoop-mcp add`. The Windows docs say `where.exe uvx`, which works in
+  PowerShell, where `where` is another command.
 
 ## [0.2.0] - 2026-12-10
 
