@@ -20,29 +20,29 @@ The `initialize` response carries these instructions, which the client passes to
 
 ## The tools it lists
 
-`tools/list` returns 19 tools, all of them marked read-only (`readOnlyHint: true`).
+`tools/list` returns 19 tools, all of them marked read-only (`readOnlyHint: true`). Each has a title: a short name that a client can show people in place of the tool's name.
 
-| Tool | Read-only | What it does (first line of its description) |
-|---|---|---|
-| `get_profile` | yes | Get the authenticated user's basic WHOOP profile (name, email, user id). |
-| `get_body_measurements` | yes | Get the user's body measurements: height (m), weight (kg), max heart rate. |
-| `get_recent_recovery` | yes | Get recovery records from the last N days, newest first. |
-| `get_recent_sleep` | yes | Get sleep activities (nights and naps) from the last N days, newest first. |
-| `get_recent_workouts` | yes | Get workouts from the last N days, newest first. |
-| `get_recent_cycles` | yes | Get physiological cycles (WHOOP's ~24h day) from the last N days, newest first. |
-| `get_trends` | yes | Summarize the last N days: averages, ranges and direction of change. |
-| `get_strain_vs_next_night` | yes | Does a hard day change the following night and next morning? |
-| `get_weekly_summary` | yes | Week-by-week summary: one row per ISO week (Monday start, UTC), oldest first. |
-| `get_sleep_debt` | yes | Sleep need versus sleep actually got, night by night, in hours. |
-| `get_baseline_check` | yes | Compare the latest recovery with the user's own recent baseline. |
-| `get_sleep_timing` | yes | How regular are sleep start and wake times? Local clock times, newest N nights. |
-| `get_workout_breakdown` | yes | Workouts by sport over the last N days: count, time, strain, kilojoules, HR zones. |
-| `get_sleep_stages` | yes | Time in each sleep stage (light, deep, REM, awake) per night and on average. |
-| `get_recovery_for_cycle` | yes | Get the recovery record tied to a specific cycle id. |
-| `get_workout` | yes | Get full detail for a single workout by id (UUID). |
-| `get_sleep` | yes | Get full detail for a single sleep activity by id (UUID). |
-| `get_cycle` | yes | Get full detail for a single cycle by id. |
-| `get_today` | yes | Snapshot of today: current cycle (strain so far), latest recovery, last sleep. |
+| Tool | Title | Read-only | What it does (first line of its description) |
+|---|---|---|---|
+| `get_profile` | Your WHOOP profile | yes | Get the authenticated user's basic WHOOP profile (name, email, user id). |
+| `get_body_measurements` | Height, weight and max heart rate | yes | Get the user's body measurements: height (m), weight (kg), max heart rate. |
+| `get_recent_recovery` | Recent recovery records | yes | Get recovery records from the last N days, newest first. |
+| `get_recent_sleep` | Recent sleeps and naps | yes | Get sleep activities (nights and naps) from the last N days, newest first. |
+| `get_recent_workouts` | Recent workouts | yes | Get workouts from the last N days, newest first. |
+| `get_recent_cycles` | Recent day strain (cycles) | yes | Get physiological cycles (WHOOP's ~24h day) from the last N days, newest first. |
+| `get_trends` | Averages and trends over recent days | yes | Summarize the last N days: averages, ranges and direction of change. |
+| `get_strain_vs_next_night` | High-strain days vs the night after | yes | Does a hard day change the following night and next morning? |
+| `get_weekly_summary` | Week-by-week summary | yes | Week-by-week summary: one row per ISO week (Monday start, UTC), oldest first. |
+| `get_sleep_debt` | Sleep need vs hours asleep | yes | Sleep need versus sleep actually got, night by night, in hours. |
+| `get_baseline_check` | Latest recovery vs your baseline | yes | Compare the latest recovery with the user's own recent baseline. |
+| `get_sleep_timing` | Bedtime and wake time regularity | yes | How regular are sleep start and wake times? Local clock times, newest N nights. |
+| `get_workout_breakdown` | Workouts by sport | yes | Workouts by sport over the last N days: count, time, strain, kilojoules, HR zones. |
+| `get_sleep_stages` | Time in each sleep stage | yes | Time in each sleep stage (light, deep, REM, awake) per night and on average. |
+| `get_recovery_for_cycle` | Recovery for one day (cycle) | yes | Get the recovery record tied to a specific cycle id. |
+| `get_workout` | One workout in detail | yes | Get full detail for a single workout by id (UUID). |
+| `get_sleep` | One sleep in detail | yes | Get full detail for a single sleep activity by id (UUID). |
+| `get_cycle` | One day (cycle) in detail | yes | Get full detail for a single cycle by id. |
+| `get_today` | Today's recovery, sleep and strain | yes | Snapshot of today: current cycle (strain so far), latest recovery, last sleep. |
 
 ## "How was my week?"
 

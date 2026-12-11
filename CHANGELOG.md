@@ -20,6 +20,8 @@ All notable changes to this project are listed here. The format follows
   terminal and runs each documented command, up to the WHOOP sign-in and the demo in Claude Code
   and Codex, recording what each prints. The Quickstart now shows how to install uv, what `auth`
   and `doctor` print, and the Developer Dashboard steps from WHOOP's docs.
+- Every tool has a short title in plain words, such as "Today's recovery, sleep and strain" for
+  `get_today`, which MCP clients can show in tool lists and approval prompts instead of the name.
 
 ### Changed
 - Install instructions use the PyPI package: `uvx mcp-whoop` and `pipx install mcp-whoop` in the
