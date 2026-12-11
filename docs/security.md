@@ -29,6 +29,32 @@ reports them in its JSON: `ignored_settings` lists the variables it ignored, and
 can still open it), `unchecked` (Windows couldn't read the access list) or `null` (no file). Neither check changes its exit
 status.
 
+## Which requests a hosted server answers
+
+Besides the connector secret in the path, a [hosted server](hosted-docker.md) checks two headers,
+so that a web page in someone's browser can't use the server (DNS rebinding):
+
+- **`Host`.** The connector URL answers only `PUBLIC_URL`'s host, on any port, or a name in
+  `EXTRA_ALLOWED_HOSTS`. Anything else gets `421 Invalid Host header`.
+- **`Origin`.** Browsers add this header to what a web page sends. A request that carries one is
+  answered only if it is `PUBLIC_URL`'s origin, `https://claude.ai` or one listed in
+  `EXTRA_ALLOWED_ORIGINS`, compared as scheme, host and port. Anything else, `null` included,
+  gets `403 Invalid Origin header`, on every path but `/health` and `/auth/callback`. A request
+  without `Origin` isn't from a web page and is answered as before: MCP clients that run as
+  programs, `curl`, and your browser opening `/auth`. The MCP spec requires this of a Streamable
+  HTTP server: it "MUST validate the `Origin` header on all incoming connections" and answer 403
+  "if the `Origin` header is present and invalid" ([Transports, Security Warning](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports#security-warning),
+  revision 2025-11-25).
+
+Neither header stops a program, which can send any headers it likes, so the connector secret
+stays the gate. Anthropic's connector docs list a strict `Origin` check among the causes of a
+failed connection ([Test your connector](https://claude.com/docs/connectors/building/testing#debug-connection-failures))
+but don't say which `Origin`, if any, Claude's requests carry. Developers of other MCP servers
+report `https://claude.ai`, so the server allows it without any setting. Hosted mode is there for
+claude.ai, and allowing Anthropic's own origin doesn't weaken the DNS-rebinding protection, which
+is about pages on origins an attacker controls. [Hosted mode from the Docker image](hosted-docker.md#3-put-it-behind-https)
+says how to find the origin of a refused request.
+
 ## Verifying a release
 
 Each release puts files on PyPI, on the GitHub Release and on GHCR. For 0.2.0, this is what

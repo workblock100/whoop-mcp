@@ -280,7 +280,8 @@ class HostedTestCase(unittest.TestCase):
         # Registered before any TestClient, so it runs after their shutdown and sees its logs.
         self.addCleanup(self.assert_nothing_leaked)
 
-    def start(self, bootstrap_refresh_token=None, raise_server_exceptions=True, extra_hosts=()):
+    def start(self, bootstrap_refresh_token=None, raise_server_exceptions=True, extra_hosts=(),
+              extra_origins=()):
         """Build the hosted app with WHOOP faked and return a running TestClient for it."""
         real_async_client = httpx.AsyncClient
 
@@ -297,6 +298,7 @@ class HostedTestCase(unittest.TestCase):
                 token_store_path=str(self.token_path),
                 bootstrap_refresh_token=bootstrap_refresh_token,
                 extra_hosts=extra_hosts,
+                extra_origins=extra_origins,
             )
         self.assertTrue(factory.called, "the WHOOP HTTP client was not created with the fake")
         client = TestClient(
@@ -815,20 +817,6 @@ class HostHeaderTests(HostedTestCase):
         # An extra host given with a port matches only that port.
         self.assertEqual(self.initialize_as(client, "10.0.0.5:9000")[0].status_code, 421)
 
-    def test_an_origin_header_does_not_change_the_answer(self):
-        # Hosted clients send their own Origin; the Host header decides.
-        client = self.start()
-        self.sign_in(client)
-        for origin in ("https://claude.ai", PUBLIC_URL, "https://rebind.attacker.example", "null"):
-            with self.subTest(origin=origin):
-                session = McpSession(client, self.endpoint)
-                session.headers["Origin"] = origin
-                session.initialize()
-                self.assertEqual(session.call_tool("get_profile")["structuredContent"], PROFILE)
-                session.headers["Host"] = "rebind.attacker.example"
-                reply, _ = session.request("tools/list")
-                self.assertEqual(reply.status_code, 421)
-
     def test_health_and_sign_in_answer_whatever_host_the_proxy_sends(self):
         # Docker's health check and start.sh ask 127.0.0.1 or localhost, a platform's checks may
         # use an internal name, and a proxy may send the upstream address.
@@ -846,6 +834,113 @@ class HostHeaderTests(HostedTestCase):
         reply = client.get("/auth/callback", params=callback, headers=upstream)
         self.assertEqual(reply.status_code, 200, reply.text)
         self.assertEqual(len(self.fake.grants("authorization_code")), 1)
+
+
+class OriginHeaderTests(HostedTestCase):
+    """Browsers add Origin to what a web page sends. The MCP spec's Streamable HTTP transport says
+    a server MUST validate it and answer 403 when it is present and invalid; a request without
+    one comes from a program, not a page. /health and /auth/callback don't check it."""
+
+    LISTED = "https://client.example"  # passed as an EXTRA_ALLOWED_ORIGINS entry
+    CLAUDE = "https://claude.ai"  # allowed by default, without an EXTRA_ALLOWED_ORIGINS entry
+    REFUSED = (
+        "https://rebind.attacker.example",
+        f"https://{PUBLIC_HOST}.attacker.example",
+        f"http://{PUBLIC_HOST}",  # PUBLIC_URL's host with another scheme
+        f"https://{PUBLIC_HOST}:8443",  # or another port
+        "null",  # a sandboxed frame, a local file, a form posted under no-referrer
+        "",
+    )
+
+    def assert_refused(self, reply):
+        self.assertEqual((reply.status_code, reply.text), (403, "Invalid Origin header"))
+        self.assertEqual(reply.headers["cache-control"], "no-store")
+
+    def test_no_origin_or_an_allowed_one_reaches_the_mcp_endpoint(self):
+        client = self.start(extra_origins=[self.LISTED])
+        self.sign_in(client)
+        for origin in (None, PUBLIC_URL, f"{PUBLIC_URL}:443", self.LISTED, self.CLAUDE):
+            with self.subTest(origin=origin):
+                session = McpSession(client, self.endpoint)
+                if origin is not None:
+                    session.headers["Origin"] = origin
+                session.initialize()
+                self.assertEqual(session.call_tool("get_profile")["structuredContent"], PROFILE)
+                # An allowed Origin doesn't stand in for the Host check.
+                session.headers["Host"] = "rebind.attacker.example"
+                self.assertEqual(session.request("tools/list")[0].status_code, 421)
+
+    def test_any_other_origin_gets_403_from_the_mcp_endpoint(self):
+        client = self.start()
+        self.sign_in(client)
+        session = self.mcp_session(client)  # no Origin
+        call = {"jsonrpc": "2.0", "id": 99, "method": "tools/call",
+                "params": {"name": "get_profile", "arguments": {}}}
+        for origin in self.REFUSED:
+            with self.subTest(origin=origin):
+                probe = McpSession(client, self.endpoint)
+                probe.headers["Origin"] = origin
+                reply, message = probe.request("initialize", HostHeaderTests.INITIALIZE)
+                self.assert_refused(reply)
+                self.assertIsNone(message)
+                # Inside a live session too, for each method the endpoint takes.
+                headers = {**session.headers, "Origin": origin}
+                self.assert_refused(client.post(self.endpoint, json=call, headers=headers))
+                self.assert_refused(client.get(self.endpoint, headers=headers))
+                self.assert_refused(client.delete(self.endpoint, headers=headers))
+        self.assertEqual(self.fake.api_requests, [])
+        # The session the refusals named is still open.
+        self.assertEqual(session.call_tool("get_profile")["structuredContent"], PROFILE)
+
+    def test_a_refused_origin_gets_the_same_answer_on_every_path(self):
+        # The check comes before the routes, so the answer can't tell the connector URL from a
+        # wrong one.
+        client = self.start()
+        headers = {"Origin": "https://rebind.attacker.example"}
+        for path in (self.endpoint, f"/{secrets.token_urlsafe(32)}/mcp", "/nowhere"):
+            with self.subTest(path=self.redact(path)):
+                self.assert_refused(client.post(path, json={}, headers=headers))
+
+    def test_the_sign_in_form_checks_origin_and_the_callback_and_health_do_not(self):
+        client = self.start(extra_origins=[self.LISTED])
+        for origin in self.REFUSED:
+            with self.subTest(origin=origin):
+                headers = {"Origin": origin}
+                self.assert_refused(client.get("/", headers=headers))
+                self.assert_refused(client.get("/auth", headers=headers))
+                reply = client.post("/auth", data={"secret": self.mcp_secret}, headers=headers)
+                self.assert_refused(reply)
+                self.assertNotIn("location", reply.headers)
+                self.assertNotIn("set-cookie", reply.headers)
+                health = client.get("/health", headers=headers)
+                self.assertEqual((health.status_code, health.json()), (200, {"ok": True}))
+        # The form posted from the setup page at PUBLIC_URL or a listed origin, or by a program.
+        for origin in (PUBLIC_URL, self.LISTED, None):
+            with self.subTest(origin=origin):
+                headers = {"Origin": origin} if origin else {}
+                reply = client.post("/auth", data={"secret": self.mcp_secret}, headers=headers)
+                self.assertEqual(reply.status_code, 303, reply.text)
+        # WHOOP sends the browser back to the callback; a redirected POST would carry "null".
+        state = parse_qs(urlsplit(reply.headers["location"]).query)["state"][0]
+        callback = {"code": self.fake.issue_code(), "state": state}
+        reply = client.get("/auth/callback", params=callback, headers={"Origin": "null"})
+        self.assertEqual(reply.status_code, 200, reply.text)
+        self.assertEqual(len(self.fake.grants("authorization_code")), 1)
+        # A replayed callback is still refused, by its state.
+        reply = client.get("/auth/callback", params=callback, headers={"Origin": self.REFUSED[0]})
+        self.assertEqual(reply.status_code, 400)
+
+    def test_the_setup_page_lets_its_form_send_the_real_origin(self):
+        # Under Referrer-Policy: no-referrer, browsers send a form's POST with "Origin: null"
+        # (Fetch standard), which would refuse the owner's own sign-in. Every other setup
+        # response keeps no-referrer.
+        client = self.start()
+        for path in ("/", "/auth"):
+            with self.subTest(path=path):
+                self.assertEqual(client.get(path).headers["referrer-policy"], "same-origin")
+        for secret in ("wrong", self.mcp_secret):
+            reply = client.post("/auth", data={"secret": secret})
+            self.assertEqual(reply.headers["referrer-policy"], "no-referrer")
 
 
 class LeakTests(HostedTestCase):
