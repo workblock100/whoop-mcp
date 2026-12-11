@@ -107,6 +107,17 @@ Sources: <https://developer.whoop.com/docs/developing/getting-started>, <https:/
 
 `auth` asks for your Client ID and Secret (unless it already has them), prints the redirect URL it uses, opens WHOOP's consent page and waits up to 5 minutes on a local listener for WHOOP to send your browser back.
 
+Before it asks for the Client ID and Secret, `auth` says what your WHOOP app needs. With the default redirect URL:
+
+```text
+No WHOOP app yet? Create one in the WHOOP Developer Dashboard: https://developer-dashboard.whoop.com
+Your WHOOP app's Redirect URL must be exactly: http://localhost:8765/callback
+Tick these scopes: read:profile, read:body_measurement, read:cycles, read:sleep, read:recovery, read:workout, plus offline if the list offers it, so you stay signed in.
+Then paste the app's Client ID and Client Secret.
+```
+
+When it doesn't ask, because it has saved credentials or both `WHOOP_CLIENT_ID` and `WHOOP_CLIENT_SECRET` are set, it prints only the Redirect URL line.
+
 The Client Secret prompt is hidden: nothing appears as you type or paste. That's expected.
 
 When sign-in fails, `auth` prints `Not connected:`, then what went wrong and the fix. The messages below are shown as `auth` prints them for the default redirect URL, `http://localhost:8765/callback`. With `WHOOP_CLIENT_ID` or `WHOOP_CLIENT_SECRET` set, the step "run `whoop-mcp auth --reset` and paste both again" reads "correct WHOOP_CLIENT_ID and WHOOP_CLIENT_SECRET where you set them (auth reads them from your environment), then run `whoop-mcp auth --reset`" instead, because `auth` takes the values from those variables whenever they are set, even with `--reset`.

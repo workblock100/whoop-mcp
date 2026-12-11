@@ -390,6 +390,7 @@ class TroubleshootingDocTests(unittest.TestCase):
             local_auth.missing_scopes_warning(["read:workout"]),
             local_auth.NO_REFRESH_TOKEN,
             local_auth.browser_hint(DEFAULT_REDIRECT),
+            local_auth.app_card(DEFAULT_REDIRECT, READ_SCOPES),
         ):
             with self.subTest(message=message[:60]):
                 self.assert_quoted(message)
