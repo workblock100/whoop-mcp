@@ -10,7 +10,7 @@ It runs on your own computer. Your MCP client starts it when needed, so there's 
 
 ## Who is it for?
 
-WHOOP members who use an MCP client and want to ask it about their own data. Setup takes about five minutes in a terminal: create a WHOOP developer app, run one sign-in command, then add one entry to your client. See the [Quickstart](../README.md#quickstart-about-5-minutes).
+WHOOP members who use an MCP client and want to ask it about their own data. Setup takes about five minutes in a terminal: install uv, create a WHOOP developer app, run one sign-in command, then add one entry to your client. See the [Quickstart](../README.md#quickstart-about-5-minutes).
 
 Each setup connects one WHOOP account: yours.
 
@@ -22,9 +22,13 @@ You need your own WHOOP membership for there to be any data. That membership, an
 
 Local mode runs on your computer at no extra cost. Hosted mode, which only claude.ai web and mobile need, runs on a server you provide, and your host may charge for it. The README's Fly.io example links to [Fly.io pricing](https://fly.io/pricing/).
 
+## Do I need Python?
+
+Not with uv, the install the [Quickstart](../README.md#install-uv-first) uses: uv downloads a Python when your computer has none it can use. With pipx instead, you need Python 3.11 or newer.
+
 ## Do I need my own WHOOP developer app?
 
-Yes. Every user registers their own app at <https://developer.whoop.com>, so no WHOOP credentials live in this project. New apps start on WHOOP's Sandbox tier, which allows up to 10 WHOOP members and needs no approval request. A personal app only has you.
+Yes. Every user registers their own app in the [WHOOP Developer Dashboard](https://developer-dashboard.whoop.com), signing in with their WHOOP account, so no WHOOP credentials live in this project. New apps start on WHOOP's Sandbox tier, which allows up to 10 WHOOP members and needs no approval request ([WHOOP's App Approval page](https://developer.whoop.com/docs/developing/app-approval/)). A personal app only has you.
 
 The steps are in the [Quickstart](../README.md#1-create-your-whoop-developer-app), with extra detail in [Troubleshooting](troubleshooting.md#setting-up-the-whoop-developer-app).
 
@@ -66,7 +70,7 @@ whoop-mcp stores two small files in your config folder, and no health data:
 | `tokens.json` | Your WHOOP OAuth tokens: the access token, the refresh token, when the access token expires, and the scopes WHOOP granted |
 | `credentials.json` | Your developer app's Client ID and Client Secret, if `whoop-mcp auth` saved them |
 
-The config folder is `~/.config/whoop-mcp` on macOS and Linux (or `$XDG_CONFIG_HOME/whoop-mcp`), `%APPDATA%\whoop-mcp` on Windows, or whatever `WHOOP_MCP_HOME` points to. `whoop-mcp doctor` prints it. The files are written readable only by you: mode 0600 on macOS and Linux, and on Windows an access list that lets only your account and SYSTEM open them.
+The config folder is `~/.config/whoop-mcp` on macOS and Linux (or `$XDG_CONFIG_HOME/whoop-mcp`), `%APPDATA%\whoop-mcp` on Windows, or whatever `WHOOP_MCP_HOME` points to. `uvx mcp-whoop doctor` prints it (`whoop-mcp doctor` if you installed with pipx). The files are written readable only by you: mode 0600 on macOS and Linux, and on Windows an access list that lets only your account and SYSTEM open them.
 
 WHOOP records are fetched for each request and returned to your client. They aren't cached or written to disk. There's no telemetry, and whoop-mcp makes no network calls except to WHOOP.
 
@@ -86,7 +90,7 @@ No. It returns your data. It doesn't diagnose or advise.
 
 1. **Delete what it stored:** `whoop-mcp logout --all` deletes your tokens and saved credentials. `whoop-mcp logout` alone deletes only the tokens. With uvx, run `uvx mcp-whoop logout --all`. You can then delete the empty config folder.
 2. **Remove it from your client:** delete the `whoop` entry from the client's config, or follow the removal steps in its [guide](clients/README.md). For example, `claude mcp remove whoop` in Claude Code. The Claude Desktop extension is listed under **Settings > Extensions**.
-3. **Delete the WHOOP app:** in the [WHOOP Developer Dashboard](https://developer.whoop.com), open your app and click the red trash can. WHOOP warns that this can't be undone, so skip it if you might use the app again.
+3. **Delete the WHOOP app:** in the [WHOOP Developer Dashboard](https://developer-dashboard.whoop.com), open your app and click the red trash can. WHOOP warns that this can't be undone, so skip it if you might use the app again.
 4. **Optional cleanup:** if you installed with pipx, run `pipx uninstall mcp-whoop`. uvx keeps a cache, which `uv cache clean` empties (it clears uv's whole cache, which uv refills as needed).
 5. **Hosted mode:** delete the deployment and its volume, which holds the tokens (on Fly.io, `fly apps destroy <your-app-name>`), and remove the connector in claude.ai.
 
@@ -96,4 +100,4 @@ Privately, through GitHub's private vulnerability reporting, as described in [SE
 
 ## Where can I get help?
 
-Check [Troubleshooting](troubleshooting.md) first. If you're still stuck, open a [setup question](https://github.com/workblock100/whoop-mcp/issues/new/choose) and include the output of `whoop-mcp doctor`, which prints no secrets.
+Check [Troubleshooting](troubleshooting.md) first. If you're still stuck, open a [setup question](https://github.com/workblock100/whoop-mcp/issues/new/choose) and include the output of `uvx mcp-whoop doctor` (`whoop-mcp doctor` with pipx), which prints no secrets.
