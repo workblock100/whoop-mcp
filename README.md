@@ -111,6 +111,8 @@ Tokens:        missing (run whoop-mcp auth)
 
 ### 3. Add it to your MCP client
 
+**One command** (version 0.2.1 or later): `uvx mcp-whoop add claude-desktop`, or `cursor`, `vscode`, `codex` or `claude-code` (`whoop-mcp add ...` if you installed with pipx). For Claude Desktop, Cursor and VS Code it saves a backup of the client's config file, adds the `whoop` entry and keeps everything else; then restart the client. For Codex and Claude Code it prints the one-line command to run. `--dry-run` shows the change first ([details](docs/clients/README.md#one-command)). The manual ways follow.
+
 Client guides: step-by-step setup for Codex, Claude Code, Claude Desktop, Cursor, VS Code and claude.ai is in [docs/clients/](docs/clients/). VS Code uses a different format from the snippets below.
 
 One-click options: a [Claude Desktop extension](docs/clients/claude-desktop.md#one-click-install) and install links for [Cursor](docs/clients/cursor.md#one-click-install) and [VS Code](docs/clients/vscode.md#one-click-install).
