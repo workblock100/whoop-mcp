@@ -5,6 +5,8 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-11
+
 ### Added
 - `whoop-mcp add CLIENT` sets up Claude Desktop, Cursor or VS Code in one command. It adds the
   `whoop` entry to the client's config file, keeps everything else, saves a timestamped backup
