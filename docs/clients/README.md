@@ -34,6 +34,6 @@ Then restart the client, as the command says.
 | Cursor | `~/.cursor/mcp.json` |
 | VS Code | Your default profile's `mcp.json`: `%APPDATA%\Code\User\mcp.json` (Windows), `~/Library/Application Support/Code/User/mcp.json` (macOS), `~/.config/Code/User/mcp.json` (Linux). For another profile, or the Copilot config file, see [vscode.md](vscode.md). |
 
-`add` is new after version 0.2.0. Until the next release, run it from source as the Quickstart's "Install from source" note describes.
+`add` is new in version 0.2.1. If `uvx mcp-whoop add` says there is no such command, uv is still using a cached 0.2.0: run `uvx mcp-whoop@latest add CLIENT` once. With pipx, run `pipx upgrade mcp-whoop` first.
 
 Once it works, try the [example questions](../example-questions.md).

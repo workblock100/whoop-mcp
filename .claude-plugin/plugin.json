@@ -1,7 +1,7 @@
 {
   "name": "whoop-mcp",
   "displayName": "WHOOP (unofficial)",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Read-only access to your own WHOOP recovery, HRV, sleep, strain and workouts, plus a weekly review skill. Runs locally. Not affiliated with WHOOP.",
   "author": {
     "name": "workblock100",
