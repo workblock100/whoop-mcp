@@ -5,6 +5,10 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- Before `whoop-mcp auth` asks for the Client ID and Secret, it says what the WHOOP app needs:
+  the Redirect URL that run uses, the scopes to tick and the Developer Dashboard's address.
+
 ## [0.2.1] - 2026-12-11
 
 ### Added
