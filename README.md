@@ -7,30 +7,32 @@
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
 [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/workblock100/whoop-mcp?quickstart=1)
 
-A read-only [Model Context Protocol](https://modelcontextprotocol.io/) server for your own WHOOP data. Ask Codex, Claude, Cursor or any MCP client about your recovery, HRV, sleep, strain and workouts, using the official [WHOOP v2 API](https://developer.whoop.com/api/). An independent project, not affiliated with WHOOP.
+WHOOP MCP lets WHOOP members ask Claude, Codex, Cursor or any other [MCP](https://modelcontextprotocol.io/) client about their own recovery, sleep, HRV, strain and workouts, read from the official [WHOOP v2 API](https://developer.whoop.com/api/).
 
-- **Runs on your machine.** No server to rent, no tunnel. One sign-in, then your MCP client starts it as needed.
-- **Read-only.** It requests read scopes only and has no tool that changes anything.
-- **Stores no health data.** On disk it keeps your OAuth tokens and your developer app's Client ID and Secret, nothing else. No telemetry, no third-party calls besides WHOOP.
-- **Summaries in one call.** `get_trends` and `get_weekly_summary` page through up to 90 days or 26 weeks on the server and return a short result instead of every raw record.
+**Read-only and local.** It signs in through WHOOP's own OAuth page, asks for read access only, runs on your computer and stores no health data. An independent project, not affiliated with WHOOP. More in [privacy](docs/privacy.md), [security](SECURITY.md) and the [threat model](docs/threat-model.md).
 
 <!-- mcp-name: io.github.workblock100/whoop-mcp -->
 
-## Try it with sample data (no WHOOP account)
+Ask "How was my week?" and a typical client calls `get_weekly_summary` with `{"weeks": 2}`, then answers in its own words from what the server returns, trimmed here to three fields. This is demo data for a made-up person, from a recorded run of `whoop-mcp demo`; the whole run is in the [sample session](docs/sample-session.md).
 
-`whoop-mcp demo` runs the same server, with the same tools, on built-in sample data for a fictional person. It needs no sign-in and makes no network connections. With [uv](https://docs.astral.sh/uv/) installed ([how](#install-uv-first)), add it to Claude Code:
-
-```bash
-claude mcp add --transport stdio whoop-demo -- uvx mcp-whoop demo
+```json
+{"weeks": 2, "rows": [
+  {"week_start": "2026-11-16", "avg_recovery_score": 61.3, "avg_hrv_rmssd_milli": 58.6},
+  {"week_start": "2026-11-23", "avg_recovery_score": 69.0, "avg_hrv_rmssd_milli": 63.2}
+]}
 ```
 
-or to Codex:
+## Try it in one minute
 
-```bash
-codex mcp add whoop-demo -- uvx mcp-whoop demo
-```
+**No WHOOP account needed:** `uvx mcp-whoop demo` runs the same server and tools on built-in sample data, with no sign-in, and the server makes no network connections. With [uv](https://docs.astral.sh/uv/) installed ([how](#install-uv-first)), add it to your client:
 
-Ask "Give me a week-by-week table of my recovery, sleep and strain for the last two months." Every tool result says it is sample data. The first start downloads the package, which can take a few seconds; running `uvx mcp-whoop --version` once beforehand gets that done. [docs/demo.md](docs/demo.md) has the Claude Desktop and Cursor snippets.
+- Claude Code: `claude mcp add --transport stdio whoop-demo -- uvx mcp-whoop demo`
+- Codex: `codex mcp add whoop-demo -- uvx mcp-whoop demo`
+- Claude Desktop: `uvx mcp-whoop add claude-desktop --demo`, then restart Claude Desktop. `add` needs version 0.2.1 or later ([details](docs/clients/README.md#one-command)).
+
+Then ask "How was my week?". Every tool result says it is sample data. The first start downloads the package, which can take a few seconds; running `uvx mcp-whoop --version` once beforehand gets that done. [Demo mode](docs/demo.md) has the Cursor snippet and the config-file forms.
+
+**With your own data** it takes about 5 minutes: create a WHOOP developer app, run `uvx mcp-whoop auth` once to sign in, then add `uvx mcp-whoop` to your client. The [Quickstart](#quickstart-about-5-minutes) below has each step.
 
 ## Quickstart (about 5 minutes)
 
@@ -167,6 +169,8 @@ More: [example questions](docs/example-questions.md) grouped by theme, and a [pr
 
 ## Tools
 
+`get_trends` and `get_weekly_summary` page through up to 90 days or 26 weeks on the server and return a short summary in one call, instead of every raw record.
+
 | Tool | What it returns |
 |---|---|
 | `get_today` | Today's cycle (strain so far), latest recovery, last sleep |
@@ -207,7 +211,8 @@ The pages in `docs/` also make up a website, <https://workblock100.github.io/who
 
 ## Privacy and security
 
-- **Where your data goes:** WHOOP's API, to this process on your machine, to the MCP client you connected. Your client's own data policy then applies, so check its settings, for example whether chats can be used for model training.
+- **Where it runs:** on your machine. No server to rent and no tunnel: after one sign-in, your MCP client starts it as needed. For claude.ai web and mobile, use [hosted mode](#hosted-mode-claudeai-web-and-mobile) instead.
+- **Where your data goes:** WHOOP's API, to this process on your machine, to the MCP client you connected. Your client's own data policy then applies, so check its settings, for example whether chats can be used for model training. There is no telemetry, and the server contacts nothing but WHOOP.
 - **What is stored:** your WHOOP OAuth tokens and your app's Client ID and Secret (`whoop-mcp auth` saves them even when you give them as environment variables), in your config folder. Both files are owner-only: mode 0600 on macOS and Linux, and on Windows an access list that lets only your account and SYSTEM open them. No health data is cached or written to disk.
 - **Scopes:** read-only scopes plus `offline` (needed to refresh tokens). There are no write tools.
 - **Remove everything:** `whoop-mcp logout --all`, then revoke the app's access in WHOOP if you like.
