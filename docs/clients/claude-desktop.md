@@ -53,7 +53,7 @@ Click the "Add files, connectors, and more" button at the bottom left of the mes
 
 - Check that the file is valid JSON. A missing comma or brace is the usual cause.
 - Read the logs. On macOS they are in `~/Library/Logs/Claude`. `mcp.log` covers connections, and `mcp-server-whoop.log` holds this server's own output. On Windows, the MCP docs list `%APPDATA%\Claude\logs` and Anthropic's help center lists `%LOCALAPPDATA%\Claude\logs`, so check both.
-- If a log says `uvx` was not found, replace `"uvx"` with its full path. Find it with `which uvx` (macOS) or `where uvx` (Windows).
+- If a log says `uvx` was not found, replace `"uvx"` with its full path. Find it with `which uvx` (macOS) or `where.exe uvx` (Windows).
 - Run this in a terminal to check credentials and tokens:
 
   ```bash
