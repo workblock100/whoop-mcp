@@ -81,11 +81,19 @@ New apps start on WHOOP's Sandbox tier, which allows up to 10 WHOOP members to c
 uvx mcp-whoop auth
 ```
 
+It first lists what your WHOOP app needs, the same values as step 1:
+
+```text
+No WHOOP app yet? Create one in the WHOOP Developer Dashboard: https://developer-dashboard.whoop.com
+Your WHOOP app's Redirect URL must be exactly: http://localhost:8765/callback
+Tick these scopes: read:profile, read:body_measurement, read:cycles, read:sleep, read:recovery, read:workout, plus offline if the list offers it, so you stay signed in.
+Then paste the app's Client ID and Client Secret.
+```
+
 Paste the Client ID and press Enter, then paste the Client Secret and press Enter. The Secret prompt shows nothing as you type or paste; that's expected. You should then see:
 
 ```text
 Saved credentials to /Users/you/.config/whoop-mcp/credentials.json (readable only by you).
-Your WHOOP app's Redirect URL must be exactly: http://localhost:8765/callback
 Open this link to approve read-only access:
 https://api.prod.whoop.com/oauth/oauth2/auth?...
 Waiting for WHOOP (5 minutes)...
