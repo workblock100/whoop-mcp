@@ -6,6 +6,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
 [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/workblock100/whoop-mcp?quickstart=1)
+[![WHOOP MCP on Glama](https://glama.ai/mcp/servers/workblock100/whoop-mcp/badges/score.svg)](https://glama.ai/mcp/servers/workblock100/whoop-mcp)
 
 WHOOP MCP lets WHOOP members ask Claude, Codex, Cursor or any other [MCP](https://modelcontextprotocol.io/) client about their own recovery, sleep, HRV, strain and workouts, read from the official [WHOOP v2 API](https://developer.whoop.com/api/).
 
