@@ -245,7 +245,7 @@ Treat that full URL as a password: anyone holding it can read the linked account
 | `whoop-mcp auth` | One-time WHOOP sign-in. `--reset` asks for new app credentials, `--no-browser` prints the link without opening a browser, `--redirect-uri` uses another localhost redirect URL |
 | `whoop-mcp doctor` | Checks credentials, tokens and one live API call. Add `--json` for the result as JSON on stdout |
 | `whoop-mcp config` | Prints setup snippets for Codex, Claude and Cursor |
-| `whoop-mcp add CLIENT` | Adds the server to Claude Desktop's, Cursor's or VS Code's config file, or prints Codex's and Claude Code's own command ([details](docs/clients/README.md#one-command)). New after 0.2.0 |
+| `whoop-mcp add CLIENT` | Adds the server to Claude Desktop's, Cursor's or VS Code's config file, or prints Codex's and Claude Code's own command ([details](docs/clients/README.md#one-command)). New in 0.2.1 |
 | `whoop-mcp logout` | Deletes tokens. `--all` also deletes saved credentials |
 | `whoop-mcp hosted` | Runs hosted mode from environment variables |
 

@@ -1,7 +1,7 @@
 {
   "identifier": "workblock100-whoop-mcp",
   "name": "WHOOP MCP",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Read-only MCP server for your own WHOOP data. Runs locally for Codex, Claude and Cursor.",
   "category": "health-wellness",
   "author": "workblock100",
