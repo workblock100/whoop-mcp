@@ -109,24 +109,31 @@ def cmd_demo(_args: argparse.Namespace) -> int:
 
 
 def cmd_auth(args: argparse.Namespace) -> int:
+    from .client import READ_SCOPES
     from .local_auth import (
         NO_REFRESH_TOKEN,
         CallbackError,
+        app_card,
         browser_hint,
         exchange_error,
         missing_scopes_warning,
+        redirect_line,
         wait_for_callback,
     )
 
+    redirect = args.redirect_uri or redirect_uri()
     creds = None if args.reset else load_credentials()
     # Set as WHOOP_CLIENT_ID and WHOOP_CLIENT_SECRET but not saved: an MCP client that starts
     # whoop-mcp without those variables couldn't refresh the tokens this sign-in saves.
     unsaved = creds is not None and saved_credentials() != creds
+    # About to ask for the app's values: first say what the app needs, as there may be no app
+    # yet. Both values set in the environment mean an app exists and nothing is asked.
+    asks = creds is None and not (
+        os.environ.get("WHOOP_CLIENT_ID") and os.environ.get("WHOOP_CLIENT_SECRET")
+    )
+    if asks:
+        _say(app_card(redirect, READ_SCOPES))
     if creds is None:
-        _say(
-            "Paste the Client ID and Client Secret from your app at "
-            "https://developer-dashboard.whoop.com"
-        )
         client_id = os.environ.get("WHOOP_CLIENT_ID") or input("WHOOP Client ID: ").strip()
         client_secret = os.environ.get("WHOOP_CLIENT_SECRET") or getpass.getpass(
             "WHOOP Client Secret (hidden): "
@@ -138,12 +145,12 @@ def cmd_auth(args: argparse.Namespace) -> int:
         _say(f"Saved credentials to {path} (readable only by you).")
         creds = (client_id, client_secret)
 
-    redirect = args.redirect_uri or redirect_uri()
     client = _client(*creds)
     state = secrets.token_urlsafe(16)
     url = client.authorize_url(redirect, state)
 
-    _say(f"Your WHOOP app's Redirect URL must be exactly: {redirect}")
+    if not asks:  # the card named it already
+        _say(redirect_line(redirect))
 
     def open_consent_page() -> None:
         # Runs once the listener is up, so WHOOP's redirect can't reach a closed port.
