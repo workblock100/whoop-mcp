@@ -212,6 +212,26 @@ def exchange_error(status: int | None, code: str | None, message: str) -> str:
     )
 
 
+def redirect_line(redirect_uri: str) -> str:
+    """The line that names the Redirect URL this sign-in uses."""
+    return f"Your WHOOP app's Redirect URL must be exactly: {redirect_uri}"
+
+
+def app_card(redirect_uri: str, read_scopes: list[str]) -> str:
+    """What the WHOOP app needs, shown before `auth` asks for its Client ID and Secret.
+
+    Someone who runs `auth` before creating an app learns here what to set on it. The card
+    includes `redirect_line`, so `auth` doesn't print that line again after the prompts.
+    """
+    return "\n".join((
+        f"No WHOOP app yet? Create one in the WHOOP Developer Dashboard: {DASHBOARD}",
+        redirect_line(redirect_uri),
+        f"Tick these scopes: {', '.join(read_scopes)}, plus offline if the list offers it, "
+        "so you stay signed in.",
+        "Then paste the app's Client ID and Client Secret.",
+    ))
+
+
 def missing_scopes_warning(missing: list[str]) -> str:
     """The warning for a sign-in that WHOOP granted without some of the read scopes."""
     granted = ", ".join(missing)
