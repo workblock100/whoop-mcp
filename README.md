@@ -105,7 +105,7 @@ Paste the Client ID and press Enter, then paste the Client Secret and press Ente
 Saved credentials to /Users/you/.config/whoop-mcp/credentials.json (readable only by you).
 Open this link to approve read-only access:
 https://api.prod.whoop.com/oauth/oauth2/auth?...
-Waiting for WHOOP (5 minutes)...
+Waiting for WHOOP (5 minutes). If WHOOP shows an error page instead of asking you to approve, press Ctrl+C to see what to fix.
 ```
 
 Your browser opens WHOOP's consent page (if it doesn't, open the link yourself). Approve it, and the terminal says `Connected. Tokens saved to ...`. The tokens go in your config folder, readable only by you: `~/.config/whoop-mcp` on macOS and Linux, `%APPDATA%\whoop-mcp` on Windows.
@@ -113,7 +113,7 @@ Your browser opens WHOOP's consent page (if it doesn't, open the link yourself).
 Check it with `uvx mcp-whoop doctor`. Once you're signed in, its last line is `WHOOP API:     OK, read-only access works`. Before you sign in, it stops early and says what's missing, which is expected:
 
 ```text
-whoop-mcp 0.2.0
+whoop-mcp 0.2.1
 Config folder: /Users/you/.config/whoop-mcp
 Credentials:   missing (run whoop-mcp auth)
 Tokens:        missing (run whoop-mcp auth)
