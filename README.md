@@ -14,6 +14,10 @@ WHOOP MCP lets WHOOP members ask Claude, Codex, Cursor or any other [MCP](https:
 
 <!-- mcp-name: io.github.workblock100/whoop-mcp -->
 
+![Demo on sample data: adding the demo server to Claude Code, then two questions and what the server returns](docs/assets/demo.gif)
+
+Sample data for a made-up person. The terminal lines are copied from the project's CI runs, and the tool results from the recorded [sample session](docs/sample-session.md), trimmed.
+
 Ask "How was my week?" and a typical client calls `get_weekly_summary` with `{"weeks": 2}`, then answers in its own words from what the server returns, trimmed here to three fields. This is demo data for a made-up person, from a recorded run of `whoop-mcp demo`; the whole run is in the [sample session](docs/sample-session.md).
 
 ```json
@@ -69,6 +73,8 @@ With uv, type `uvx mcp-whoop` wherever these docs say `whoop-mcp`: for example `
 
 Each user brings their own app, so no WHOOP credentials ever live in this repo. WHOOP's [Getting Started](https://developer.whoop.com/docs/developing/getting-started/) page describes the same steps.
 
+![What to enter in your WHOOP developer app: the dashboard address, the Redirect URL http://localhost:8765/callback, the six read scopes plus offline, and then uvx mcp-whoop auth](docs/assets/whoop-app-values.png)
+
 1. Sign in to the [WHOOP Developer Dashboard](https://developer-dashboard.whoop.com) with the same sign-in as your WHOOP account.
 2. Before your first app, the dashboard asks you to create a team. Any name works.
 3. Create an app. Under redirect URLs, add exactly `http://localhost:8765/callback`: `http`, not `https`, with no slash at the end.
@@ -99,7 +105,7 @@ Paste the Client ID and press Enter, then paste the Client Secret and press Ente
 Saved credentials to /Users/you/.config/whoop-mcp/credentials.json (readable only by you).
 Open this link to approve read-only access:
 https://api.prod.whoop.com/oauth/oauth2/auth?...
-Waiting for WHOOP (5 minutes)...
+Waiting for WHOOP (5 minutes). If WHOOP shows an error page instead of asking you to approve, press Ctrl+C to see what to fix.
 ```
 
 Your browser opens WHOOP's consent page (if it doesn't, open the link yourself). Approve it, and the terminal says `Connected. Tokens saved to ...`. The tokens go in your config folder, readable only by you: `~/.config/whoop-mcp` on macOS and Linux, `%APPDATA%\whoop-mcp` on Windows.
@@ -107,7 +113,7 @@ Your browser opens WHOOP's consent page (if it doesn't, open the link yourself).
 Check it with `uvx mcp-whoop doctor`. Once you're signed in, its last line is `WHOOP API:     OK, read-only access works`. Before you sign in, it stops early and says what's missing, which is expected:
 
 ```text
-whoop-mcp 0.2.0
+whoop-mcp 0.2.1
 Config folder: /Users/you/.config/whoop-mcp
 Credentials:   missing (run whoop-mcp auth)
 Tokens:        missing (run whoop-mcp auth)
