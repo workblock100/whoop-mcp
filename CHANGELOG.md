@@ -5,11 +5,7 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
-### Changed
-- Before `whoop-mcp auth` asks for the Client ID and Secret, it says what the WHOOP app needs:
-  the Redirect URL that run uses, the scopes to tick and the Developer Dashboard's address.
-
-## [0.2.1] - 2026-12-11
+## [0.2.1] - 2026-12-13
 
 ### Added
 - `whoop-mcp add CLIENT` sets up Claude Desktop, Cursor or VS Code in one command. It adds the
@@ -47,6 +43,8 @@ All notable changes to this project are listed here. The format follows
 - `whoop-mcp auth` and its messages point to the WHOOP Developer Dashboard, where apps are made,
   and its last line names `whoop-mcp add`. The Windows docs say `where.exe uvx`, which works in
   PowerShell, where `where` is another command.
+- Before `whoop-mcp auth` asks for the Client ID and Secret, it says what the WHOOP app needs:
+  the Redirect URL that run uses, the scopes to tick and the Developer Dashboard's address.
 
 ### Security
 - Hosted mode checks the `Origin` header, as the MCP spec requires: a request whose `Origin` isn't
