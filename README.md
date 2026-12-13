@@ -14,6 +14,10 @@ WHOOP MCP lets WHOOP members ask Claude, Codex, Cursor or any other [MCP](https:
 
 <!-- mcp-name: io.github.workblock100/whoop-mcp -->
 
+![Demo on sample data: adding the demo server to Claude Code, then two questions and what the server returns](docs/assets/demo.gif)
+
+Sample data for a made-up person. The terminal lines are copied from the project's CI runs, and the tool results from the recorded [sample session](docs/sample-session.md), trimmed.
+
 Ask "How was my week?" and a typical client calls `get_weekly_summary` with `{"weeks": 2}`, then answers in its own words from what the server returns, trimmed here to three fields. This is demo data for a made-up person, from a recorded run of `whoop-mcp demo`; the whole run is in the [sample session](docs/sample-session.md).
 
 ```json
@@ -68,6 +72,8 @@ With uv, type `uvx mcp-whoop` wherever these docs say `whoop-mcp`: for example `
 ### 1. Create your WHOOP developer app
 
 Each user brings their own app, so no WHOOP credentials ever live in this repo. WHOOP's [Getting Started](https://developer.whoop.com/docs/developing/getting-started/) page describes the same steps.
+
+![What to enter in your WHOOP developer app: the dashboard address, the Redirect URL http://localhost:8765/callback, the six read scopes plus offline, and then uvx mcp-whoop auth](docs/assets/whoop-app-values.png)
 
 1. Sign in to the [WHOOP Developer Dashboard](https://developer-dashboard.whoop.com) with the same sign-in as your WHOOP account.
 2. Before your first app, the dashboard asks you to create a team. Any name works.
