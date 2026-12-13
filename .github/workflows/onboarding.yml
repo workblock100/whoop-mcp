@@ -242,7 +242,7 @@ jobs:
           expect "Your WHOOP app's Redirect URL must be exactly: http://localhost:8765/callback"
           # WHOOP's authorization URL, asking for the six read scopes and offline.
           expect_match '^https://api\.prod\.whoop\.com/oauth/oauth2/auth\?.*scope=read%3Aprofile\+read%3Abody_measurement\+read%3Acycles\+read%3Asleep\+read%3Arecovery\+read%3Aworkout\+offline'
-          expect "Waiting for WHOOP (5 minutes)..."
+          expect "Waiting for WHOOP (5 minutes). If WHOOP shows an error page instead of asking you to approve, press Ctrl+C to see what to fix."
           expect "Credentials:   found"
           checked
 
@@ -516,7 +516,7 @@ jobs:
           )
           Test-Line "Your WHOOP app's Redirect URL must be exactly: http://localhost:8765/callback"
           Test-Match '^https://api\.prod\.whoop\.com/oauth/oauth2/auth\?.*scope=read%3Aprofile\+read%3Abody_measurement\+read%3Acycles\+read%3Asleep\+read%3Arecovery\+read%3Aworkout\+offline'
-          Test-Line 'Waiting for WHOOP (5 minutes)...'
+          Test-Line 'Waiting for WHOOP (5 minutes). If WHOOP shows an error page instead of asking you to approve, press Ctrl+C to see what to fix.'
           Complete-Walk
 
       - name: config (README, step 3)
