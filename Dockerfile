@@ -1,7 +1,7 @@
 # python:3.15-slim, pinned to the digest that tag pointed to on 2026-12-09, so every build starts
 # from the same base. Dependabot's docker entry (.github/dependabot.yml) moves the digest when
 # the tag gets a new image, and the tag when a new Python version comes out.
-FROM python:3.15-slim@sha256:41ffdbb4535cfbbf0217721cee1e491b961b3e72f2bd53b5504317a11f3ad381
+FROM python:3.15-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d
 
 # The publish workflow (.github/workflows/docker-publish.yml, OCI_METADATA) sets the same keys
 # on the GHCR image; keep the two in step. These also label local and Fly.io builds.
