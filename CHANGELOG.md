@@ -5,6 +5,10 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The release verification guide now uses the files and Docker image from 0.3.0.
+
 ## [0.3.0] - 2026-12-26
 
 ### Added

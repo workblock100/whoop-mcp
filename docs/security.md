@@ -59,16 +59,16 @@ says how to find the origin of a refused request.
 
 ## Verifying a release
 
-Each release puts files on PyPI, on the GitHub Release and on GHCR. For 0.2.0, this is what
+Each release puts files on PyPI, on the GitHub Release and on GHCR. For 0.3.0, this is what
 carries a signed attestation:
 
 | What | Where | Attestation |
 |---|---|---|
-| Wheel, `mcp_whoop-0.2.0-py3-none-any.whl` | PyPI | Build provenance from `release.yml`, and a PEP 740 attestation on PyPI |
-| Source distribution, `mcp_whoop-0.2.0.tar.gz` | PyPI | Build provenance from `release.yml`, and a PEP 740 attestation on PyPI |
-| CycloneDX SBOM, `mcp-whoop-0.2.0.cdx.json` | GitHub Release | Build provenance from `release.yml` |
-| Docker image, `ghcr.io/workblock100/whoop-mcp:0.2.0` | GHCR | Build provenance from `docker-publish.yml` |
-| Claude Desktop extension, `whoop-mcp-0.2.0.mcpb` | GitHub Release | None |
+| Wheel, `mcp_whoop-0.3.0-py3-none-any.whl` | PyPI | Build provenance from `release.yml`, and a PEP 740 attestation on PyPI |
+| Source distribution, `mcp_whoop-0.3.0.tar.gz` | PyPI | Build provenance from `release.yml`, and a PEP 740 attestation on PyPI |
+| CycloneDX SBOM, `mcp-whoop-0.3.0.cdx.json` | GitHub Release | Build provenance from `release.yml` |
+| Docker image, `ghcr.io/workblock100/whoop-mcp:0.3.0` | GHCR | Build provenance from `docker-publish.yml` |
+| Claude Desktop extension, `whoop-mcp-0.3.0.mcpb` | GitHub Release | None |
 
 Build provenance is a GitHub
 [artifact attestation](https://docs.github.com/en/actions/security-guides/using-artifact-attestations-to-establish-provenance-for-builds):
@@ -80,48 +80,48 @@ workflow built from that tag. It doesn't show that the code is safe.
 Check it with the [GitHub CLI](https://cli.github.com/), signed in (`gh auth login`). The
 downloads go to the current folder. For the image, gh reads the digest from ghcr.io and pulls
 nothing; the image is public, so no `docker login` is needed. For a later release, use its
-version in place of 0.2.0.
+version in place of 0.3.0.
 
 ```bash
 # The wheel and the source distribution, from PyPI
-curl -fLO https://files.pythonhosted.org/packages/py3/m/mcp-whoop/mcp_whoop-0.2.0-py3-none-any.whl
-gh attestation verify mcp_whoop-0.2.0-py3-none-any.whl \
+curl -fLO https://files.pythonhosted.org/packages/py3/m/mcp-whoop/mcp_whoop-0.3.0-py3-none-any.whl
+gh attestation verify mcp_whoop-0.3.0-py3-none-any.whl \
   --repo workblock100/whoop-mcp \
   --signer-workflow workblock100/whoop-mcp/.github/workflows/release.yml \
-  --source-ref refs/tags/v0.2.0
+  --source-ref refs/tags/v0.3.0
 
-curl -fLO https://files.pythonhosted.org/packages/source/m/mcp-whoop/mcp_whoop-0.2.0.tar.gz
-gh attestation verify mcp_whoop-0.2.0.tar.gz \
+curl -fLO https://files.pythonhosted.org/packages/source/m/mcp-whoop/mcp_whoop-0.3.0.tar.gz
+gh attestation verify mcp_whoop-0.3.0.tar.gz \
   --repo workblock100/whoop-mcp \
   --signer-workflow workblock100/whoop-mcp/.github/workflows/release.yml \
-  --source-ref refs/tags/v0.2.0
+  --source-ref refs/tags/v0.3.0
 
 # The SBOM, from the GitHub Release
-gh release download v0.2.0 --repo workblock100/whoop-mcp --pattern '*.cdx.json'
-gh attestation verify mcp-whoop-0.2.0.cdx.json \
+gh release download v0.3.0 --repo workblock100/whoop-mcp --pattern '*.cdx.json'
+gh attestation verify mcp-whoop-0.3.0.cdx.json \
   --repo workblock100/whoop-mcp \
   --signer-workflow workblock100/whoop-mcp/.github/workflows/release.yml \
-  --source-ref refs/tags/v0.2.0
+  --source-ref refs/tags/v0.3.0
 
 # The Docker image
-gh attestation verify oci://ghcr.io/workblock100/whoop-mcp:0.2.0 \
+gh attestation verify oci://ghcr.io/workblock100/whoop-mcp:0.3.0 \
   --repo workblock100/whoop-mcp \
   --signer-workflow workblock100/whoop-mcp/.github/workflows/docker-publish.yml \
-  --source-ref refs/tags/v0.2.0
+  --source-ref refs/tags/v0.3.0
 ```
 
 Each check that passes exits with status 0 and, in a terminal, prints `✓ Verification succeeded!`.
 For the wheel the whole output is:
 
 ```text
-Loaded digest sha256:a43266abac54bde56199569e200341dc3814bac06514b9170e3a5bc2b3f27272 for file://mcp_whoop-0.2.0-py3-none-any.whl
+Loaded digest sha256:39eb08b31e197ac7e262d1abf7815acd30d9e0cda359419cb74975bc95bd660f for file://mcp_whoop-0.3.0-py3-none-any.whl
 Loaded 1 attestation from GitHub API
 
 The following policy criteria will be enforced:
 - Predicate type must match:................ https://slsa.dev/provenance/v1
 - Source Repository Owner URI must match:... https://github.com/workblock100
 - Source Repository URI must match:......... https://github.com/workblock100/whoop-mcp
-- Source repo ref must match:............... refs/tags/v0.2.0
+- Source repo ref must match:............... refs/tags/v0.3.0
 - Subject Alternative Name must match regex: ^https://github\.com/workblock100/whoop-mcp/\.github/workflows/release\.yml(@(refs/.*|[0-9a-fA-F]+))?$
 - OIDC Issuer must match:................... https://token.actions.githubusercontent.com
 
@@ -131,9 +131,9 @@ The following 1 attestation matched the policy criteria
 
 - Attestation #1
   - Build repo:..... workblock100/whoop-mcp
-  - Build workflow:. .github/workflows/release.yml@refs/tags/v0.2.0
+  - Build workflow:. .github/workflows/release.yml@refs/tags/v0.3.0
   - Signer repo:.... workblock100/whoop-mcp
-  - Signer workflow: .github/workflows/release.yml@refs/tags/v0.2.0
+  - Signer workflow: .github/workflows/release.yml@refs/tags/v0.3.0
 ```
 
 When the output isn't a terminal, as in a script, gh prints nothing on success, so go by the exit
@@ -142,10 +142,10 @@ repository names, a changed one for example, stops at `✗ Loading attestations 
 failed` and `HTTP 404`.
 
 For the image, the first line names the digest of the image index that holds the linux/amd64 and
-linux/arm64 images: `Loaded digest sha256:ba5898937670ecad439f463e04209861fc435970d4063ababdbd73a83ea0337b for oci://ghcr.io/workblock100/whoop-mcp:0.2.0`.
+linux/arm64 images: `Loaded digest sha256:4310e289bcaf3401bf349e3120787740d1435c1cd557aa909a915fc1f650042f for oci://ghcr.io/workblock100/whoop-mcp:0.3.0`.
 A tag can be moved to another image later; a digest can't. To run exactly the image you checked,
-use `ghcr.io/workblock100/whoop-mcp@sha256:ba5898937670ecad439f463e04209861fc435970d4063ababdbd73a83ea0337b`
-in place of `ghcr.io/workblock100/whoop-mcp:0.2.0`.
+use `ghcr.io/workblock100/whoop-mcp@sha256:4310e289bcaf3401bf349e3120787740d1435c1cd557aa909a915fc1f650042f`
+in place of `ghcr.io/workblock100/whoop-mcp:0.3.0`.
 
 What isn't attested:
 
@@ -153,17 +153,17 @@ What isn't attested:
   attestation, so `gh attestation verify` stops at the `HTTP 404` above. If you want files you can
   check, use the [manual setup](clients/claude-desktop.md#manual-setup), which runs the PyPI
   package, whose files are attested.
-- **The GitHub Release itself.** v0.2.0 wasn't published as an immutable release, so GitHub made
-  no release attestation: `gh release verify v0.2.0` answers `no attestations for tag v0.2.0`,
-  and `gh release verify-asset` answers `no attestations found for tag v0.2.0`. Check the SBOM
+- **The GitHub Release itself.** v0.3.0 wasn't published as an immutable release, so GitHub made
+  no release attestation: `gh release verify v0.3.0` answers `no attestations for tag v0.3.0`,
+  and `gh release verify-asset` answers `no attestations found for tag v0.3.0`. Check the SBOM
   with `gh attestation verify` as above.
 - **The MCP Registry entry**, `io.github.workblock100/whoop-mcp`. It has no attestation of its
-  own; it points to the PyPI package `mcp-whoop` 0.2.0, whose files you check above.
+  own; it points to the PyPI package `mcp-whoop` 0.3.0, whose files you check above.
 
 PyPI's [PEP 740](https://peps.python.org/pep-0740/) attestation for each of the two PyPI files
 records that `release.yml` in this repository uploaded it with Trusted Publishing, from the `pypi`
 environment. PyPI serves it at
-`https://pypi.org/integrity/mcp-whoop/0.2.0/<file name>/provenance`. The commands above don't
+`https://pypi.org/integrity/mcp-whoop/0.3.0/<file name>/provenance`. The commands above don't
 read it.
 
 ## What the debug logs never contain
