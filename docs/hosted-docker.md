@@ -10,11 +10,11 @@ The image is built for `linux/amd64` and `linux/arm64`, so the same name works o
 
 This is an independent project, not affiliated with or endorsed by WHOOP, Inc.
 
-## When the image exists
+## Choose an image
 
-A workflow publishes the image when a version tag such as `v0.2.0` is pushed. Each release gets its version as a tag (`:0.2.0`) and moves `:latest` to it. Pre-releases get only their own tag.
+A version tag such as `v0.3.0` triggers an image build. Each stable release gets its version as a tag (`:0.3.0`) and moves `:latest` to it. Pre-releases get only their own tag.
 
-Until the first release with that workflow, `docker pull` fails with "not found" or "denied". Meanwhile, build the same image from a clone with `docker build -t whoop-mcp .` and use `whoop-mcp` wherever this page says `ghcr.io/workblock100/whoop-mcp:0.2.0`.
+To build the image yourself, check out the version you want and run `docker build -t whoop-mcp .` from the repository root. Use `whoop-mcp` in place of `ghcr.io/workblock100/whoop-mcp:0.3.0` below.
 
 A build from the same commit gets the same base image and the same Python packages: the Dockerfile pins `python:3.15-slim` by digest, and pip installs only wheels whose versions and SHA-256 hashes are in [`requirements-lock.txt`](../requirements-lock.txt), dependencies of dependencies included. Dependabot proposes new digests and versions as pull requests.
 
@@ -35,7 +35,7 @@ The server reads these environment variables:
 | `WHOOP_CLIENT_SECRET` | yes | Your WHOOP app's Client Secret |
 | `PUBLIC_URL` | yes | The public HTTPS address, no trailing slash: `https://whoop.example.com`. The server tells WHOOP to send you back to `PUBLIC_URL/auth/callback`, so it must match your app's redirect URL exactly. The server refuses an `http://` address unless its host is `localhost`, `127.0.0.1` or `[::1]` |
 | `MCP_SECRET` | yes | A random string of at least 24 characters, using only URL-safe characters. It protects `/auth` and, in the default path mode, becomes part of the connector URL. The server refuses one with fewer than 8 different characters, such as a typed placeholder |
-| `MCP_AUTH_MODE` | no | The steps below use `path`. When building from `main`, use `bearer` with a [compatible client](clients/claude-ai.md) to keep the key out of URL logs. Version 0.2.1 only supports path mode. |
+| `MCP_AUTH_MODE` | no | The steps below use `path`. On version 0.3.0 or later, use `bearer` with a [compatible client](clients/claude-ai.md) to keep the key out of URL logs. Version 0.2.1 only supports path mode. |
 | `TOKEN_STORE_PATH` | no | Where WHOOP tokens are saved. The image sets `/data/tokens.json`; keep it inside the volume. The server stops at start if it can't save a file in that folder |
 | `WHOOP_REFRESH_TOKEN` | no | A refresh token from an earlier sign-in, used only while the token file holds none, so a fresh volume can skip `/auth` |
 | `EXTRA_ALLOWED_HOSTS` | no | Other host names the connector URL is reached at, comma-separated, such as a second domain: `whoop.example.org,whoop-mcp.internal`. A name matches on any port; `name:8080` matches that port only. See [step 3](#3-put-it-behind-https) |
@@ -70,7 +70,7 @@ docker run -d --name whoop-mcp --restart unless-stopped \
   --env-file whoop-mcp.env \
   -v whoop-mcp-data:/data \
   -p 127.0.0.1:8080:8080 \
-  ghcr.io/workblock100/whoop-mcp:0.2.0
+  ghcr.io/workblock100/whoop-mcp:0.3.0
 ```
 
 - `-v whoop-mcp-data:/data` keeps the token file in a named volume, so WHOOP stays connected across restarts and upgrades. Mount a whole directory at `/data`, not the single `tokens.json` file: the server replaces the file atomically by writing a new one beside it.
@@ -124,7 +124,7 @@ Open `https://whoop.example.com/auth`, enter your `MCP_SECRET`, and approve acce
 
 ## 5. Add it in claude.ai
 
-If you built from source with `MCP_AUTH_MODE=bearer`, use `https://whoop.example.com/mcp` and follow the [API key instructions](clients/claude-ai.md). The steps below apply only to the default path mode.
+If you set `MCP_AUTH_MODE=bearer`, use `https://whoop.example.com/mcp` and follow the [API key instructions](clients/claude-ai.md). The steps below apply only to the default path mode.
 
 ```
 https://whoop.example.com/<MCP_SECRET>/mcp
