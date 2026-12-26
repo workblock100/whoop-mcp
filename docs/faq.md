@@ -74,7 +74,7 @@ The config folder is `~/.config/whoop-mcp` on macOS and Linux (or `$XDG_CONFIG_H
 
 WHOOP records are fetched for each request and returned to your client. They aren't cached or written to disk. There's no telemetry, and whoop-mcp makes no network calls except to WHOOP.
 
-In hosted mode, the tokens live in the file at `TOKEN_STORE_PATH` on your server, the Client ID and Secret come from that server's environment, and the connector URL works like a password.
+In hosted mode, the tokens live in the file at `TOKEN_STORE_PATH` on your server, the Client ID and Secret come from that server's environment, and `MCP_SECRET` is the password. The [connector guide](clients/claude-ai.md) explains the two ways to send it.
 
 More in the README's [Privacy and security](../README.md#privacy-and-security) section.
 

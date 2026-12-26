@@ -11,6 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
+from mcp.types import LATEST_PROTOCOL_VERSION
 from starlette.testclient import TestClient
 
 from whoop_mcp import hosted
@@ -90,6 +91,40 @@ class PublicUrlTests(SettingsTestCase):
                 self.assertEqual(redirect_uri, [f"{value}/auth/callback"])
 
 
+class ConnectorAuthSettingTests(SettingsTestCase):
+    def test_unsupported_or_blank_modes_never_enable_path_auth(self):
+        for value in ("", "none", "bearr"):
+            with self.subTest(value):
+                self.assertIn("MCP_AUTH_MODE", self.refusal(MCP_AUTH_MODE=value))
+
+    def test_bearer_keys_must_fit_a_single_header_value(self):
+        for suffix in (" invalid", ",second", "\nnext", "é"):
+            secret = self.settings["MCP_SECRET"] + suffix
+            with self.subTest(suffix=suffix):
+                message = self.refusal(MCP_AUTH_MODE="bearer", MCP_SECRET=secret)
+                self.assertIn("MCP_SECRET", message)
+                self.assertNotIn(secret, message)
+
+    def test_environment_selects_exactly_one_endpoint(self):
+        secret = self.settings["MCP_SECRET"]
+        for mode, path_status, header_status in (("path", 200, 404), (" Bearer ", 404, 401)):
+            with self.subTest(mode=mode), TestClient(
+                self.app_from(MCP_AUTH_MODE=mode), base_url=PUBLIC_URL, follow_redirects=False
+            ) as client:
+                headers = {"Accept": "application/json, text/event-stream"}
+                initialize = {
+                    "jsonrpc": "2.0", "id": 1, "method": "initialize",
+                    "params": {"protocolVersion": LATEST_PROTOCOL_VERSION, "capabilities": {},
+                               "clientInfo": {"name": "probe", "version": "1"}},
+                }
+                response = client.post(f"/{secret}/mcp", headers=headers, json=initialize)
+                self.assertEqual(response.status_code, path_status)
+                self.assertEqual(client.post("/mcp", headers=headers, json=initialize).status_code, header_status)
+                if header_status == 401:
+                    headers["Authorization"] = f"bearer {secret}"
+                    self.assertEqual(client.post("/mcp", headers=headers, json=initialize).status_code, 200)
+
+
 class ClientIpHeaderSettingTests(SettingsTestCase):
     def test_only_the_headers_known_proxies_set_are_accepted(self):
         for value in ("X-Real-IP", "Forwarded", "True-Client-IP", "Fly-Client-IP, CF-Connecting-IP"):
@@ -132,7 +167,7 @@ class AttemptLimitTests(unittest.TestCase):
         self.token_path = Path(self.enterContext(tempfile.TemporaryDirectory())) / "tokens.json"
         self.now = 1000.0
 
-    def start(self, client_ip_header=None, **limits):
+    def start(self, client_ip_header=None, auth_mode="path", **limits):
         self.limiter = hosted.AttemptLimiter(clock=lambda: self.now, **limits)
         app = hosted.build_app(
             client_id="test-client",
@@ -141,6 +176,7 @@ class AttemptLimitTests(unittest.TestCase):
             mcp_secret=SECRET,
             token_store_path=str(self.token_path),
             client_ip_header=client_ip_header,
+            auth_mode=auth_mode,
             limiter=self.limiter,
         )
         client = TestClient(app, base_url=PUBLIC_URL, follow_redirects=False)
@@ -152,6 +188,19 @@ class AttemptLimitTests(unittest.TestCase):
         self.assertEqual(reply.headers["retry-after"], str(seconds))
         self.assertIn("no-store", reply.headers["cache-control"])
         self.assertIn("Too many attempts at the connector secret", reply.text)
+
+    def test_rejected_bearer_keys_and_sign_in_share_the_limit(self):
+        client = self.start(auth_mode="bearer", limit=2)
+        # Discovery without a key is allowed to get a challenge without spending an attempt.
+        for _ in range(3):
+            self.assertEqual(client.post("/mcp").status_code, 401)
+        self.assertEqual(wrong_secret(client).status_code, 403)
+        self.assertEqual(client.get("/mcp", headers={"Authorization": "Bearer wrong"}).status_code, 401)
+        self.assert_blocked(client.post("/mcp", headers={"Authorization": f"Bearer {SECRET}"}), WINDOW)
+        self.assert_blocked(right_secret(client), WINDOW)
+        self.assertEqual(client.get("/health").json(), {"ok": True})
+        self.now += WINDOW
+        self.assertEqual(right_secret(client).status_code, 303)
 
     def test_the_limit_trips_spares_health_and_the_callback_and_lifts_after_the_window(self):
         client = self.start()

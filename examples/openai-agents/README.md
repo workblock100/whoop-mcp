@@ -37,12 +37,11 @@ Notes:
 
 The Responses API can use a remote MCP server directly: you add an `mcp` tool with the server's URL to the request, and OpenAI's servers list its tools and call them while they answer. OpenAI's guide describes servers on the public internet that speak Streamable HTTP or HTTP/SSE. Local `whoop-mcp` and `whoop-mcp demo` speak only stdio, so this needs a hosted mode deployment, which serves your real WHOOP account. There is no hosted demo.
 
-1. Deploy hosted mode with [docs/hosted-docker.md](../../docs/hosted-docker.md), or with Fly.io as in the [README](../../README.md#hosted-mode-claudeai-web-and-mobile), and connect WHOOP at `/auth`.
-2. Your connector URL is `https://YOUR-HOST/<MCP_SECRET>/mcp`, the same one claude.ai uses. Keep it and your API key in the environment, not in code:
+1. Build from `main` with `MCP_AUTH_MODE=bearer` and connect WHOOP at `/auth`. See [hosted setup](../../docs/hosted-render.md). The 0.2.1 release only supports secret paths.
+2. Set `OPENAI_API_KEY` and `WHOOP_MCP_KEY` privately in your environment. Use the server's `MCP_SECRET` as `WHOOP_MCP_KEY`. Keep WHOOP's OAuth tokens and Client Secret on the server. The endpoint URL contains no credentials.
 
    ```bash
-   export OPENAI_API_KEY=...
-   export WHOOP_MCP_URL='https://YOUR-HOST/<MCP_SECRET>/mcp'
+   export WHOOP_MCP_URL='https://YOUR-HOST/mcp'
    ```
 
 3. Send a request (`pip install openai`):
@@ -54,13 +53,15 @@ The Responses API can use a remote MCP server directly: you add an `mcp` tool wi
 
    client = OpenAI()  # reads OPENAI_API_KEY
    response = client.responses.create(
-       model="gpt-6.2-astra",  # the model OpenAI's MCP guide uses
+       model="gpt-6.3-astra",
+       store=False,
        tools=[
            {
                "type": "mcp",
                "server_label": "whoop",
                "server_description": "Read-only WHOOP data: recovery, sleep, strain and workouts.",
                "server_url": os.environ["WHOOP_MCP_URL"],
+               "authorization": os.environ["WHOOP_MCP_KEY"],
                "allowed_tools": ["get_weekly_summary"],
                "require_approval": "never",
            }
@@ -74,7 +75,7 @@ The response's output also holds an `mcp_list_tools` item with the tools OpenAI 
 
 Before you use it:
 
-- **The URL is the password.** Hosted mode's secret is part of the URL path, so every request hands it to OpenAI, and OpenAI's servers use it to reach your deployment. OpenAI's Agents SDK docs advise keeping tokens in authorization fields or headers rather than URLs, but hosted mode accepts only the secret path, so the `authorization` field can't take its place. Keep the URL out of code, logs and screenshots, and if it leaks, rotate `MCP_SECRET` as in [docs/hosted-docker.md](../../docs/hosted-docker.md#upgrade-rotate-remove).
+- **The connector key is a password.** The hosted tool sends it to OpenAI to use with your server. Pass the raw key in `authorization` on each request. Keep it out of URLs, logs and screenshots. Rotate `MCP_SECRET` if exposed.
 - **Your data goes to OpenAI.** Tool results enter the model's context. OpenAI's guide says responses created with `store=true` are logged for 30 days unless your organization has Zero Data Retention.
 - **Approvals.** By default the Responses API asks for your approval before each call to a remote MCP server. Every WHOOP MCP tool is read-only and the server is your own, so the example sets `require_approval` to `"never"`. Leave it out to approve each call with `mcp_approval_response` items, as OpenAI's guide shows.
 - **Tools.** `allowed_tools` imports only the tools you list. Remove it to give the model all of WHOOP MCP's tools.
@@ -94,6 +95,8 @@ agent = Agent(
                 "type": "mcp",
                 "server_label": "whoop",
                 "server_url": os.environ["WHOOP_MCP_URL"],
+                "authorization": os.environ["WHOOP_MCP_KEY"],
+                "allowed_tools": ["get_weekly_summary"],
                 "require_approval": "never",
             }
         )
@@ -101,7 +104,17 @@ agent = Agent(
 )
 ```
 
-To make the tool calls from your own process instead of OpenAI's servers, use `MCPServerStreamableHttp(params={"url": os.environ["WHOOP_MCP_URL"]})` in `mcp_servers`.
+For a direct connection from your own process, add this server to `mcp_servers`. Only this client needs to hold the connector key. Model inputs and tool outputs still go to the model provider.
+
+```python
+import os
+from agents.mcp import MCPServerStreamableHttp
+
+server = MCPServerStreamableHttp(params={
+    "url": os.environ["WHOOP_MCP_URL"],
+    "headers": {"Authorization": "Bearer " + os.environ["WHOOP_MCP_KEY"]},
+})
+```
 
 ## Sources
 

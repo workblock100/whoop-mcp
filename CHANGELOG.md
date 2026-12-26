@@ -7,6 +7,9 @@ All notable changes to this project are listed here. The format follows
 
 ### Added
 
+- Hosted servers built from source can set `MCP_AUTH_MODE=bearer` and accept an API key at
+  `/mcp`. This keeps the connector secret out of URL logs. Existing installations keep
+  the default secret path. See the [Render setup guide](docs/hosted-render.md).
 - The `weekly_check_in` MCP prompt compares the last 7 days with the last 28 and lists the
   week's workouts. It works in local, hosted and demo sessions.
 

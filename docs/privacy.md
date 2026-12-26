@@ -22,7 +22,7 @@ Your profile (name, email, user ID), body measurements (height, weight, max hear
 |---|---|---|
 | Local | WHOOP's API, read by whoop-mcp on your computer | Your MCP client, then its model provider |
 | [Demo](demo.md) | Made-up data built in memory; no WHOOP account, file or network is used ([`whoop_mcp/demo.py`](../whoop_mcp/demo.py)) | Your MCP client, then its model provider |
-| Hosted | WHOOP's API, read by your own server | The client holding your connector URL (for claude.ai, Anthropic's service), then its model provider |
+| Hosted | WHOOP's API, read by your own server | The client holding your connector key (for claude.ai, Anthropic's service), then its model provider |
 
 Nowhere else: the only HTTP client in whoop-mcp builds every URL from WHOOP's API address ([`whoop_mcp/client.py`](../whoop_mcp/client.py)).
 
@@ -67,4 +67,4 @@ whoop-mcp requests only these scopes ([`whoop_mcp/client.py`](../whoop_mcp/clien
 - `read:profile`, `read:body_measurement`, `read:cycles`, `read:sleep`, `read:recovery`, `read:workout`: reading the data under [What it reads](#what-it-reads).
 - `offline`: a refresh token, so access renews without signing in again.
 
-No write scope, and no tool that creates, changes or deletes anything in your WHOOP account; every tool is marked read-only ([`whoop_mcp/tools.py`](../whoop_mcp/tools.py) `READ_ONLY`). In hosted mode, anyone with the full connector URL can read the linked account's data; see [Security](security.md).
+No write scope, and no tool that creates, changes or deletes anything in your WHOOP account; every tool is marked read-only ([`whoop_mcp/tools.py`](../whoop_mcp/tools.py) `READ_ONLY`). In hosted mode, anyone with the connector key can read the linked account's data. The default mode includes that key in the URL. [Bearer mode](clients/claude-ai.md) sends it in a private header.

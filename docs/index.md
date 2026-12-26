@@ -11,7 +11,7 @@ People who wear a WHOOP and want to ask an AI assistant about their own numbers,
 ## How it runs
 
 - **On your computer (default).** Your MCP client starts `whoop-mcp` over stdio when it needs it. This works with Codex, Claude Code, Claude Desktop, Cursor and VS Code.
-- **Hosted, for claude.ai on the web and phone.** Those apps can't start local programs, so you deploy one Streamable HTTP server for one WHOOP account behind a secret URL.
+- **Hosted, for claude.ai on the web and phone.** Deploy one Streamable HTTP server per WHOOP account. Clients can supply the connector key in a header or use a private URL, depending on the server setting.
 
 It installs from PyPI as `mcp-whoop`, with [uv](https://docs.astral.sh/uv/):
 
@@ -35,6 +35,7 @@ Your WHOOP records go from WHOOP's API to the `whoop-mcp` process you run, then 
 | [Install](install.md) | Create a WHOOP developer app, sign in once, add the server to your client |
 | [Client guides](clients/README.md) | Step-by-step setup for Codex, Claude Code, Claude Desktop, Cursor, VS Code and claude.ai |
 | [Hosted mode with Docker](hosted-docker.md) | Run the published image behind HTTPS for claude.ai |
+| [Hosted mode on Render](hosted-render.md) | Build from source with persistent storage and an API key |
 | [Example questions](example-questions.md) | Questions to ask, grouped by theme, with the tool that usually answers each |
 | [Prompt cookbook](cookbook.md) | 20 questions with their tool calls and returned fields, and what the WHOOP API can't answer |
 | [Example output](example-output.md) | What `get_weekly_summary`, `get_trends` and `get_strain_vs_next_night` return, on made-up data |

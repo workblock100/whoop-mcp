@@ -1,8 +1,8 @@
 """Hosted mode: a Streamable HTTP server for claude.ai web and mobile custom connectors.
 
 Single-user deployment:
-- The MCP endpoint lives under a secret URL path (MCP_SECRET), so only someone
-  holding the full URL can call tools.
+- The MCP endpoint requires MCP_SECRET in a URL path (default) or a Bearer header.
+  Only one authentication method is active at a time.
 - WHOOP tokens are stored server-side and rotated automatically.
 - The instance owner starts WHOOP OAuth at /auth using the connector secret.
 - The MCP endpoint answers only requests addressed to PUBLIC_URL's host (or another host the
@@ -48,6 +48,8 @@ MIN_SECRET_LENGTH = 24
 # 8 different characters turn up in under 1 in 10**32 values of secrets.token_urlsafe(32)
 # (43 characters) and about 1 in 10**19 of `openssl rand -hex 32` (64 characters).
 MIN_SECRET_CHARACTERS = 8
+# RFC 6750 section 2.1. In particular, a comma joining duplicate headers is invalid.
+BEARER_TOKEN = re.compile(r"[A-Za-z0-9._~+/-]+=*")
 # An EXTRA_ALLOWED_HOSTS entry: a host name or IP address as a Host header carries it, with
 # an optional port.
 HOST_ENTRY = re.compile(r"(?:[a-z0-9._-]+|\[[0-9a-f:.]+\])(?::[0-9]+)?")
@@ -193,8 +195,8 @@ class AttemptLimiter:
         left = ends - self.clock()
         return math.ceil(left) if attempts >= self.limit and left > 0 else 0
 
-    def record(self, address: str) -> bool:
-        """Count an attempt from `address`; True if it was the last one its window allows."""
+    def record(self, address: str) -> None:
+        """Count an attempt and warn once when the address reaches its limit."""
         now = self.clock()
         ends, attempts = self.windows.get(address, (0.0, 0))
         if ends <= now:
@@ -206,7 +208,13 @@ class AttemptLimiter:
                 del self.windows[first]
             ends, attempts = now + self.window, 0
         self.windows[address] = (ends, attempts + 1)
-        return attempts + 1 == self.limit
+        if attempts + 1 == self.limit:
+            log.logger.warning(
+                "limit: %d attempts at the connector secret from one address; it gets 429 for "
+                "the rest of its %d-minute window",
+                self.limit,
+                math.ceil(self.window / 60),
+            )
 
 
 def _address_key(text: str) -> str | None:
@@ -249,10 +257,10 @@ class _LimitAttempts:
     """Answers 429 to a client address that has used up its attempts at the connector secret."""
 
     def __init__(
-        self, app: ASGIApp, mcp_secret: str, limiter: AttemptLimiter, header: str | None
+        self, app: ASGIApp, path_secret: str | None, limiter: AttemptLimiter, header: str | None
     ) -> None:
         self.app = app
-        self.secret = mcp_secret.encode()
+        self.secret = path_secret.encode() if path_secret else None
         self.limiter = limiter
         self.header = header
 
@@ -260,6 +268,9 @@ class _LimitAttempts:
         path: str = scope["path"]
         if path == "/auth":
             return scope["method"] == "POST"
+        if self.secret is None:
+            # The bearer endpoint counts rejected keys after the origin check.
+            return False
         first = path[1:].split("/", 1)[0]
         return len(first) >= MIN_SECRET_LENGTH and not secrets.compare_digest(
             first.encode("utf-8", "replace"), self.secret
@@ -283,13 +294,8 @@ class _LimitAttempts:
             return
         # Counted before the request is handled, with no await in between, so requests sent all
         # at once can't each pass the check before any of them is counted.
-        if self.is_attempt(scope) and self.limiter.record(address):
-            log.logger.warning(
-                "limit: %d attempts at the connector secret from one address; it gets 429 for "
-                "the rest of its %d-minute window",
-                self.limiter.limit,
-                math.ceil(self.limiter.window / 60),
-            )
+        if self.is_attempt(scope):
+            self.limiter.record(address)
         await self.app(scope, receive, send)
 
 
@@ -326,6 +332,36 @@ class _CheckOrigin:
         await self.app(scope, receive, send)
 
 
+class _BearerMCP:
+    """Require a single connector key on each request, including existing MCP sessions."""
+
+    def __init__(
+        self, app: ASGIApp, secret: str, limiter: AttemptLimiter, header: str | None
+    ) -> None:
+        self.app = app
+        self.secret = secret.encode("ascii")
+        self.limiter = limiter
+        self.header = header
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        values = [v for k, v in scope["headers"] if k == b"authorization"]
+        if len(values) == 1:
+            scheme, _, key = values[0].partition(b" ")
+            if scheme.lower() == b"bearer" and secrets.compare_digest(key.lstrip(b" "), self.secret):
+                # The SDK and WHOOP have no use for the connector key.
+                headers = [(k, v) for k, v in scope["headers"] if k != b"authorization"]
+                await self.app({**scope, "headers": headers}, receive, send)
+                return
+        if values:  # A client may first ask for a challenge without sending credentials.
+            self.limiter.record(client_address(scope, self.header))
+        response = PlainTextResponse(
+            "A valid connector key is required.",
+            status_code=401,
+            headers={**SETUP_HEADERS, "WWW-Authenticate": 'Bearer realm="whoop-mcp"'},
+        )
+        await response(scope, receive, send)
+
+
 def _without_origin(app: ASGIApp) -> ASGIApp:
     """Hide the Origin header from the MCP SDK's request check, leaving its Host check on.
 
@@ -340,6 +376,13 @@ def _without_origin(app: ASGIApp) -> ASGIApp:
     return handle
 
 
+def _check_auth_mode(mode: str, secret: str) -> None:
+    if mode not in ("path", "bearer"):
+        raise ValueError("MCP_AUTH_MODE must be path or bearer.")
+    if mode == "bearer" and not BEARER_TOKEN.fullmatch(secret):
+        raise ValueError("MCP_SECRET must be a valid bearer token. Generate it with secrets.token_urlsafe(32).")
+
+
 def build_app(
     client_id: str,
     client_secret: str,
@@ -351,7 +394,9 @@ def build_app(
     client_ip_header: str | None = None,
     limiter: AttemptLimiter | None = None,
     extra_origins: Sequence[str] = (),
+    auth_mode: str = "path",
 ) -> Starlette:
+    _check_auth_mode(auth_mode, mcp_secret)
     if not mcp_secret or "{" in mcp_secret or "}" in mcp_secret:
         # Starlette reads {name} in a route path as a parameter, which would turn that part
         # of the secret path into a wildcard.
@@ -484,7 +529,14 @@ def build_app(
     async def health(_request: Request) -> JSONResponse:
         return JSONResponse({"ok": True})
 
-    mcp_app = http_app(mcp, transport_security)
+    mcp_app = _without_origin(http_app(mcp, transport_security))
+    attempts = limiter or AttemptLimiter()
+    if auth_mode == "bearer":
+        endpoint: Route | Mount = Route(
+            "/mcp", _BearerMCP(mcp_app, mcp_secret, attempts, client_ip_header)
+        )
+    else:
+        endpoint = Mount(f"/{mcp_secret}", app=mcp_app)
 
     @contextlib.asynccontextmanager
     async def lifespan(_app: Starlette) -> AsyncIterator[None]:
@@ -502,13 +554,13 @@ def build_app(
             Route("/auth", auth_start, methods=["POST"]),
             Route("/auth/callback", auth_callback),
             Route("/health", health),
-            Mount(f"/{mcp_secret}", app=_without_origin(mcp_app)),
+            endpoint,
         ],
         middleware=[
             Middleware(
                 _LimitAttempts,
-                mcp_secret=mcp_secret,
-                limiter=limiter or AttemptLimiter(),
+                path_secret=mcp_secret if auth_mode == "path" else None,
+                limiter=attempts,
                 header=client_ip_header,
             ),
             Middleware(_CheckOrigin, allowed=origins),
@@ -553,6 +605,11 @@ def app_from_env() -> Starlette:
     client_secret = setting("WHOOP_CLIENT_SECRET")
     public_url = setting("PUBLIC_URL").rstrip("/")
     mcp_secret = setting("MCP_SECRET")
+    auth_mode = os.environ.get("MCP_AUTH_MODE", "path").strip().lower()
+    try:
+        _check_auth_mode(auth_mode, mcp_secret)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
 
     if not client_id or not client_secret:
         raise SystemExit("WHOOP_CLIENT_ID and WHOOP_CLIENT_SECRET are required.")
@@ -630,6 +687,7 @@ def app_from_env() -> Starlette:
         extra_hosts=extra_hosts,
         client_ip_header=client_ip_header or None,
         extra_origins=extra_origins,
+        auth_mode=auth_mode,
     )
 
 

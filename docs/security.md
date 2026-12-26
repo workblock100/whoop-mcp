@@ -31,8 +31,10 @@ status.
 
 ## Which requests a hosted server answers
 
-Besides the connector secret in the path, a [hosted server](hosted-docker.md) checks two headers,
-so that a web page in someone's browser can't use the server (DNS rebinding):
+A [hosted server](hosted-docker.md) checks the connector key in the path by default. With
+`MCP_AUTH_MODE=bearer` it requires a single `Authorization: Bearer` header on every MCP
+request, even with a session ID. Both modes check two additional headers to guard against
+DNS rebinding.
 
 - **`Host`.** The connector URL answers only `PUBLIC_URL`'s host, on any port, or a name in
   `EXTRA_ALLOWED_HOSTS`. Anything else gets `421 Invalid Host header`.
@@ -175,7 +177,7 @@ The logs never contain:
 - WHOOP access or refresh tokens, including `WHOOP_REFRESH_TOKEN`
 - the WHOOP Client Secret
 - OAuth authorization codes or the OAuth `state`
-- the hosted connector secret (`MCP_SECRET`), which is also the secret part of the connector URL
+- the hosted connector secret (`MCP_SECRET`), sent in the path or a Bearer header
 - `Authorization` headers
 - the records WHOOP returns: recovery, sleep, workouts, profile and the rest
 

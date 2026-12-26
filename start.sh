@@ -7,7 +7,7 @@
 #   2. The redirect URL on https://developer-dashboard.whoop.com (manual)
 #      → must be: <new URL>/auth/callback
 #   3. The custom connector URL in claude.ai → Customize → Connectors → Whoop
-#      → must be: <new URL>/<MCP_SECRET>/mcp
+#      → <new URL>/mcp in bearer mode or <new URL>/<MCP_SECRET>/mcp in path mode
 #
 # The server listens on 127.0.0.1 only: cloudflared, on this machine, is all that needs to
 # reach it. It counts attempts at the connector secret per visitor address, which the tunnel
@@ -86,4 +86,5 @@ echo
 echo "== ready =="
 echo "Tunnel:    $URL"
 echo "Auth flow: $URL/auth"
-echo "Connector URL format: $URL/<MCP_SECRET>/mcp"
+echo "MCP_AUTH_MODE=bearer: $URL/mcp (send MCP_SECRET as a Bearer API key)"
+echo "Path mode only (default) — Connector URL format: $URL/<MCP_SECRET>/mcp"

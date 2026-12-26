@@ -30,10 +30,11 @@ The latest release and `main` receive security fixes.
   when the redirect URL says `localhost`, so another program can't catch a browser that tries IPv6
   first. It accepts only the reply that carries this sign-in's OAuth `state` (other requests get an
   error page and it keeps waiting), then stops listening.
-- **Hosted mode** mounts the MCP endpoint under a long random path (`MCP_SECRET`, at least 24
-  characters) and requires the same secret to start OAuth. The OAuth `state` is tied to the browser that
-  entered the secret by a short-lived cookie. Anyone holding the full connector URL can read the linked
-  account's data, so treat it as a password and rotate it if exposed.
+- **Hosted mode** requires a random `MCP_SECRET` of at least 24 characters. The default sends it in
+  the URL path. Set `MCP_AUTH_MODE=bearer` on `main` to send it in the Authorization header and keep it
+  out of URL logs. Only one mode works at a time. The same key starts OAuth, and a short-lived cookie
+  ties the OAuth state to the browser that entered the key. Anyone holding the key can read the
+  linked account's data. Rotate it on exposure or when switching away from a logged path.
 - **Untrusted text.** Tool results are WHOOP JSON passed through unchanged. Free-text fields (for
   example a workout's sport name or your profile name) come from WHOOP and are returned as data, not
   instructions.

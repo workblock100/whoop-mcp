@@ -75,7 +75,11 @@ With real data:
 
 ## Connect to a hosted server
 
-A [hosted server](../README.md#hosted-mode-claudeai-web-and-mobile) speaks Streamable HTTP at `https://YOUR-HOST/<MCP_SECRET>/mcp`. Anyone holding that URL can read the account's data. Read it into a shell variable rather than typing it into the command, where it would stay in your shell history (bash and zsh):
+For **bearer mode**, including [Render](hosted-render.md), use `https://YOUR-HOST/mcp` and a private `Authorization: Bearer` header. Never paste the key into a URL. If your client cannot keep the header private, follow the [Claude setup](clients/claude-ai.md).
+
+### Path mode only
+
+With the default path mode, a [hosted server](../README.md#hosted-mode-claudeai-web-and-mobile) speaks Streamable HTTP at `https://YOUR-HOST/<MCP_SECRET>/mcp`. Anyone holding that URL can read the account's data. Read it into a shell variable rather than typing it into the command, where it would stay in your shell history (bash and zsh):
 
 ```bash
 read -rs WHOOP_MCP_URL    # paste the connector URL, then press Enter
@@ -103,7 +107,7 @@ npx @modelcontextprotocol/inspector --cli --method tools/call \
   uvx mcp-whoop demo
 ```
 
-`--tool-arg` follows the tool's input schema: `days=30` is sent as the number 30, and a string argument such as `workout_id` is sent as typed. For a hosted server, put `--server-url "$WHOOP_MCP_URL" --transport http` in place of `--` and the server command.
+`--tool-arg` follows the tool's input schema: `days=30` is sent as the number 30, and a string argument such as `workout_id` is sent as typed. For a hosted server in path mode only, put `--server-url "$WHOOP_MCP_URL" --transport http` in place of `--` and the server command.
 
 | Tool | Sample arguments | Notes |
 |---|---|---|
