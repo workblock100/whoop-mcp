@@ -64,6 +64,7 @@ nav:
       - VS Code: clients/vscode.md
       - claude.ai (hosted): clients/claude-ai.md
       - Hosted mode with Docker: hosted-docker.md
+      - Hosted mode on Render: hosted-render.md
       - GitHub Codespaces: codespaces.md
   - Using it:
       - Example questions: example-questions.md

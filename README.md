@@ -254,7 +254,11 @@ See [SECURITY.md](SECURITY.md) to report a vulnerability.
 
 ## Hosted mode (claude.ai web and mobile)
 
-claude.ai's web and mobile apps can't launch local programs, so they need an HTTPS server. Hosted mode runs one server for one WHOOP account behind a secret URL.
+Hosted mode runs one HTTPS server for one WHOOP account. For a new deployment, follow
+the [Render guide](docs/hosted-render.md) to send the connector key in a header with
+`MCP_AUTH_MODE=bearer`. This keeps the key out of request paths. Build from `main` for this option.
+
+The Docker and Fly.io steps below use the default `path` mode. Use it only where request paths stay private.
 
 1. Create a WHOOP app as above, with redirect URL `https://YOUR-HOST/auth/callback`.
 2. Deploy it. [docs/hosted-docker.md](docs/hosted-docker.md) runs the published Docker image (from the first release on) behind HTTPS. Or use Fly.io (`fly.toml` included; check [Fly.io pricing](https://fly.io/pricing/) first):

@@ -9,7 +9,7 @@ whoop-mcp is an independent project, not affiliated with or endorsed by WHOOP, I
 One set of read-only MCP tools, registered by `register_tools` in [`whoop_mcp/tools.py`](../whoop_mcp/tools.py), runs in two modes:
 
 - **Local mode.** An MCP client (Codex, Claude Code, Claude Desktop, Cursor, VS Code) launches `whoop-mcp` and speaks MCP over stdio. The user signs in once with `whoop-mcp auth`.
-- **Hosted mode.** [`whoop_mcp/hosted.py`](../whoop_mcp/hosted.py) serves the same tools over Streamable HTTP under a secret URL path, for clients that cannot launch programs (claude.ai web and mobile). The owner signs in once at `/auth`.
+- **Hosted mode.** [`whoop_mcp/hosted.py`](../whoop_mcp/hosted.py) serves the same tools over Streamable HTTP with a connector key, for clients that cannot launch programs (claude.ai web and mobile). The owner signs in once at `/auth`.
 
 Both modes call WHOOP's v2 API through the same `WhoopClient`, with the user's own WHOOP developer app. Apart from the transport, they differ only in how the user signs in and where the tokens are kept.
 
@@ -75,7 +75,7 @@ sequenceDiagram
     F-->>C: tool result (structuredContent)
 ```
 
-1. **Startup.** In local mode, `cmd_serve` gets the app credentials from `load_credentials()`, builds `Server("whoop", **server_kwargs(INSTRUCTIONS))` from `_sdk.py`, calls `register_tools(mcp, whoop)`, `register_prompts(mcp)` and `register_resources(mcp)`, and runs `mcp.run(transport="stdio")`. The client can list tools and fetch the weekly prompt and glossary without credentials. Calling a WHOOP tool without credentials gives a hint to run `whoop-mcp auth` (`StdioLaunchTests` checks this). In hosted mode, `build_app` does the same with `http_app(mcp, transport_security)` mounted at `/{MCP_SECRET}`, so the endpoint is `/<MCP_SECRET>/mcp`. Demo mode calls `register_prompts(mcp, demo=True)` so the title and instructions identify the sample data.
+1. **Startup.** In local mode, `cmd_serve` gets the app credentials from `load_credentials()`, builds `Server("whoop", **server_kwargs(INSTRUCTIONS))` from `_sdk.py`, calls `register_tools(mcp, whoop)`, `register_prompts(mcp)` and `register_resources(mcp)`, and runs `mcp.run(transport="stdio")`. The client can list tools and fetch the weekly prompt and glossary without credentials. Calling a WHOOP tool without credentials gives a hint to run `whoop-mcp auth` (`StdioLaunchTests` checks this). In hosted mode, `build_app` does the same with `http_app(mcp, transport_security)` behind the configured authentication method. Demo mode calls `register_prompts(mcp, demo=True)` so the title and instructions identify the sample data.
 2. **Dispatch.** FastMCP builds each tool's input schema from the function signature and uses the docstring as its description, then awaits the function. Every tool closes over the one `WhoopClient`.
 3. **Three shapes of tool.**
    - *Single record:* `get_profile`, `get_body_measurements`, `get_recovery_for_cycle`, `get_workout`, `get_sleep` and `get_cycle` call `whoop.request(path)` and return WHOOP's JSON unchanged.
@@ -149,7 +149,8 @@ One deployment serves one WHOOP account. `build_app` in [`hosted.py`](../whoop_m
 | `POST /auth` | `auth_start` | Checks the secret, starts WHOOP OAuth |
 | `GET /auth/callback` | `auth_callback` | Checks `state`, exchanges the code |
 | `GET /health` | `health` | `{"ok": true}` |
-| `/<MCP_SECRET>/...` | `mcp.streamable_http_app()` | The MCP endpoint, `/<MCP_SECRET>/mcp` |
+| `/<MCP_SECRET>/mcp` | `Mount` | Default path mode only |
+| `/mcp` | `_BearerMCP` | Bearer mode only. Requires an API key on every request |
 
 ```mermaid
 sequenceDiagram
@@ -176,14 +177,14 @@ sequenceDiagram
     WO-->>W: tokens
     W->>W: write TOKEN_STORE_PATH with owner-only permissions
     H-->>O: Connected page
-    C->>H: POST to the secret path, MCP over Streamable HTTP
+    C->>H: POST with connector key, MCP over Streamable HTTP
     H->>W: tool calls, as in the request path
 ```
 
-- **Settings.** `app_from_env` reads the environment (and a `.env` file through `load_dotenv`). It exits unless `WHOOP_CLIENT_ID`, `WHOOP_CLIENT_SECRET` and `PUBLIC_URL` (an `https://` address, or `http://` only for `localhost`, `127.0.0.1` or `[::1]`) are set and `MCP_SECRET` is at least 24 characters, with no `{` or `}` and at least 8 different characters (`MIN_SECRET_CHARACTERS`). `TOKEN_STORE_PATH` defaults to `./tokens.json`; the Dockerfile and `fly.toml` set `/data/tokens.json` on a volume (the image runs as the user `whoop`, and `docker-entrypoint.sh` gives it `/data` before dropping root), and `_check_token_store` exits at start if a token file can't be written there. `WHOOP_REFRESH_TOKEN` is optional and only used while the token file has no refresh token. `EXTRA_ALLOWED_HOSTS` is optional: host names, separated by commas, that the MCP endpoint accepts besides `PUBLIC_URL`'s. `EXTRA_ALLOWED_ORIGINS` is optional too: origins, separated by commas, accepted in an `Origin` header besides `PUBLIC_URL`'s and `https://claude.ai`. `WHOOP_MCP_LOG` turns on the diagnostic logs (`log.py`). `CLIENT_IP_HEADER` names the header a proxy puts the client's address in (`Fly-Client-IP` by default on Fly.io); the guess limiter counts failed `POST /auth` attempts and wrong secret paths per address and answers 429 after too many. `run_hosted` reads `HOST` (default `0.0.0.0`) and `PORT` (default `8080`).
-- **Access control.** The secret path is the only gate on the MCP endpoint. Starting OAuth needs the same secret, compared with `secrets.compare_digest`.
+- **Settings.** `app_from_env` reads the environment (and a `.env` file through `load_dotenv`). It exits unless `WHOOP_CLIENT_ID`, `WHOOP_CLIENT_SECRET` and `PUBLIC_URL` (an `https://` address, or `http://` only for `localhost`, `127.0.0.1` or `[::1]`) are set and `MCP_SECRET` is at least 24 characters, with no `{` or `}` and at least 8 different characters (`MIN_SECRET_CHARACTERS`). `TOKEN_STORE_PATH` defaults to `./tokens.json`; the Dockerfile and `fly.toml` set `/data/tokens.json` on a volume (the image runs as the user `whoop`, and `docker-entrypoint.sh` gives it `/data` before dropping root), and `_check_token_store` exits at start if a token file can't be written there. `WHOOP_REFRESH_TOKEN` is optional and only used while the token file has no refresh token. `EXTRA_ALLOWED_HOSTS` is optional: host names, separated by commas, that the MCP endpoint accepts besides `PUBLIC_URL`'s. `EXTRA_ALLOWED_ORIGINS` is optional too: origins, separated by commas, accepted in an `Origin` header besides `PUBLIC_URL`'s and `https://claude.ai`. `WHOOP_MCP_LOG` turns on the diagnostic logs (`log.py`). `CLIENT_IP_HEADER` names the header a proxy puts the client's address in (`Fly-Client-IP` by default on Fly.io); the guess limiter counts `POST /auth` submissions and incorrect connector keys per address and answers 429 after too many. `run_hosted` reads `HOST` (default `0.0.0.0`) and `PORT` (default `8080`).
+- **Access control.** `MCP_AUTH_MODE` selects either the original secret path (`path`) or `/mcp` with a single `Authorization: Bearer` header (`bearer`). The latter checks the key with `secrets.compare_digest` before each request and strips the header before dispatch to the SDK. Starting OAuth needs the same secret in the form. Both modes share the host and origin checks.
 - **OAuth state.** `oauth_states` is a dict inside `build_app`: single use, 10 minutes (`OAUTH_STATE_TTL = 600`), in memory. `auth_start` also sets the state in an HttpOnly cookie (`__Host-whoop_mcp_oauth_state` when `PUBLIC_URL` is https), and the callback needs the same state in that cookie, so the sign-in finishes only in the browser that entered the secret. A restart between `/auth` and the callback, or a second instance, makes the callback fail with 400.
-- **Hardening.** Every setup response sends the `SETUP_HEADERS`: `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff` and `X-Frame-Options: DENY`; the page with the form sends `Referrer-Policy: same-origin` instead, since under `no-referrer` browsers post the form with `Origin: null`. uvicorn runs with `access_log=False`; with it on, each MCP request line would include the secret path. `TransportSecuritySettings` turns on the SDK's DNS-rebinding check on the MCP endpoint, allowing only `PUBLIC_URL`'s host and `EXTRA_ALLOWED_HOSTS` (`host_patterns`), so a request for another host gets 421. `_CheckOrigin` answers 403 to a request on any path but `/health` and `/auth/callback` whose `Origin` header isn't `PUBLIC_URL`'s origin, `https://claude.ai` (`CLAUDE_ORIGINS`) or an `EXTRA_ALLOWED_ORIGINS` entry, as the MCP spec's Streamable HTTP transport requires; a request without one passes. `_without_origin` then hides `Origin` from the SDK's own check, so it is checked in one place. The lifespan closes the `WhoopClient` on shutdown.
+- **Hardening.** Every setup response sends the `SETUP_HEADERS`: `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff` and `X-Frame-Options: DENY`; the page with the form sends `Referrer-Policy: same-origin` instead, since under `no-referrer` browsers post the form with `Origin: null`. uvicorn runs with `access_log=False` to avoid logging secret paths and OAuth callbacks. `TransportSecuritySettings` turns on the SDK's DNS-rebinding check on the MCP endpoint, allowing only `PUBLIC_URL`'s host and `EXTRA_ALLOWED_HOSTS` (`host_patterns`), so a request for another host gets 421. `_CheckOrigin` answers 403 to a request on any path but `/health` and `/auth/callback` whose `Origin` header isn't `PUBLIC_URL`'s origin, `https://claude.ai` (`CLAUDE_ORIGINS`) or an `EXTRA_ALLOWED_ORIGINS` entry, as the MCP spec's Streamable HTTP transport requires; a request without one passes. `_without_origin` then hides `Origin` from the SDK's own check, so it is checked in one place. The lifespan closes the `WhoopClient` on shutdown.
 
 ## Where secrets live
 
@@ -191,7 +192,7 @@ sequenceDiagram
 |---|---|---|
 | WHOOP app Client ID and Secret | `WHOOP_CLIENT_ID` and `WHOOP_CLIENT_SECRET` if both are set (blank or an unfilled `${...}` counts as unset, see `_env_setting`), else `credentials.json` in `config_dir()` | Environment only. Never written to disk. |
 | Access and refresh tokens | `token_path()`: `TOKEN_STORE_PATH`, else `tokens.json` in `config_dir()` | `TOKEN_STORE_PATH`, default `./tokens.json` |
-| Connector secret | none | `MCP_SECRET` in the environment, and part of every connector URL |
+| Connector secret | none | `MCP_SECRET` in the environment and either the Authorization header or the path |
 | Bootstrap refresh token | none | `WHOOP_REFRESH_TOKEN`, optional |
 | OAuth `state` | a local variable in `cmd_auth` | `oauth_states` in memory, and a cookie in the owner's browser, 10 minutes |
 

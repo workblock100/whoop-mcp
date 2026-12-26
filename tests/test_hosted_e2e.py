@@ -280,9 +280,13 @@ class HostedTestCase(unittest.TestCase):
         # Registered before any TestClient, so it runs after their shutdown and sees its logs.
         self.addCleanup(self.assert_nothing_leaked)
 
-    def start(self, bootstrap_refresh_token=None, raise_server_exceptions=True, extra_hosts=(),
-              extra_origins=()):
-        """Build the hosted app with WHOOP faked and return a running TestClient for it."""
+    def start(self, **kwargs):
+        """Keep this instance running until test cleanup."""
+        return self.enterContext(self.new_client(**kwargs))
+
+    def new_client(self, bootstrap_refresh_token=None, raise_server_exceptions=True, extra_hosts=(),
+                   extra_origins=(), auth_mode="path"):
+        """Build a fresh hosted app with the same token path and fake WHOOP backend."""
         real_async_client = httpx.AsyncClient
 
         def whoop_http(*args, **kwargs):
@@ -299,6 +303,7 @@ class HostedTestCase(unittest.TestCase):
                 bootstrap_refresh_token=bootstrap_refresh_token,
                 extra_hosts=extra_hosts,
                 extra_origins=extra_origins,
+                auth_mode=auth_mode,
             )
         self.assertTrue(factory.called, "the WHOOP HTTP client was not created with the fake")
         client = TestClient(
@@ -308,7 +313,7 @@ class HostedTestCase(unittest.TestCase):
             raise_server_exceptions=raise_server_exceptions,
         )
         client.event_hooks = {"request": [], "response": [self.responses.append]}
-        return self.enterContext(client)
+        return client
 
     def begin_sign_in(self, client):
         """Submit the connector secret at /auth and return the OAuth state from the redirect."""
@@ -671,6 +676,29 @@ class StreamableHttpTests(HostedTestCase):
         self.assertEqual([f["refresh_token"] for f in self.fake.grants("refresh_token")], [first["refresh_token"]])
         stored = self.stored_tokens()
         self.assertEqual((stored["access_token"], stored["refresh_token"]), (renewed, self.fake.refresh_issued[1]))
+
+    def test_sign_in_survives_restart_with_the_rotated_token_on_disk(self):
+        # Each access token expires inside the safety margin, so neither app can
+        # answer from a cached access token. Neither gets a bootstrap token.
+        self.fake.expires_in = 30
+        with self.new_client() as client:
+            first = self.sign_in(client)["refresh_token"]
+            profile = self.mcp_session(client).call_tool("get_profile")
+            self.assertEqual(profile["structuredContent"], PROFILE)
+
+        rotated = self.stored_tokens()["refresh_token"]
+        self.assertNotEqual(rotated, first)
+        self.assertEqual(self.fake.valid_refresh, {rotated})
+
+        # The first app has shut down. A new MCP session must work without /auth.
+        with self.new_client() as restarted:
+            profile = self.mcp_session(restarted).call_tool("get_profile")
+            self.assertEqual(profile["structuredContent"], PROFILE)
+
+        self.assertEqual(len(self.fake.grants("authorization_code")), 1)
+        refreshes = self.fake.grants("refresh_token")
+        self.assertEqual([form["refresh_token"] for form in refreshes], [first, rotated])
+        self.assertEqual(self.stored_tokens()["refresh_token"], self.fake.refresh_issued[2])
 
     def test_bootstrap_refresh_token_is_replaced_by_the_rotated_one_after_a_restart(self):
         self.fake.expires_in = 30  # every call refreshes, as above

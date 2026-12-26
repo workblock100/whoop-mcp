@@ -419,6 +419,8 @@ It prints one of these messages and stops:
 | Message | Fix |
 |---|---|
 | `WHOOP_CLIENT_ID and WHOOP_CLIENT_SECRET are required.` | Set both, for example with `fly secrets set`. |
+| `MCP_AUTH_MODE must be path or bearer.` | Set exactly `bearer` or `path`. Leaving the variable unset selects `path`. |
+| `MCP_SECRET must be a valid bearer token.` | Generate a fresh connector key with `python3 -c "import secrets; print(secrets.token_urlsafe(32))"` and update Claude. |
 | `PUBLIC_URL is required (your deployed https URL, no trailing slash).` | Set `PUBLIC_URL` to the address people reach, such as `https://whoop-mcp-yourname.fly.dev`. |
 | `PUBLIC_URL must start with https://, got '<url>'. Over http the connector secret and WHOOP's sign-in code would cross the network unencrypted; http:// is accepted only for localhost, 127.0.0.1 or [::1], for local development.` | Use the `https://` address people reach. Plain `http://` works only for a server on your own machine. To try hosted mode from a laptop, `start.sh` gives you an `https://` tunnel address. |
 | `MCP_SECRET must be set to a long random string (>=24 chars). Generate with: python -c "import secrets; print(secrets.token_urlsafe(32))"` | Generate one with that command and set it. |
@@ -452,10 +454,10 @@ It prints one of these messages and stops:
 
 ### claude.ai can't connect, or shows no tools
 
-1. **Check the URL.** It must be `https://YOUR-HOST/<MCP_SECRET>/mcp`, with your real secret and `/mcp` at the end. A wrong secret or a missing `/mcp` gets a 404, and after 20 tries in 15 minutes a 429: see [Too many attempts](#too-many-attempts).
+1. **Check the URL.** Use `https://YOUR-HOST/mcp` in bearer mode or `https://YOUR-HOST/<MCP_SECRET>/mcp` in path mode. A 404 can mean the server is running a different mode. Check deployed settings before entering a secret.
 2. **Check the server is up:** `https://YOUR-HOST/health` should return `{"ok":true}`.
 3. **HTTPS on port 443.** Anthropic's docs say claude.ai only reaches servers on the public internet over HTTPS on port 443.
-4. **Sign-in method.** When adding the connector, choose **No sign-in**. The secret in the URL is what protects it.
+4. **Sign-in method.** In bearer mode choose **API key** and **Authorization: Bearer**, then enter only `MCP_SECRET`. A missing or incorrect key gives a 401. In path mode choose **No sign-in**.
 5. **Turn it on in the chat:** **+**, **Connectors**, then the WHOOP connector.
 6. **Plan limits:** on Team and Enterprise plans only Owners and Primary Owners can add custom connectors. See the [claude.ai guide](clients/claude-ai.md).
 
@@ -463,7 +465,7 @@ It prints one of these messages and stops:
 
 ### "Too many attempts at the connector secret from your address. Try again in `<n>` minutes."
 
-**Cause:** 20 attempts at the connector secret came from your address within 15 minutes. Each secret entered at `/auth` counts, and so does each request to a connector URL with a wrong secret, such as each time claude.ai tries a connector saved with a mistyped URL. Until the 15 minutes are up, the server answers that address `429` on every path but `/health` and `/auth/callback`, the right connector URL included. With `WHOOP_MCP_LOG=info` the server's log says when an address reaches the limit, without naming it.
+**Cause:** 20 attempts at the connector secret came from your address within 15 minutes. Each secret entered at `/auth` counts. Incorrect keys sent in the configured path or header also count. Until the 15 minutes are up, the server answers that address `429` on every path but `/health` and `/auth/callback`, the right connector URL included. With `WHOOP_MCP_LOG=info` the server's log says when an address reaches the limit, without naming it.
 
 If you are locked out though only someone else was guessing, the server counts every request against its proxy's address: it is behind a proxy and doesn't know which header holds the client's address.
 
@@ -489,7 +491,7 @@ The tunnel's address changes every time it restarts. `start.sh` updates `PUBLIC_
 
 ### The connector URL leaked
 
-Anyone holding the full URL can read the linked account's data. Set a new `MCP_SECRET`, redeploy, then remove the connector in claude.ai and add it again with the new URL.
+In path mode the full URL exposes the key. In bearer mode the key is sent separately. If the key leaked, replace `MCP_SECRET`, redeploy and update the credential in Claude. See the [connector guide](clients/claude-ai.md).
 
 ## Turn on debug logs
 
@@ -524,7 +526,7 @@ Open a [setup question or bug report](https://github.com/workblock100/whoop-mcp/
 - **A [debug log](#turn-on-debug-logs)**, if you have one. Look it over first: it holds tool arguments and record ids.
 - **The output of `whoop-mcp doctor --json`.** It holds no secrets and none of your WHOOP data: the whoop-mcp and Python versions, your platform, the config folder path (which may show your username), whether credentials and tokens were found (never their values), whether `auth` could listen for WHOOP's reply, which read scopes and whether a refresh token are missing from your sign-in, and whether a test call to WHOOP worked, with the error if it didn't. With uvx, run `uvx mcp-whoop doctor --json`. For a hosted server in Docker, run `docker exec <container> python -m whoop_mcp doctor --json`, since the image has no `whoop-mcp` command.
 
-Never paste OAuth tokens, your Client Secret or a hosted connector URL: its path holds your `MCP_SECRET`, and anyone with the URL can read your WHOOP data. If the URL matters, write it as `https://YOUR-HOST/<MCP_SECRET>/mcp`. Leave out real health data too.
+Remove all OAuth tokens, client secrets, connector keys, Authorization headers and private URLs. State whether you use path or bearer mode. Leave out real health data too.
 
 For security problems, follow [SECURITY.md](../SECURITY.md) instead of opening an issue.
 

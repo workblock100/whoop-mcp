@@ -34,7 +34,8 @@ The server reads these environment variables:
 | `WHOOP_CLIENT_ID` | yes | Your WHOOP app's Client ID |
 | `WHOOP_CLIENT_SECRET` | yes | Your WHOOP app's Client Secret |
 | `PUBLIC_URL` | yes | The public HTTPS address, no trailing slash: `https://whoop.example.com`. The server tells WHOOP to send you back to `PUBLIC_URL/auth/callback`, so it must match your app's redirect URL exactly. The server refuses an `http://` address unless its host is `localhost`, `127.0.0.1` or `[::1]` |
-| `MCP_SECRET` | yes | A random string of at least 24 characters, using only URL-safe characters. It becomes part of the connector URL and is the password for `/auth`. The server refuses one with fewer than 8 different characters, such as a typed placeholder |
+| `MCP_SECRET` | yes | A random string of at least 24 characters, using only URL-safe characters. It protects `/auth` and, in the default path mode, becomes part of the connector URL. The server refuses one with fewer than 8 different characters, such as a typed placeholder |
+| `MCP_AUTH_MODE` | no | The steps below use `path`. When building from `main`, use `bearer` with a [compatible client](clients/claude-ai.md) to keep the key out of URL logs. Version 0.2.1 only supports path mode. |
 | `TOKEN_STORE_PATH` | no | Where WHOOP tokens are saved. The image sets `/data/tokens.json`; keep it inside the volume. The server stops at start if it can't save a file in that folder |
 | `WHOOP_REFRESH_TOKEN` | no | A refresh token from an earlier sign-in, used only while the token file holds none, so a fresh volume can skip `/auth` |
 | `EXTRA_ALLOWED_HOSTS` | no | Other host names the connector URL is reached at, comma-separated, such as a second domain: `whoop.example.org,whoop-mcp.internal`. A name matches on any port; `name:8080` matches that port only. See [step 3](#3-put-it-behind-https) |
@@ -93,7 +94,7 @@ The server runs as the user `whoop`, user and group ID 10001, not as root. The c
 
 ## 3. Put it behind HTTPS
 
-Any reverse proxy or platform that terminates TLS works, as long as it serves the site on port 443, passes the request path and the `Host` header through unchanged and doesn't log full request paths: the connector secret is part of the path.
+Serve HTTPS on port 443 and pass the request path and `Host` header unchanged. Path mode requires private paths. In bearer mode forward the `Authorization` header unchanged and keep it out of logs.
 
 The MCP endpoint answers only requests whose `Host` header is `PUBLIC_URL`'s host, on any port, or a name in `EXTRA_ALLOWED_HOSTS`. Anything else gets `421 Invalid Host header`, so a web page that points its own domain at your server (DNS rebinding) can't use the connector. `/health` and the sign-in pages answer any host, so health checks that ask `127.0.0.1` or an internal name keep working. If the connector gets 421 through your proxy, make the proxy pass the client's `Host` through, or add the name it sends to `EXTRA_ALLOWED_HOSTS`.
 
@@ -101,7 +102,7 @@ Browsers add an `Origin` header to what a web page sends. The server answers suc
 
 Anthropic's connector docs warn that a strict `Origin` check can make Claude's connections fail, but don't say which `Origin`, if any, Claude's requests carry. `https://claude.ai` is the value developers of other MCP servers report, so the server allows it without any setting. If claude.ai still can't connect, start the server with `WHOOP_MCP_LOG=info`: each refused request logs a line starting `origin: refused` that names the origin to add to `EXTRA_ALLOWED_ORIGINS`.
 
-The server also slows down guessing the connector secret. Each secret entered at `/auth` and each request to a path that could be a connector URL but isn't counts as an attempt. After 20 attempts from one client address within 15 minutes, that address gets `429 Too Many Requests`, with a `Retry-After` header, on every path but `/health` and `/auth/callback` until the 15 minutes are up. The server reads the client's address from the header named in `CLIENT_IP_HEADER`, which must be one your proxy sets. Without it, every request seems to come from the proxy, so someone guessing at your URL would lock you out too. The counts are kept in memory, so a restart clears them.
+The server also slows down guessing the connector secret. Each secret entered at `/auth` and each incorrect key sent in the configured path or header counts as an attempt. After 20 attempts from one client address within 15 minutes, that address gets `429 Too Many Requests`, with a `Retry-After` header, on every path but `/health` and `/auth/callback` until the 15 minutes are up. The server reads the client's address from the header named in `CLIENT_IP_HEADER`, which must be one your proxy sets. Without it, every request seems to come from the proxy, so someone guessing at your URL would lock you out too. The counts are kept in memory, so a restart clears them.
 
 With [Caddy](https://caddyserver.com/) installed on the same machine, this whole `Caddyfile` is enough:
 
@@ -123,7 +124,7 @@ Open `https://whoop.example.com/auth`, enter your `MCP_SECRET`, and approve acce
 
 ## 5. Add it in claude.ai
 
-Your connector URL is:
+If you built from source with `MCP_AUTH_MODE=bearer`, use `https://whoop.example.com/mcp` and follow the [API key instructions](clients/claude-ai.md). The steps below apply only to the default path mode.
 
 ```
 https://whoop.example.com/<MCP_SECRET>/mcp

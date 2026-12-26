@@ -7,10 +7,9 @@ body:
       value: |
         Please check the README's Quickstart and Troubleshooting sections first.
 
-        **Never paste secrets.** Leave out OAuth tokens, your WHOOP Client Secret and any hosted
-        connector URL: its path holds your `MCP_SECRET`, and anyone with the URL can read your
-        WHOOP data. If the URL matters, write it as `https://YOUR-HOST/<MCP_SECRET>/mcp`. Leave
-        out real health data too; made-up numbers are fine.
+        **Never paste secrets.** Remove OAuth tokens, Client Secrets, connector keys,
+        Authorization headers and private URLs. Say whether you use path or bearer mode.
+        Use made-up numbers in place of real health data.
   - type: dropdown
     id: mode
     attributes:
@@ -92,5 +91,5 @@ body:
     attributes:
       label: Before you submit
       options:
-        - label: I removed tokens, client secrets, connector URLs and real health data from this issue.
+        - label: I removed all keys, tokens, authorization headers, private URLs and real health data.
           required: true

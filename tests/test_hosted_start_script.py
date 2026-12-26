@@ -88,6 +88,7 @@ class StartScriptTests(unittest.TestCase):
         self.assertIn(f"Try {TUNNEL_URL}/health again", done.stdout)
         self.assertIn("== ready ==", done.stdout)
         self.assertIn(f"Connector URL format: {TUNNEL_URL}/<MCP_SECRET>/mcp", done.stdout)
+        self.assertIn(f"MCP_AUTH_MODE=bearer: {TUNNEL_URL}/mcp", done.stdout)
         self.assertIn(f"PUBLIC_URL={TUNNEL_URL}\n", (self.root / ".env").read_text(encoding="utf-8"))
 
     def test_server_listens_on_loopback_and_counts_attempts_per_tunnel_visitor(self):
