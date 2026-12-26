@@ -58,10 +58,10 @@ class FakeWhoop:
         return httpx.Response(404, json={"error": path})
 
 
-def make_server(tmp, data=None):
+def make_server(tmp, data=None, *, handler=None):
     store = TokenStore(Path(tmp) / "tokens.json")
     asyncio.run(store.update(access_token="synthetic", refresh_token="r", expires_at=int(time.time()) + 3600))
-    fake = FakeWhoop(data)
+    fake = handler if handler is not None else FakeWhoop(data)
     whoop = WhoopClient("id", "secret", store)
     whoop._http = httpx.AsyncClient(transport=httpx.MockTransport(fake))
     mcp = FastMCP("whoop-test")
@@ -96,6 +96,21 @@ class ToolTests(unittest.TestCase):
 
     def call(self, name, args):
         return structured(asyncio.run(self.mcp.call_tool(name, args)))
+
+    def test_recovery_timeout_keeps_cycle_and_sleep_without_exposing_details(self):
+        def serve(request):
+            if request.url.path == RECOVERY_PATH:
+                raise httpx.ReadTimeout("private transport detail", request=request)
+            return httpx.Response(200, json={"records": [{"source": request.url.path}]})
+
+        server, _ = make_server(self.tmp, handler=serve)
+        content, result = asyncio.run(server.call_tool("get_today", {}))
+        self.assertEqual(result["current_cycle"], {"source": CYCLE_PATH})
+        self.assertEqual(result["last_sleep"], {"source": SLEEP_PATH})
+        self.assertNotIn("latest_recovery", result)
+        self.assertIn("ReadTimeout", result["latest_recovery_error"])
+        self.assertNotIn("private transport detail", str(result))
+        self.assertNotIn("private transport detail", content[0].text)
 
     def test_all_tools_are_read_only(self):
         tools = asyncio.run(self.mcp.list_tools())

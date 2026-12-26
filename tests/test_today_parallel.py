@@ -1,6 +1,6 @@
 """get_today reads the current cycle, the latest recovery and the last sleep at once.
 
-A part that WHOOP refuses (a WhoopAuthError) comes back as <key>_error while the other parts
+A refused request or a network failure comes back as <key>_error while the other parts
 still return. Any other error fails the call as reading the parts one after another would, with
 the first error in the order cycle, recovery, sleep. An expired token is refreshed once for all
 three reads, a cancelled call cancels all three, and no read is left running. WHOOP is faked by
@@ -27,18 +27,18 @@ REVERSED = {CYCLE_PATH: 0.05, RECOVERY_PATH: 0.025, SLEEP_PATH: 0.002}
 QUERY = {"start": "2026-03-16T15:30:00.000Z", "end": "2026-03-18T15:30:00.000Z", "limit": "5"}
 
 
-class Unreachable(SlowWhoop):
-    """SlowWhoop, except that requests to the paths in `unreachable` end in a network error after
-    their delay. WhoopClient lets that error through; it is not a WhoopAuthError."""
+class FailingReads(SlowWhoop):
+    """Raise the selected error on some paths after their usual delays."""
 
-    def __init__(self, data, unreachable, **kwargs):
+    def __init__(self, data, failures, error=RuntimeError, **kwargs):
         super().__init__(data, **kwargs)
-        self.unreachable = unreachable
+        self.failures = failures
+        self.error = error
 
     async def __call__(self, request):
         response = await super().__call__(request)
-        if request.url.path in self.unreachable:
-            raise httpx.ConnectError(f"synthetic: could not reach {request.url.path}", request=request)
+        if request.url.path in self.failures:
+            raise self.error(f"synthetic failure at {request.url.path}")
         return response
 
 
@@ -103,29 +103,38 @@ class PartialFailureTests(TodayCase):
                         self.assertEqual(list(json.loads(text)), list(expected))
                         self.assertCountEqual(fake.paths(), PATHS)
 
+    def test_connection_errors_and_api_errors_can_share_a_snapshot(self):
+        _, full = self.today(SlowWhoop(DATA["full"]))
+        fake = FailingReads(DATA["full"], {SLEEP_PATH}, error=httpx.ConnectError,
+                            delays=REVERSED, fail={RECOVERY_PATH: 503})
+        text, result = self.today(fake)
+        self.assertEqual(result["current_cycle"], full["current_cycle"])
+        self.assertIn("503", result["latest_recovery_error"])
+        self.assertIn("ConnectError", result["last_sleep_error"])
+        self.assertNotIn(SLEEP_PATH, text)
+        self.assertEqual(json.loads(text), result)
+        self.assertEqual(fake.cancelled, [])
+
+    def test_all_three_requests_can_time_out(self):
+        fake = FailingReads(DATA["full"], PATHS, error=httpx.ReadTimeout, delays=REVERSED)
+        text, result = self.today(fake)
+        self.assertEqual(list(json.loads(text)), [f"{key}_error" for key, _ in PARTS])
+        self.assertTrue(all("ReadTimeout" in v for v in result.values()))
+        self.assertEqual(fake.cancelled, [])
+
 
 class OtherErrorTests(TodayCase):
-    def test_another_error_fails_the_call_with_the_first_part_in_order_that_raised_it(self):
-        # Sleep's network error arrives first and recovery's later. One after another, recovery's
-        # came first, so it still does; the cycle part is read to the end.
-        fake = Unreachable(DATA["full"], {RECOVERY_PATH, SLEEP_PATH}, delays=REVERSED)
+    def test_unexpected_errors_still_fail_in_request_order(self):
+        fake = FailingReads(DATA["full"], {RECOVERY_PATH, SLEEP_PATH}, delays=REVERSED)
         error = self.failing_call(self.server(fake), "get_today", {})
-        self.assertIn(f"synthetic: could not reach {RECOVERY_PATH}", error)
+        self.assertIn(f"synthetic failure at {RECOVERY_PATH}", error)
         self.assertNotIn(SLEEP_PATH, error)
         self.assertEqual(fake.cancelled, [])
 
-    def test_a_part_whoop_refuses_does_not_hide_a_later_network_error(self):
-        # One after another: the cycle read, recovery's 503 kept as its error, then sleep's
-        # network error failed the call. It still does.
-        fake = Unreachable(DATA["full"], {SLEEP_PATH}, delays=IN_ORDER, fail={RECOVERY_PATH: 503})
-        error = self.failing_call(self.server(fake), "get_today", {})
-        self.assertIn(f"synthetic: could not reach {SLEEP_PATH}", error)
-        self.assertNotIn(RECOVERY_PATH, error)
-
     def test_the_reads_still_running_are_cancelled_when_the_call_fails(self):
-        fake = Unreachable(DATA["full"], {CYCLE_PATH}, delay=0.5, delays={CYCLE_PATH: 0.001})
+        fake = FailingReads(DATA["full"], {CYCLE_PATH}, delay=0.5, delays={CYCLE_PATH: 0.001})
         error = self.failing_call(self.server(fake), "get_today", {})
-        self.assertIn(f"synthetic: could not reach {CYCLE_PATH}", error)
+        self.assertIn(f"synthetic failure at {CYCLE_PATH}", error)
         self.assertCountEqual(fake.cancelled, [RECOVERY_PATH, SLEEP_PATH])
         self.assertEqual(fake.in_flight, 0)
 

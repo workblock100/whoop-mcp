@@ -6,6 +6,7 @@ import re
 from datetime import datetime, time, timedelta, timezone
 from typing import Any
 
+import httpx
 from mcp.types import ToolAnnotations
 
 from ._sdk import Server
@@ -456,6 +457,9 @@ def register_tools(mcp: Server, whoop: WhoopClient) -> None:
                 data = await whoop.page(path, start, end, 5)
             except WhoopAuthError as exc:
                 return {f"{key}_error": str(exc)}
+            except httpx.HTTPError as exc:
+                # Exception text can include private request details. Keep only its type.
+                return {f"{key}_error": f"Could not reach WHOOP ({type(exc).__name__}). Try again shortly."}
             records = data.get("records", [])
             return {key: records[0] if records else None}
 

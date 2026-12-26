@@ -29,6 +29,8 @@ Ask "How was my week?" and a typical client calls `get_weekly_summary` with `{"w
 
 ## Try it in one minute
 
+[See how high-strain days compare with the following night's sleep and recovery](docs/example-output.md#get_strain_vs_next_nightdays60) using fictional data. No installation required.
+
 **No WHOOP account needed:** `uvx mcp-whoop demo` runs the same server and tools on built-in sample data, with no sign-in, and the server makes no network connections. With [uv](https://docs.astral.sh/uv/) installed ([how](#install-uv-first)), add it to your client:
 
 - Claude Code: `claude mcp add --transport stdio whoop-demo -- uvx mcp-whoop demo`
@@ -205,9 +207,22 @@ More: [example questions](docs/example-questions.md) grouped by theme, and a [pr
 
 Every tool is marked read-only for clients that show tool annotations. The server also offers one resource, `whoop://glossary`: what each metric means, its API field and its unit.
 
+## Weekly check-in
+
+In a client that supports MCP prompts, choose **Weekly WHOOP check-in** (`weekly_check_in`).
+The prompt is available from source on `main` and is coming in the next release after 0.2.1.
+Opening the prompt reads no WHOOP data. Sending it asks your client to run the read-only tools.
+The demo version uses fictional data.
+
+On 0.2.1 or in a client without a prompt menu, ask the same question directly.
+
+> Compare my last 7 days against my 28-day average for recovery, HRV, resting heart rate,
+> hours asleep and strain. Include this week in both windows. List my workouts in UTC,
+> flag missing data and summarize what changed.
+
 ## Documentation
 
-The pages in `docs/` also make up a website, <https://workblock100.github.io/whoop-mcp/>, which goes live once GitHub Pages is turned on for this repository.
+[Browse the documentation](https://workblock100.github.io/whoop-mcp/) or [ask a setup question](https://github.com/workblock100/whoop-mcp/issues/new?template=question.yml). Keep personal data, tokens and private connector URLs out of public issues.
 
 | Page | What's there |
 |---|---|
