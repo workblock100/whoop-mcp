@@ -37,7 +37,7 @@ Notes:
 
 The Responses API can use a remote MCP server directly: you add an `mcp` tool with the server's URL to the request, and OpenAI's servers list its tools and call them while they answer. OpenAI's guide describes servers on the public internet that speak Streamable HTTP or HTTP/SSE. Local `whoop-mcp` and `whoop-mcp demo` speak only stdio, so this needs a hosted mode deployment, which serves your real WHOOP account. There is no hosted demo.
 
-1. Build from `main` with `MCP_AUTH_MODE=bearer` and connect WHOOP at `/auth`. See [hosted setup](../../docs/hosted-render.md). The 0.2.1 release only supports secret paths.
+1. Run version 0.3.0 or later with `MCP_AUTH_MODE=bearer` and connect WHOOP at `/auth`. See [hosted setup](../../docs/hosted-render.md). The 0.2.1 release only supports secret paths.
 2. Set `OPENAI_API_KEY` and `WHOOP_MCP_KEY` privately in your environment. Use the server's `MCP_SECRET` as `WHOOP_MCP_KEY`. Keep WHOOP's OAuth tokens and Client Secret on the server. The endpoint URL contains no credentials.
 
    ```bash

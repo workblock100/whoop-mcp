@@ -4,7 +4,7 @@ The claude.ai web and mobile apps cannot start programs on your computer. They c
 
 ## 1. Deploy hosted mode
 
-Choose the connector settings that match your deployment. The [Render guide](../hosted-render.md) uses bearer mode from source on `main`. The [original setup](../../README.md#hosted-mode-claudeai-web-and-mobile) uses a secret URL.
+Choose the connector settings that match your deployment. The [Render guide](../hosted-render.md) uses bearer mode (version 0.3.0 or later). The [original setup](../../README.md#hosted-mode-claudeai-web-and-mobile) uses a secret URL.
 
 | Server setting | URL | Sign-in method |
 |---|---|---|

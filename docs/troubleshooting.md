@@ -281,7 +281,7 @@ The Claude Desktop extension's optional Client ID and Client Secret settings may
 
 Clients usually show a failed tool as "Error executing tool `<tool>`: `<message>`". `get_today` instead returns the message under `current_cycle_error`, `latest_recovery_error` or `last_sleep_error`.
 
-On the development version, a network failure such as `Could not reach WHOOP (ReadTimeout). Try again shortly.` affects only that section of `get_today`. You can use the other sections. Treat the missing value as unknown and retry later.
+In version 0.3.0 and later, a network failure such as `Could not reach WHOOP (ReadTimeout). Try again shortly.` affects only that section of `get_today`. You can use the other sections. Treat the missing value as unknown and retry later.
 
 <a id="no-refresh-token"></a>
 
@@ -309,7 +309,7 @@ Source for token rotation: <https://developer.whoop.com/docs/developing/oauth> (
 
 ### "WHOOP rate limit reached (429) on `<path>`. Try again in a minute."
 
-Version 0.2.1 reports `WHOOP API 429 on <path>` immediately. The development version retries the same page up to three times. It waits at most 30 seconds across the pages of each collection.
+Version 0.2.1 reports `WHOOP API 429 on <path>` immediately. Version 0.3.0 and later retry the same page up to three times. It waits at most 30 seconds across the pages of each collection.
 
 **Cause:** WHOOP's rate limit. By default WHOOP allows 100 requests per minute and 10,000 per day, and answers `429 - Too Many Requests` past that. Tools that cover long windows page through WHOOP 25 records at a time for several record types. For someone who wears WHOOP daily, one 90-day `get_trends` call makes about 15 requests and one 26-week `get_weekly_summary` about 30, so a few in a row can reach the per-minute limit.
 

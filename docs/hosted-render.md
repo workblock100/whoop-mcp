@@ -1,7 +1,7 @@
 # Run WHOOP MCP on Render
 
 Use one Render web service for one WHOOP account. This guide builds from the repository's
-`Dockerfile` on `main`. The published 0.2.1 image lacks the bearer option used here.
+`Dockerfile` on `main`. The bearer option used here requires version 0.3.0 or later.
 For a local client, the [local installation](install.md) needs no hosting.
 
 Before starting, check [Render pricing](https://render.com/pricing) and confirm that your

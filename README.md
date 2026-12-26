@@ -115,7 +115,7 @@ Your browser opens WHOOP's consent page (if it doesn't, open the link yourself).
 Check it with `uvx mcp-whoop doctor`. Once you're signed in, its last line is `WHOOP API:     OK, read-only access works`. Before you sign in, it stops early and says what's missing, which is expected:
 
 ```text
-whoop-mcp 0.2.1
+whoop-mcp 0.3.0
 Config folder: /Users/you/.config/whoop-mcp
 Credentials:   missing (run whoop-mcp auth)
 Tokens:        missing (run whoop-mcp auth)
@@ -210,11 +210,11 @@ Every tool is marked read-only for clients that show tool annotations. The serve
 ## Weekly check-in
 
 In a client that supports MCP prompts, choose **Weekly WHOOP check-in** (`weekly_check_in`).
-The prompt is available from source on `main` and is coming in the next release after 0.2.1.
+The prompt requires version 0.3.0 or later. Check with `uvx mcp-whoop --version`.
 Opening the prompt reads no WHOOP data. Sending it asks your client to run the read-only tools.
 The demo version uses fictional data.
 
-On 0.2.1 or in a client without a prompt menu, ask the same question directly.
+On older versions or in a client without a prompt menu, ask the same question directly.
 
 > Compare my last 7 days against my 28-day average for recovery, HRV, resting heart rate,
 > hours asleep and strain. Include this week in both windows. List my workouts in UTC,
@@ -256,7 +256,7 @@ See [SECURITY.md](SECURITY.md) to report a vulnerability.
 
 Hosted mode runs one HTTPS server for one WHOOP account. For a new deployment, follow
 the [Render guide](docs/hosted-render.md) to send the connector key in a header with
-`MCP_AUTH_MODE=bearer`. This keeps the key out of request paths. Build from `main` for this option.
+`MCP_AUTH_MODE=bearer`. This keeps the key out of request paths. Bearer mode requires version 0.3.0 or later.
 
 The Docker and Fly.io steps below use the default `path` mode. Use it only where request paths stay private.
 
