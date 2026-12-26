@@ -42,7 +42,8 @@ WHOOP API:     OK, read-only access works
 | `Tokens:` | `missing (run whoop-mcp auth)` | No `tokens.json` in the config folder (or at `TOKEN_STORE_PATH`, if you set it). Run `whoop-mcp auth`. |
 | `WHOOP API:` | `failed (No refresh token. ...)` | See [No refresh token](#no-refresh-token). |
 | `WHOOP API:` | `failed (Refresh failed: <status> <WHOOP's reply>. ...)` | See [Refresh failed](#refresh-failed). |
-| `WHOOP API:` | `failed (WHOOP API <status> on /developer/v2/user/measurement/body: <WHOOP's reply>)` | WHOOP answered but refused the call. `429` is the [rate limit](#whoop-api-429). `401` means WHOOP rejected the token even after a refresh: run `whoop-mcp auth` again. If a `Scopes:` line follows, that is the reason. |
+| `WHOOP API:` | `failed (WHOOP API <status> on /developer/v2/user/measurement/body: <WHOOP's reply>)` | WHOOP answered but refused the call. `401` means WHOOP rejected the token even after a refresh: run `whoop-mcp auth` again. If a `Scopes:` line follows, that is the reason. |
+| `WHOOP API:` | `failed (WHOOP rate limit reached (429) on <path>. Try again in a minute.)` | Wait before retrying. See [rate limits](#whoop-api-429) for the 0.2.1 message. |
 | `WHOOP API:` | `failed (could not reach WHOOP (<error type>). Check that this computer is online and that any proxy or firewall lets it reach api.prod.whoop.com)` | No answer from WHOOP at all: no network, a proxy or firewall in the way, or WHOOP down. |
 | `Sign-in:` | the message `auth` would stop with | Shown only while there are no tokens, when `auth` couldn't listen for WHOOP's reply right now: see [Port 8765 is already in use](#port-8765-is-already-in-use), or the redirect URI entry under [Signing in](#signing-in-with-whoop-mcp-auth). |
 | `Scopes:` | `WHOOP didn't grant <scopes>, ...` | Your saved sign-in lacks some of the data whoop-mcp reads. See [Warnings after "Connected."](#warnings-after-connected). |
@@ -280,6 +281,8 @@ The Claude Desktop extension's optional Client ID and Client Secret settings may
 
 Clients usually show a failed tool as "Error executing tool `<tool>`: `<message>`". `get_today` instead returns the message under `current_cycle_error`, `latest_recovery_error` or `last_sleep_error`.
 
+On the development version, a network failure such as `Could not reach WHOOP (ReadTimeout). Try again shortly.` affects only that section of `get_today`. You can use the other sections. Treat the missing value as unknown and retry later.
+
 <a id="no-refresh-token"></a>
 
 ### "No refresh token. Run `whoop-mcp auth` in a terminal to connect WHOOP."
@@ -304,9 +307,11 @@ Source for token rotation: <https://developer.whoop.com/docs/developing/oauth> (
 
 <a id="whoop-api-429"></a>
 
-### "WHOOP API 429 on `<path>`: `<WHOOP's reply>`"
+### "WHOOP rate limit reached (429) on `<path>`. Try again in a minute."
 
-**Cause:** WHOOP's rate limit. By default WHOOP allows 100 requests per minute and 10,000 per day, and answers `429 - Too Many Requests` past that. whoop-mcp doesn't retry. Tools that cover long windows page through WHOOP 25 records at a time for several record types, For someone who wears WHOOP daily, one 90-day `get_trends` call makes about 15 requests and one 26-week `get_weekly_summary` about 30, so a few in a row can reach the per-minute limit.
+Version 0.2.1 reports `WHOOP API 429 on <path>` immediately. The development version retries the same page up to three times. It waits at most 30 seconds across the pages of each collection.
+
+**Cause:** WHOOP's rate limit. By default WHOOP allows 100 requests per minute and 10,000 per day, and answers `429 - Too Many Requests` past that. Tools that cover long windows page through WHOOP 25 records at a time for several record types. For someone who wears WHOOP daily, one 90-day `get_trends` call makes about 15 requests and one 26-week `get_weekly_summary` about 30, so a few in a row can reach the per-minute limit.
 
 **Fix:** wait a minute and ask again, or ask about a shorter window. The limits apply to your developer app, so a hosted and a local setup that share one app also share the limit. WHOOP can raise them: open your app in the Developer Dashboard, click **Open Request** and choose **Rate limit increase**.
 

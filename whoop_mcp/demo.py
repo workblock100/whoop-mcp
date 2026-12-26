@@ -43,6 +43,7 @@ from mcp.types import CallToolResult, TextContent
 from . import tools
 from ._sdk import Server, server_kwargs
 from .client import MAX_PAGE_SIZE, WhoopAuthError, WhoopClient
+from .prompts import register_prompts
 from .resources import register_resources
 from .tools import INSTRUCTIONS, register_tools
 
@@ -839,6 +840,7 @@ def build_demo_server(now: datetime | None = None) -> DemoFastMCP:
     mcp = DemoFastMCP("whoop-demo", **server_kwargs(DEMO_INSTRUCTIONS))
     register_tools(mcp, DemoWhoopClient(now))
     register_resources(mcp)
+    register_prompts(mcp, demo=True)
     return mcp
 
 

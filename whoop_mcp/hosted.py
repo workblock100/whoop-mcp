@@ -37,6 +37,7 @@ from . import log
 from ._sdk import Server, TransportSecuritySettings, http_app, server_kwargs
 from .client import TokenStore, WhoopAuthError, WhoopClient
 from .config import write_private_json
+from .prompts import register_prompts
 from .resources import register_resources
 from .tools import INSTRUCTIONS, register_tools
 
@@ -385,6 +386,7 @@ def build_app(
     mcp = Server("whoop", **server_kwargs(INSTRUCTIONS, transport_security))
     register_tools(mcp, whoop)
     register_resources(mcp)
+    register_prompts(mcp)
     log.logger.info("hosted: the redirect URL to register with WHOOP is %s", redirect_uri)
     log.logger.info(
         "hosted: requests sent with an Origin header are answered only for %s",

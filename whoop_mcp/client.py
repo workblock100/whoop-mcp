@@ -17,10 +17,13 @@ import contextlib
 import errno
 import json
 import os
+import random
 import re
 import sys
 import time
 from collections.abc import AsyncIterator, Sequence
+from contextvars import ContextVar
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
@@ -54,6 +57,10 @@ MAX_PAGE_SIZE = 25
 # (https://developer.whoop.com/docs/developing/rate-limiting/). Summary tools read their
 # collections side by side; this keeps a burst to a few requests, however many calls overlap.
 MAX_CONCURRENT_REQUESTS = 4
+
+# Limit both the number of extra GETs and the time spent waiting for rate limits.
+MAX_RATE_LIMIT_RETRIES = 3
+MAX_RATE_LIMIT_WAIT = 30.0
 
 # Longest piece of a WHOOP error reply quoted in an exception message.
 MAX_ERROR_DETAIL = 300
@@ -89,6 +96,34 @@ class WhoopAuthError(Exception):
         super().__init__(message)
         self.status = status
         self.error = error
+
+
+@dataclass
+class _RetryBudget:
+    retries: int = 0
+    remaining: float = MAX_RATE_LIMIT_WAIT
+
+    def next_delay(self, retry_after: str) -> float | None:
+        """Reserve a wait for a 429, or stop if the next retry exceeds either limit."""
+        if self.retries >= MAX_RATE_LIMIT_RETRIES or self.remaining <= 0:
+            return None
+        # Accept only non-negative seconds. Even a very long string of digits converts
+        # to a float (possibly infinity), which the cap keeps out of asyncio.sleep.
+        retry_after = retry_after.strip(" \t")
+        if re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", retry_after):
+            delay = min(float(retry_after), MAX_RATE_LIMIT_WAIT)
+        else:
+            delay = 2 ** self.retries + random.uniform(0, 0.25)
+        if delay > self.remaining:
+            return None
+        self.retries += 1
+        self.remaining -= delay
+        return delay
+
+
+# All pages of a collect() share one allowance. Keep it local to the task so parallel
+# collections on the same client don't spend each other's retries.
+_collection_budget: ContextVar[_RetryBudget | None] = ContextVar("collection_budget", default=None)
 
 
 def missing_scopes(granted: str | None) -> list[str]:
@@ -315,6 +350,7 @@ class WhoopClient:
         self.bootstrap_refresh_token = bootstrap_refresh_token
         self.auth_hint = auth_hint
         self._http = httpx.AsyncClient(timeout=30.0)
+        self._sleep = asyncio.sleep
         self._refresh_task: asyncio.Task[str] | None = None
         self._slots: tuple[asyncio.AbstractEventLoop, asyncio.Semaphore] | None = None
 
@@ -468,7 +504,7 @@ class WhoopClient:
         path: str,
         params: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Authenticated GET against the WHOOP API. Retries once on 401 by forcing refresh."""
+        """Authenticated GET. Retry the first 401 with a fresh token and back off on 429."""
         if not API_PATH.fullmatch(path) or {".", ".."} & set(path.split("/")):
             # Without the leading slash the path would run into the host part of the URL, and
             # the bearer token could go to another server. A ?, #, % or a . or .. segment would
@@ -480,7 +516,9 @@ class WhoopClient:
         url = f"{WHOOP_API_BASE}{path}"
         clean_params = {k: v for k, v in (params or {}).items() if v is not None}
 
-        for attempt in range(2):
+        budget = _collection_budget.get() or _RetryBudget()
+        refreshed = False
+        while True:
             access = await self._access_token()
             started = time.perf_counter()
             async with self._request_slots():
@@ -491,9 +529,19 @@ class WhoopClient:
                 )
             log.logger.debug("GET %s params=%s -> %d in %s",
                              path, clean_params, resp.status_code, log.since(started))
-            if resp.status_code == 401 and attempt == 0:
+            if resp.status_code == 401 and not refreshed:
                 # Another process may already have replaced this token; keep its newer one.
                 await self.store.discard_access_token(access)
+                refreshed = True
+                continue
+            if resp.status_code == 429:
+                delay = budget.next_delay(resp.headers.get("Retry-After", ""))
+                if delay is None:
+                    raise WhoopAuthError(
+                        f"WHOOP rate limit reached (429) on {path}. Try again in a minute."
+                    )
+                # Don't hold a request slot while waiting. Recheck the token on wake-up.
+                await self._sleep(delay)
                 continue
             if resp.status_code >= 400:
                 detail = _error_detail(resp, access)
@@ -506,7 +554,6 @@ class WhoopClient:
                     f"WHOOP API {resp.status_code} on {path}: the reply was not a JSON object."
                 )
             return data
-        raise WhoopAuthError(f"WHOOP API failed twice on {path}")
 
     async def page(
         self,
@@ -537,14 +584,18 @@ class WhoopClient:
         """Follow next_token across pages and return up to max_records records."""
         records: list[dict[str, Any]] = []
         token: str | None = None
-        while len(records) < max_records:
-            data = await self.page(path, start, end, MAX_PAGE_SIZE, token)
-            records.extend(data.get("records", []))
-            token = data.get("next_token")
-            log.logger.debug("paging %s: %d records so far, %s",
-                             path, len(records), "more pages" if token else "last page")
-            if not token:
-                break
+        context = _collection_budget.set(_RetryBudget())
+        try:
+            while len(records) < max_records:
+                data = await self.page(path, start, end, MAX_PAGE_SIZE, token)
+                records.extend(data.get("records", []))
+                token = data.get("next_token")
+                log.logger.debug("paging %s: %d records so far, %s",
+                                 path, len(records), "more pages" if token else "last page")
+                if not token:
+                    break
+        finally:
+            _collection_budget.reset(context)
         if token:
             log.logger.debug("paging %s: stopped at the %d-record cap", path, max_records)
         return records[:max_records]

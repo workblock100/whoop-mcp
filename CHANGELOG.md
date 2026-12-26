@@ -5,6 +5,18 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The `weekly_check_in` MCP prompt compares the last 7 days with the last 28 and lists the
+  week's workouts. It works in local, hosted and demo sessions.
+
+### Fixed
+
+- WHOOP reads now retry a rate-limited page up to three times, with at most 30 seconds of
+  waiting across a collection. A persistent limit gives a clear message about when to retry.
+- `get_today` keeps the other sections if a request times out or loses its connection. The
+  affected section reports the error type without exposing request details.
+
 ## [0.2.1] - 2026-12-13
 
 ### Added

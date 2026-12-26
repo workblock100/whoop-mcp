@@ -71,11 +71,10 @@ dev = [
     "coverage==7.18.0",
 ]
 
-# PyPI shows these in its sidebar. Documentation points at docs/ on GitHub until the site at
-# https://workblock100.github.io/whoop-mcp/ is live (see .github/workflows/docs.yml).
+# PyPI shows these in its sidebar.
 [project.urls]
 Homepage = "https://github.com/workblock100/whoop-mcp"
-Documentation = "https://github.com/workblock100/whoop-mcp/blob/main/docs/index.md"
+Documentation = "https://workblock100.github.io/whoop-mcp/"
 Source = "https://github.com/workblock100/whoop-mcp"
 Issues = "https://github.com/workblock100/whoop-mcp/issues"
 Changelog = "https://github.com/workblock100/whoop-mcp/blob/main/CHANGELOG.md"
