@@ -7,7 +7,7 @@ whoop-mcp is an independent project, not affiliated with or endorsed by WHOOP, I
 ## In short
 
 - It reads your WHOOP data through WHOOP's official API, only when a tool runs or you run `whoop-mcp doctor`.
-- It hands the result to your MCP client, and **your client sends tool results to its model provider** under that provider's terms.
+- It hands the result to your MCP client, which **may send tool results to a model provider** depending on the client, model and settings. Check your client's and model provider's policies.
 - It writes no health data to disk, only sign-in files.
 - It has no telemetry or analytics and contacts nothing but WHOOP.
 - `whoop-mcp logout --all` deletes what it stored.
@@ -20,13 +20,13 @@ Your profile (name, email, user ID), body measurements (height, weight, max hear
 
 | Mode | Data comes from | Then goes to |
 |---|---|---|
-| Local | WHOOP's API, read by whoop-mcp on your computer | Your MCP client, then its model provider |
-| [Demo](demo.md) | Made-up data built in memory; no WHOOP account, file or network is used ([`whoop_mcp/demo.py`](../whoop_mcp/demo.py)) | Your MCP client, then its model provider |
-| Hosted | WHOOP's API, read by your own server | The client holding your connector key (for claude.ai, Anthropic's service), then its model provider |
+| Local | WHOOP's API, read by whoop-mcp on your computer | Your MCP client; it may send results to a model provider |
+| [Demo](demo.md) | Made-up data built in memory; no WHOOP account, file or network is used ([`whoop_mcp/demo.py`](../whoop_mcp/demo.py)) | Your MCP client; see below |
+| Hosted | WHOOP's API, read by your own server | The client holding your connector key (for claude.ai, Anthropic's service); see below |
 
-Nowhere else: the only HTTP client in whoop-mcp builds every URL from WHOOP's API address ([`whoop_mcp/client.py`](../whoop_mcp/client.py)).
+Server HTTP client: the only HTTP client in whoop-mcp builds every URL from WHOOP's API address ([`whoop_mcp/client.py`](../whoop_mcp/client.py)).
 
-**Your model provider.** Codex, Claude, Cursor and other clients send tool results to the model that writes your answer (by default OpenAI for Codex, Anthropic for Claude), which handles them under its own terms and your account settings. `get_profile` returns your name and email; if you'd rather not share them, turn that tool off where your client allows it.
+**Your client and model.** Codex, Claude, Cursor and other clients may send tool results to the model they use to answer. For claude.ai, the connected client is Anthropic's service, so results returned to it reach Anthropic. Depending on the client, model and settings, a model may run locally or at a provider that handles the results under its own terms and your account settings. Check your client's and model provider's policies. `get_profile` returns your name and email; if you'd rather not share them, turn that tool off where your client allows it.
 
 ## What is stored on disk
 
