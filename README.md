@@ -248,7 +248,7 @@ On older versions or in a client without a prompt menu, ask the same question di
 ## Privacy and security
 
 - **Where it runs:** on your machine. No server to rent and no tunnel: after one sign-in, your MCP client starts it as needed. For claude.ai web and mobile, use [hosted mode](#hosted-mode-claudeai-web-and-mobile) instead.
-- **Where your data goes:** WHOOP's API, to this process on your machine, to the MCP client you connected. Your client's own data policy then applies, so check its settings, for example whether chats can be used for model training. There is no telemetry, and the server contacts nothing but WHOOP.
+- **Where your data goes:** From WHOOP's API to the server process and then to your MCP client. In local mode, the server process runs on your machine. The MCP client may send results to a model provider, or be a provider's service itself. Check your client's and model provider's policies and settings, including how chats may be stored or used for model training. The server's own code has no telemetry. WHOOP requests may pass through a proxy configured by the system running the server. See [privacy](docs/privacy.md) for details.
 - **What is stored:** your WHOOP OAuth tokens and your app's Client ID and Secret (`whoop-mcp auth` saves them even when you give them as environment variables), in your config folder. Both files are owner-only: mode 0600 on macOS and Linux, and on Windows an access list that lets only your account and SYSTEM open them. No health data is cached or written to disk.
 - **Scopes:** read-only scopes plus `offline` (needed to refresh tokens). There are no write tools.
 - **Remove everything:** `whoop-mcp logout --all`, then revoke the app's access in WHOOP if you like.
