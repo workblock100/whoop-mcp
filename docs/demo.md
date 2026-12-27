@@ -1,21 +1,21 @@
 # Demo mode
 
-Try WHOOP MCP without a WHOOP account or a WHOOP developer app. `whoop-mcp demo` runs the same stdio server, with the same tools, as `whoop-mcp`. The only difference is where the data comes from: demo mode answers from built-in sample data for a fictional person. There is no WHOOP sign-in, nothing is read from or sent to WHOOP, and the server makes no network connections. Your MCP client may itself be a provider's service or send sample results to a model provider, depending on the client, model and settings. See [Privacy](privacy.md) for details.
+Try WHOOP MCP without a WHOOP account or a WHOOP developer app. `whoop-mcp demo` runs a stdio server. Its demo data client generates fictional samples in memory instead of requesting them from WHOOP; no WHOOP sign-in is needed. If you use `uvx`, it may download the package before the server starts. Your MCP client receives sample results; depending on the client, model and settings, those results may also reach a model provider. See [Privacy](privacy.md) for details.
 
 This is an independent project, not affiliated with or endorsed by WHOOP, Inc.
 
 ## What you get
 
 - About 120 days of made-up data that always ends today: daily cycles with day strain, morning recoveries (recovery score, HRV, resting heart rate, SpO2, skin temperature), nights of sleep with sleep stages and sleep need, a few naps, and workouts (running, cycling, weightlifting, yoga and walking), plus a profile and body measurements.
-- Records with the same fields as WHOOP API v2 records, so every tool behaves as it does with a real account, including paging with `next_token`, 25 records at a time.
+- Sample records modeled on WHOOP API v2 fields, including paginated collections.
 - The same numbers for the same date, every time. The window moves with the calendar, so "the last 7 days" always has data.
-- A clear label on everything. The server tells your client that all data is made up, every tool result ends with a note saying it is sample data, and the profile name is "Demo User (sample data)".
+- The demo server appends a separate sample-data text block to returned tool results, leaving structured content unchanged. A client or model using only structured content may not receive the notice. The profile name is "Demo User (sample data)".
 
 The numbers are invented. They describe no real person and say nothing about anyone's health.
 
 ## Add it to your client
 
-Each snippet runs `uvx`, which comes with [uv](https://docs.astral.sh/uv/). If you don't have it yet, [install uv](../README.md#install-uv-first) and open a new terminal. Then run this once, so uv downloads the package before your client first starts it:
+Each snippet runs `uvx`, which comes with [uv](https://docs.astral.sh/uv/). If you don't have it yet, [install uv](../README.md#install-uv-first) and open a new terminal. Run this once before your client starts the server. It may download the package and make the client's first start quicker:
 
 ```bash
 uvx mcp-whoop --version
