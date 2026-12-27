@@ -4,7 +4,9 @@ Cursor's MCP docs at cursor.com now redirect to the Grok Build docs on docs.grok
 
 ## Before you start
 
-Do steps 1 and 2 of the [Quickstart](../../README.md#quickstart-about-5-minutes): create your WHOOP developer app and run `whoop-mcp auth` once.
+The setup options below are for your own WHOOP data. First follow steps 1 and 2 of the [Quickstart](../../README.md#quickstart-about-5-minutes) to create your WHOOP developer app and run `uvx mcp-whoop auth` once. If you installed with pipx, use `whoop-mcp auth` instead and check the [launcher requirements](README.md#one-command).
+
+For sample data, skip both WHOOP steps and see the [demo instructions](../demo.md#cursor).
 
 ## One-click install
 

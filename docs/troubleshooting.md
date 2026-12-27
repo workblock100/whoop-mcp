@@ -61,7 +61,7 @@ If either `Credentials` or `Tokens` is missing, `doctor` stops there and doesn't
 2. Windows: `%APPDATA%\whoop-mcp`.
 3. Elsewhere: `$XDG_CONFIG_HOME/whoop-mcp`, else `~/.config/whoop-mcp` (macOS included).
 
-If your terminal sets one of these variables and the client doesn't, the client looks in another folder and finds nothing. The same happens if you set `WHOOP_CLIENT_ID` and `WHOOP_CLIENT_SECRET` in your terminal: see [Credentials set as environment variables weren't saved](#credentials-set-as-environment-variables-werent-saved).
+If your terminal and client use different settings, they may look in different config folders. If only your terminal has `WHOOP_CLIENT_ID` and `WHOOP_CLIENT_SECRET`, see [Credentials set as environment variables weren't saved](#credentials-set-as-environment-variables-werent-saved).
 
 **Fix:** tell the client where the folder is. Copy the `Config folder:` path that `doctor` prints and add it as `WHOOP_MCP_HOME` in the server's environment settings.
 
@@ -271,9 +271,9 @@ Only sign-in uses a port. The MCP server itself talks to your client over stdio 
 
 **Symptom:** `doctor` in your terminal says `Credentials:   found`, but the client's log says "whoop-mcp: no WHOOP credentials found. Run `whoop-mcp auth` in a terminal to connect WHOOP."
 
-**Cause:** when `WHOOP_CLIENT_ID` and `WHOOP_CLIENT_SECRET` are both set, `auth` uses them and doesn't write `credentials.json`. Your client doesn't have those variables.
+**Cause:** `doctor` can find `WHOOP_CLIENT_ID` and `WHOOP_CLIENT_SECRET` in your terminal even if your client has neither those variables nor a saved copy in its config folder.
 
-**Fix:** run `whoop-mcp auth --reset` in the same terminal. With `--reset`, `auth` saves the values (from the variables, or from what you type). Or add both variables to the client's environment settings, the same way as `WHOOP_MCP_HOME` [above](#doctor-works-in-a-terminal-but-the-client-says-whoop-isnt-connected).
+**Fix:** Check that your terminal and client use the [same config folder](#doctor-works-in-a-terminal-but-the-client-says-whoop-isnt-connected). With both variables set in the terminal, complete sign-in with `uvx mcp-whoop auth` (or `whoop-mcp auth` with pipx). After a successful token exchange, `auth` saves the pair to `credentials.json` if the saved values are missing or different. You don't need `--reset` for this.
 
 The Claude Desktop extension's optional Client ID and Client Secret settings may be left empty: an empty setting doesn't hide the saved file.
 
@@ -371,7 +371,7 @@ If you prefer pipx: `pipx install mcp-whoop`, then use `whoop-mcp` (or its full 
 
 ### Running `whoop-mcp` in a terminal seems to hang
 
-**Cause:** with no command, `whoop-mcp` is the MCP server. It waits silently for an MCP client on stdin. That's what your client launches.
+**Cause:** with no command, `whoop-mcp` is the MCP server. It waits for an MCP client on stdin. That's what your client launches.
 
 **Fix:** press Ctrl+C. To check your setup by hand, use `whoop-mcp doctor`.
 

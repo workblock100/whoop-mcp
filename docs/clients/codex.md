@@ -10,7 +10,9 @@ There are three ways to add whoop-mcp. Pick one: each starts the same server, na
 
 ## Before you start
 
-Do steps 1 and 2 of the [Quickstart](../../README.md#quickstart-about-5-minutes): create your WHOOP developer app and run `whoop-mcp auth` once. Running it with `uvx` also downloads the package, so the server starts quickly in Codex.
+The setup options below are for your own WHOOP data. First follow steps 1 and 2 of the [Quickstart](../../README.md#quickstart-about-5-minutes) to create your WHOOP developer app and run `uvx mcp-whoop auth` once. If you installed with pipx, use `whoop-mcp auth` instead and check the [launcher requirements](README.md#one-command). Using `uvx` for sign-in can speed up the first launch by downloading the package ahead of time.
+
+For sample data, skip both WHOOP steps and see the [demo instructions](../demo.md#codex).
 
 ## Option 1: the plugin
 
@@ -62,7 +64,7 @@ If you installed the plugin and also have a `[mcp_servers.whoop]` table from opt
 
 ## If it does not start
 
-- The first launch downloads the package, which can take a while. Codex waits 30 seconds for a server to start. To give a server from option 2 or 3 longer, add `startup_timeout_sec = 60` under `[mcp_servers.whoop]`. The plugin's server has no such setting: run step 2 of the Quickstart first, so the package is already downloaded.
+- The first launch may need to download the package, which can take a while. Codex waits 30 seconds for a server to start. To give a server from option 2 or 3 longer, add `startup_timeout_sec = 60` under `[mcp_servers.whoop]`. The plugin's server has no such setting. Try running step 2 of the Quickstart with `uvx` ahead of time.
 - Run the same command with `doctor` at the end in a terminal to check credentials and tokens:
 
   ```bash

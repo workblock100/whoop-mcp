@@ -9,7 +9,9 @@ VS Code uses a different format from the Claude Desktop and Cursor snippet. Its 
 
 ## Before you start
 
-Do steps 1 and 2 of the [Quickstart](../../README.md#quickstart-about-5-minutes): create your WHOOP developer app and run `whoop-mcp auth` once.
+To use your own WHOOP data, first follow steps 1 and 2 of the [Quickstart](../../README.md#quickstart-about-5-minutes) to create your WHOOP developer app and run `uvx mcp-whoop auth` once. If you installed with pipx, use `whoop-mcp auth` instead and check the [launcher requirements](README.md#one-command).
+
+For sample data, skip both WHOOP steps. Follow the [Copilot instructions](#option-1-copilot-config) below for `mcp-config.json`. The [setup helper](README.md#one-command) targets the default profile's editor-managed `mcp.json` even with `--demo`.
 
 ## One-click install
 
@@ -20,6 +22,8 @@ The link opens VS Code's page for the server, where you review it before install
 ## Option 1: Copilot config
 
 In a chat session that uses the Copilot harness, run **Chat: Open Customizations**, select **MCP Servers**, then **Add Server** > **Global** > **Copilot Global**. Or edit the file yourself: `~/.copilot/mcp-config.json`, or `$COPILOT_HOME/mcp-config.json` if you set `COPILOT_HOME`.
+
+For the demo, add a separate `whoop-demo` entry under `mcpServers`. Copy the settings shown for `whoop` below and change `args` to `["mcp-whoop", "demo"]` in the new entry. If you already have a `whoop` entry, disable it in VS Code while trying the demo.
 
 ```json
 {

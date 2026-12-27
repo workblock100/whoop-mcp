@@ -4,16 +4,18 @@ You can install WHOOP MCP as a Claude Desktop extension in one click, or list it
 
 ## Before you start
 
-Do steps 1 and 2 of the [Quickstart](../../README.md#quickstart-about-5-minutes): create your WHOOP developer app and run `whoop-mcp auth` once. Both ways below need this.
+Both setup methods below are for your own WHOOP data. Follow steps 1 and 2 of the [Quickstart](../../README.md#quickstart-about-5-minutes) to create your WHOOP developer app and run `uvx mcp-whoop auth` once. If you installed with pipx, use `whoop-mcp auth` instead and check the [launcher requirements](README.md#one-command).
+
+To try sample data, skip both WHOOP steps and follow the [demo instructions](../demo.md).
 
 ## One-click install
 
 1. Install [uv](https://docs.astral.sh/uv/) if you don't have it. The extension runs through `uv`, which installs Python and the dependencies on first start, so that start can take a minute.
 2. Download the `.mcpb` file from the [latest release](https://github.com/workblock100/whoop-mcp/releases/latest). If the release has no `.mcpb` file yet, use the manual setup below.
 3. Double-click the file, drag it into the Claude Desktop window, or go to **Settings > Extensions > Advanced settings > Install Extension…** and pick it.
-4. Review the details and click **Install**. You can leave **WHOOP Client ID** and **WHOOP Client Secret** empty, because `whoop-mcp auth` already saved them.
+4. Review the details and click **Install**. You can leave **WHOOP Client ID** and **WHOOP Client Secret** empty, because the sign-in step already saved them.
 
-The extension can't do the WHOOP sign-in itself, which is why `whoop-mcp auth` comes first. If a tool says WHOOP is not connected, run `whoop-mcp auth` again in a terminal. If the extension fails on its very first start, restart Claude Desktop once: uv may still have been installing dependencies.
+The extension can't do the WHOOP sign-in itself, which is why the sign-in step comes first. If a tool says WHOOP is not connected, repeat the sign-in command above in a terminal. If the extension fails on its very first start, restart Claude Desktop once: uv may still have been installing dependencies.
 
 ## Manual setup
 
@@ -24,7 +26,7 @@ Open Claude Desktop's Settings from the Claude menu in your system menu bar (not
 If your version shows a different layout, open the file directly:
 
 - macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`
-- Windows: `%APPDATA%\Claude\claude_desktop_config.json`
+- Windows: `%APPDATA%\Claude\claude_desktop_config.json`. Microsoft Store installations may use a separate copy. See [One command](README.md#one-command) in the client setup guides.
 
 ### 2. Add the server
 

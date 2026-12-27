@@ -21,7 +21,7 @@ uvx mcp-whoop
 
 [Install](install.md) has the three setup steps and a guide for each client.
 
-To try it before you set anything up, [demo mode](demo.md) runs the same server and tools on built-in sample data for a fictional person. It needs no WHOOP account and no sign-in.
+You can try [demo mode](demo.md) before connecting your own WHOOP data. It uses built-in sample data for a fictional person. It needs no WHOOP account and no WHOOP sign-in.
 
 ## Privacy
 

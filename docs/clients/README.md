@@ -11,11 +11,15 @@ Short setup guides for each MCP client. Each one follows that client's official 
 | VS Code | [vscode.md](vscode.md) | On your machine |
 | claude.ai web and mobile | [claude-ai.md](claude-ai.md) | Hosted mode only |
 
-For every local client, first do steps 1 and 2 of the [Quickstart](../../README.md#quickstart-about-5-minutes): create your WHOOP developer app, then run `whoop-mcp auth` once.
+To use your own WHOOP data with a local client, first follow steps 1 and 2 of the [Quickstart](../../README.md#quickstart-about-5-minutes) to create your WHOOP developer app and run `uvx mcp-whoop auth` once (or `whoop-mcp auth` if you installed with pipx). Skip both steps for [demo mode](../demo.md).
 
 ## One command
 
-`whoop-mcp add` does the setup for you:
+The `add` and `config` commands generate launch instructions that use `uvx`, even if you installed `mcp-whoop` with pipx. To use them as written, make sure your client can find `uvx`, which comes with [uv](../../README.md#install-uv-first).
+
+If you use pipx without uv, set up the client manually. In the server launch command, replace `uvx mcp-whoop` with `whoop-mcp` (or its full path). In a config file, set `command` to `whoop-mcp`. Omit `args` for your own data or set `args` to `["demo"]` for `whoop-demo`.
+
+For example, use `add` with uv to set up Claude Desktop.
 
 ```bash
 uvx mcp-whoop add claude-desktop   # or cursor, vscode, codex, claude-code
@@ -23,7 +27,7 @@ uvx mcp-whoop add claude-desktop   # or cursor, vscode, codex, claude-code
 
 - **Claude Desktop, Cursor and VS Code:** it adds the `whoop` entry to the client's config file and leaves every other setting and server as they were. It first saves the old file next to it as `<file>.<date>-<time>.bak`. If the file doesn't exist, it creates it.
 - **Codex and Claude Code:** it writes nothing and runs nothing. It prints the client's own command (`codex mcp add whoop -- uvx mcp-whoop`, `claude mcp add --transport stdio whoop -- uvx mcp-whoop`) for you to run.
-- Running it again changes nothing. `--dry-run` prints the change without writing it. `--demo` adds the [demo server](../demo.md) as `whoop-demo` instead.
+- Running it again changes nothing. `--dry-run` prints the change without writing it. Use `--demo` for the [demo server](../demo.md) named `whoop-demo`.
 - If the file isn't valid JSON, for example because it has comments, it changes nothing and prints the entry to add yourself.
 
 Then restart the client, as the command says.
