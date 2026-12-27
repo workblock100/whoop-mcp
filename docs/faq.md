@@ -61,7 +61,7 @@ No. It asks WHOOP only for read scopes, plus `offline` so it can refresh its own
 
 ## Where does my data go, and what is stored?
 
-Your data goes from WHOOP's API to whoop-mcp on your computer, then to the MCP client you connected. From there, your client's own data policy applies, so check its settings, for example whether chats can be used for model training.
+In local mode, your data goes from WHOOP's API to whoop-mcp on your computer, then to the MCP client you connected. The client may itself be a provider's service or send results to a model provider, depending on the client, model and settings. Check your client's and model provider's policies, including how chats may be stored or used for model training.
 
 whoop-mcp stores two small files in your config folder, and no health data:
 
@@ -72,7 +72,7 @@ whoop-mcp stores two small files in your config folder, and no health data:
 
 The config folder is `~/.config/whoop-mcp` on macOS and Linux (or `$XDG_CONFIG_HOME/whoop-mcp`), `%APPDATA%\whoop-mcp` on Windows, or whatever `WHOOP_MCP_HOME` points to. `uvx mcp-whoop doctor` prints it (`whoop-mcp doctor` if you installed with pipx). The files are written readable only by you: mode 0600 on macOS and Linux, and on Windows an access list that lets only your account and SYSTEM open them.
 
-WHOOP records are fetched for each request and returned to your client. They aren't cached or written to disk. There's no telemetry, and whoop-mcp makes no network calls except to WHOOP.
+WHOOP records are fetched for each request and returned to your client. They aren't cached or written to disk. The server's own code has no telemetry. WHOOP requests may pass through a proxy configured by the system running the server. See [Privacy](privacy.md) for details.
 
 In hosted mode, the tokens live in the file at `TOKEN_STORE_PATH` on your server, the Client ID and Secret come from that server's environment, and `MCP_SECRET` is the password. The [connector guide](clients/claude-ai.md) explains the two ways to send it.
 
