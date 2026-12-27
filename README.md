@@ -296,7 +296,7 @@ Treat that full URL as a password: anyone holding it can read the linked account
 
 ## Troubleshooting
 
-Start with `whoop-mcp doctor`. The common cases:
+Start with `whoop-mcp doctor`. If you use uvx without installing, run `uvx mcp-whoop doctor` instead, and replace `whoop-mcp` with `uvx mcp-whoop` in the commands below. The common cases:
 
 - **"No refresh token"**: run `whoop-mcp auth` once.
 - **WHOOP says the redirect URL is invalid**: it must match exactly, including the port: `http://localhost:8765/callback`. Use `--redirect-uri` or `WHOOP_REDIRECT_URI` if you registered a different one.
