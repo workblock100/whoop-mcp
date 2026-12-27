@@ -18,7 +18,7 @@ The PyPI package for this project is [`mcp-whoop`](https://pypi.org/project/mcp-
 
 ![Demo on sample data: adding the demo server to Claude Code, then two questions and what the server returns](docs/assets/demo.gif)
 
-Sample data for a made-up person. The terminal lines are copied from the project's CI runs, and the tool results from the recorded [sample session](docs/sample-session.md), trimmed.
+Sample data for a made-up person. The terminal lines are copied from the project's CI runs, and the tool results from the recorded [sample session](docs/sample-session.md), trimmed. The animation displays version 0.2.1; the PyPI badge above shows the latest release.
 
 Ask "How was my week?" and a typical client calls `get_weekly_summary` with `{"weeks": 2}`, then answers in its own words from what the server returns, trimmed here to three fields. This is demo data for a made-up person, from a recorded run of `whoop-mcp demo`; the whole run is in the [sample session](docs/sample-session.md).
 
