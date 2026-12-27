@@ -14,7 +14,7 @@ whoop-mcp is an independent project, not affiliated with or endorsed by WHOOP, I
 
 ## What it reads
 
-Your profile (name, email, user ID), body measurements (height, weight, max heart rate), cycles (day strain), sleep, recovery and workouts, through GET requests to `https://api.prod.whoop.com` ([`whoop_mcp/tools.py`](../whoop_mcp/tools.py)). Nothing runs in the background: apart from signing in, whoop-mcp contacts WHOOP only when a tool runs, or once when you run `whoop-mcp doctor`, which prints only whether the call worked ([`whoop_mcp/cli.py`](../whoop_mcp/cli.py)).
+Your profile (name, email, user ID), body measurements (height, weight, max heart rate), cycles (day strain), sleep, recovery and workouts, through GET requests to `https://api.prod.whoop.com` ([`whoop_mcp/tools.py`](../whoop_mcp/tools.py)). Outside demo mode, signing in, a tool call or `whoop-mcp doctor` can contact WHOOP. A tool call or `doctor` can trigger retries or an access-token refresh. The `doctor` API check requests body measurements to test the connection and reports whether the call worked, not the returned values ([`whoop_mcp/cli.py`](../whoop_mcp/cli.py)).
 
 ## Where your data goes
 
@@ -44,10 +44,12 @@ The config folder is `~/.config/whoop-mcp` (or `$XDG_CONFIG_HOME/whoop-mcp`) on 
 
 **Hosted mode** reads the Client ID, Client Secret and `MCP_SECRET` from the environment (or your `.env` file) and never writes them to disk. The OAuth sign-in state lives in memory and in a 10-minute cookie in your browser. Whoever runs the server or its volume can read the token file.
 
-## Never stored or sent
+<a id="never-stored-or-sent"></a>
+
+## Storage, logs and telemetry
 
 - **No WHOOP records.** Results go straight to your client; there is no cache ([`whoop_mcp/client.py`](../whoop_mcp/client.py) `TokenStore` saves token fields only).
-- **No telemetry, analytics, crash reports or update checks.**
+- **The server's own code has no telemetry, analytics, crash reports or update checks.**
 - **No logs of your data.** whoop-mcp writes short status and error messages to stderr, never tool results. Its diagnostic logs are off unless you set `WHOOP_MCP_LOG`, and even then hold tool arguments and request paths, not results ([Security](security.md#what-the-debug-logs-never-contain)). The sign-in listener logs nothing, and hosted mode turns off the per-request log, whose paths contain your connector secret ([`whoop_mcp/local_auth.py`](../whoop_mcp/local_auth.py), [`whoop_mcp/hosted.py`](../whoop_mcp/hosted.py)).
 
 Your MCP client may keep its own logs and chat history, including tool results, under its own settings.
