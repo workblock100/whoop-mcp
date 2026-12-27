@@ -25,7 +25,7 @@ Both modes call WHOOP's v2 API through the same `WhoopClient`, with the user's o
 | [`whoop_mcp/local_auth.py`](../whoop_mcp/local_auth.py) | The short-lived localhost listener that catches WHOOP's redirect during `whoop-mcp auth`. | `wait_for_callback`, `CallbackError` |
 | [`whoop_mcp/cli.py`](../whoop_mcp/cli.py) | The `whoop-mcp` command (also installed as `mcp-whoop`): `serve` (the default), `demo`, `auth`, `doctor`, `config`, `logout`, `hosted`. | `main`, `COMMANDS`, `cmd_serve`, `cmd_demo`, `cmd_auth`, `cmd_doctor`, `cmd_config`, `cmd_logout`, `cmd_hosted` |
 | [`whoop_mcp/hosted.py`](../whoop_mcp/hosted.py) | Hosted mode: a Starlette app with the setup page, OAuth routes, `/health` and the MCP endpoint. | `build_app`, `app_from_env`, `run_hosted` |
-| [`whoop_mcp/demo.py`](../whoop_mcp/demo.py) | Demo mode: the same tools on built-in sample data, with no network. | `DemoWhoopClient`, `build_demo_server`, `run_demo` |
+| [`whoop_mcp/demo.py`](../whoop_mcp/demo.py) | Demo mode: the same tools on built-in sample data generated in memory by `DemoWhoopClient`. | `DemoWhoopClient`, `build_demo_server`, `run_demo` |
 | [`whoop_mcp/prompts.py`](../whoop_mcp/prompts.py) | A weekly comparison that clients can request without reading account data. | `register_prompts`, `WEEKLY_CHECK_IN` |
 | [`whoop_mcp/resources.py`](../whoop_mcp/resources.py) | The `whoop://glossary` resource, registered wherever the tools are. | `register_resources`, `GLOSSARY` |
 | [`whoop_mcp/log.py`](../whoop_mcp/log.py) | Opt-in diagnostic logs on stderr (`WHOOP_MCP_LOG`), with secrets scrubbed. | `configure`, `trace_tool_calls`, `RedactSecrets`, `register_secret` |
@@ -205,7 +205,7 @@ sequenceDiagram
 
 - **No WHOOP records, anywhere.** Tools return WHOOP's JSON or a summary dict straight to the client. There is no cache, and `TokenStore` writes token fields only.
 - **No logs of data.** Local mode prints status to stderr and keeps stdout for MCP messages. The diagnostic logs are off unless `WHOOP_MCP_LOG` is `info` or `debug`; then `log.py` writes tool names and arguments, API paths, status codes, record counts and timings to stderr, never WHOOP's records, and `RedactSecrets` blanks out secrets. The local listener's `log_message` is silenced. Hosted mode turns off uvicorn's access log.
-- **No other network calls.** The only outbound HTTP client is `WhoopClient._http`, and every URL it builds starts with `WHOOP_API_BASE`. There is no telemetry.
+- **No server telemetry.** The server's own code has no telemetry. A configured proxy may receive requests, and the MCP client may send results on to a model provider; see [Privacy](privacy.md).
 - **No secrets in hosted pages or the repo.** The setup page never contains `MCP_SECRET` (`test_public_pages`), and the hosted Client Secret stays in the environment. `.gitignore` lists `tokens.json`, `credentials.json` and `.env`. `.mcpbignore` packs an allowlist of files, so a local `tokens.json` or `credentials.json` never ends up in a `.mcpb`, and `.github/scripts/check_mcpb.py` checks the packed file list.
 
 ## Tests
