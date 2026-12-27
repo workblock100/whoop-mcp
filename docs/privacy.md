@@ -9,7 +9,7 @@ whoop-mcp is an independent project, not affiliated with or endorsed by WHOOP, I
 - It reads your WHOOP data through WHOOP's official API, only when a tool runs or you run `whoop-mcp doctor`.
 - It hands the result to your MCP client. That client **may itself be a provider's service or send tool results to a model provider**, depending on the client, model and settings. Check your client's and model provider's policies.
 - It writes no health data to disk, only sign-in files.
-- It has no telemetry or analytics and contacts nothing but WHOOP.
+- The server's own code has no telemetry or analytics. If the system running the server configures a proxy, requests to WHOOP may pass through it.
 - `whoop-mcp logout --all` deletes what it stored.
 
 ## What it reads
@@ -24,7 +24,7 @@ Your profile (name, email, user ID), body measurements (height, weight, max hear
 | [Demo](demo.md) | Made-up data built in memory; no WHOOP account, file or network is used ([`whoop_mcp/demo.py`](../whoop_mcp/demo.py)) | Your MCP client; it may send sample results to a model provider (see below) |
 | Hosted | WHOOP's API, read by your own server | The MCP client calling your server (for claude.ai custom connectors, Anthropic's service); see below |
 
-Server HTTP client: whoop-mcp's WHOOP API client builds every URL from WHOOP's API address ([`whoop_mcp/client.py`](../whoop_mcp/client.py)).
+Server HTTP client: whoop-mcp's WHOOP API client builds every URL from WHOOP's API address ([`whoop_mcp/client.py`](../whoop_mcp/client.py)). HTTPX uses environment variables by default, so a configured proxy may carry these requests. See the [HTTPX environment variable documentation](https://www.python-httpx.org/environment_variables/).
 
 **Your client and model.** Codex, Claude, Cursor and other clients may send tool results to the model they use to answer. For claude.ai custom connectors, the connected client is Anthropic's service, so results returned to it reach Anthropic. Depending on the client, model and settings, a model may run locally or at a provider that handles the results under its own terms and your account settings. Check your client's and model provider's policies. `get_profile` returns your name and email; if you'd rather not share them, turn that tool off where your client allows it.
 
