@@ -1,3 +1,7 @@
+---
+description: Try the unofficial WHOOP MCP demo with built-in fictional sample data. No WHOOP account or sign-in required. Not affiliated with WHOOP, Inc.
+---
+
 # Demo mode
 
 Try WHOOP MCP without a WHOOP account or a WHOOP developer app. `whoop-mcp demo` runs the same stdio server, with the same tools, as `whoop-mcp`. The only difference is where the data comes from: demo mode answers from built-in sample data for a fictional person. There is no sign-in, nothing is read from or sent to WHOOP, and the server makes no network connections.
