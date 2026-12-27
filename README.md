@@ -18,7 +18,7 @@ The PyPI package for this project is [`mcp-whoop`](https://pypi.org/project/mcp-
 
 ![Demo on sample data: adding the demo server to Claude Code, then two questions and what the server returns](docs/assets/demo.gif)
 
-Sample data for a made-up person. The terminal lines are copied from the project's CI runs, and the tool results from the recorded [sample session](docs/sample-session.md), trimmed. The animation's "Every tool result says so" is too broad: the demo appends a separate sample-data text notice, and a client or model using only structured content may not receive it. Separately, the animation may show an older version; see [PyPI](https://pypi.org/project/mcp-whoop/) for the latest release.
+Sample data for a made-up person. The terminal lines are copied from the project's CI runs, and the tool results from the recorded [sample session](docs/sample-session.md), trimmed.
 
 Ask "How was my week?" and a typical client calls `get_weekly_summary` with `{"weeks": 2}`, then answers in its own words from what the server returns, trimmed here to three fields. This is demo data for a made-up person, from a recorded run of `whoop-mcp demo`; the whole run is in the [sample session](docs/sample-session.md).
 
@@ -33,13 +33,13 @@ Ask "How was my week?" and a typical client calls `get_weekly_summary` with `{"w
 
 [See how high-strain days compare with the following night's sleep and recovery](docs/example-output.md#get_strain_vs_next_nightdays60) using fictional data. No installation required.
 
-**No WHOOP account needed:** `uvx mcp-whoop demo` runs a stdio server. Its demo data client generates fictional samples in memory instead of requesting them from WHOOP; no WHOOP sign-in is needed. `uvx` may download the package before the server starts. Your MCP client receives sample results; depending on the client, model and settings, those results may also reach a model provider. With [uv](https://docs.astral.sh/uv/) installed ([how](#install-uv-first)), add it to your client:
+**No WHOOP account needed:** `uvx mcp-whoop demo` runs the same tools on built-in sample data, with no WHOOP sign-in. With [uv](https://docs.astral.sh/uv/) installed ([how](#install-uv-first)), add it to your client:
 
 - Claude Code: `claude mcp add --transport stdio whoop-demo -- uvx mcp-whoop demo`
 - Codex: `codex mcp add whoop-demo -- uvx mcp-whoop demo`
 - Claude Desktop: `uvx mcp-whoop add claude-desktop --demo`, then restart Claude Desktop. `add` needs version 0.2.1 or later ([details](docs/clients/README.md#one-command)).
 
-Then ask "How was my week?". The demo server appends a separate sample-data text block to returned tool results, leaving structured content unchanged. A client or model using only structured content may not receive the notice. Running `uvx mcp-whoop --version` once beforehand may make the later start quicker. [Demo mode](docs/demo.md) has the Cursor snippet and the config-file forms.
+Then ask "How was my week?". Every tool result says it is sample data. The first start downloads the package, which can take a few seconds; running `uvx mcp-whoop --version` once beforehand gets that done. [Demo mode](docs/demo.md) has the Cursor snippet and the config-file forms.
 
 **With your own data** it takes about 5 minutes: create a WHOOP developer app, run `uvx mcp-whoop auth` once to sign in, then add `uvx mcp-whoop` to your client. The [Quickstart](#quickstart-about-5-minutes) below has each step.
 
@@ -248,7 +248,7 @@ On older versions or in a client without a prompt menu, ask the same question di
 ## Privacy and security
 
 - **Where it runs:** on your machine. No server to rent and no tunnel: after one sign-in, your MCP client starts it as needed. For claude.ai web and mobile, use [hosted mode](#hosted-mode-claudeai-web-and-mobile) instead.
-- **Where your data goes:** From WHOOP's API to the server process and then to your MCP client. In local mode, the server process runs on your machine. The MCP client may send results to a model provider, or be a provider's service itself. Check your client's and model provider's policies and settings, including how chats may be stored or used for model training. The server's own code has no telemetry. WHOOP requests may pass through a proxy configured by the system running the server. See [privacy](docs/privacy.md) for details.
+- **Where your data goes:** from WHOOP's API to this process on your machine, then to the MCP client you connected, which may send it to a model provider. Check your client's settings, for example whether chats can be used for model training. The server's own code has no telemetry. [Privacy](docs/privacy.md) has the details.
 - **What is stored:** your WHOOP OAuth tokens and your app's Client ID and Secret (`whoop-mcp auth` saves them even when you give them as environment variables), in your config folder. Both files are owner-only: mode 0600 on macOS and Linux, and on Windows an access list that lets only your account and SYSTEM open them. No health data is cached or written to disk.
 - **Scopes:** read-only scopes plus `offline` (needed to refresh tokens). There are no write tools.
 - **Remove everything:** `whoop-mcp logout --all`, then revoke the app's access in WHOOP if you like.
