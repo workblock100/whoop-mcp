@@ -21,7 +21,7 @@ Your profile (name, email, user ID), body measurements (height, weight, max hear
 | Mode | Data comes from | Then goes to |
 |---|---|---|
 | Local | WHOOP's API, read by whoop-mcp on your computer | Your MCP client; it may send results to a model provider |
-| [Demo](demo.md) | Made-up data built in memory; no WHOOP account, file or network is used ([`whoop_mcp/demo.py`](../whoop_mcp/demo.py)) | Your MCP client; it may send sample results to a model provider (see below) |
+| [Demo](demo.md) | Made-up data built in memory; no WHOOP account, file or network request is needed to obtain the sample data ([`whoop_mcp/demo.py`](../whoop_mcp/demo.py)) | Your MCP client; it may send sample results to a model provider (see below) |
 | Hosted | WHOOP's API, read by your own server | The MCP client calling your server (for claude.ai custom connectors, Anthropic's service); see below |
 
 Server HTTP client: whoop-mcp's WHOOP API client builds every URL from WHOOP's API address ([`whoop_mcp/client.py`](../whoop_mcp/client.py)). HTTPX uses environment variables by default, so a configured proxy may carry these requests. See the [HTTPX environment variable documentation](https://www.python-httpx.org/environment_variables/).
