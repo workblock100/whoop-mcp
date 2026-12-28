@@ -2,7 +2,7 @@
 # pyproject.toml holds the looser ranges used when you install the package.
 mcp==1.30.0
 httpx==0.29.0
-starlette==1.10.0
+starlette==1.11.2
 uvicorn[standard]==0.58.0
 python-dotenv==1.2.4
 python-multipart==0.0.36
