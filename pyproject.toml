@@ -67,7 +67,7 @@ dependencies = [
 # The check tools CI runs (see "Checks" in CONTRIBUTING.md). Keep these pins the same as the
 # ones in .github/workflows/tests.yml.
 dev = [
-    "mypy==2.4.1",
+    "mypy==2.5.0",
     "coverage==7.18.0",
 ]
 
